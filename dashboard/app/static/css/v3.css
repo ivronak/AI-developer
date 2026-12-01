@@ -596,3 +596,8 @@ a.pcard .pc-foot { border-radius: 0 0 11px 11px; }
   html.chat-docked.chat-focus .dock-resize { display: none; }
   html.chat-docked.chat-focus .ccard.is-open { max-width: 860px; }
 }
+
+/* chat: long Claude replies always show in full (no "Show all" fold) */
+.md.clamp { max-height: none; overflow: visible; }
+.md.clamp::after { display: none; }
+.md.clamp + [data-more] { display: none; }
