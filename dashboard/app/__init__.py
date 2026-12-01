@@ -84,6 +84,7 @@ def create_app():
     app.register_blueprint(internal_mcp_bp)
     csrf.exempt(internal_mcp_bp)               # local-only, one-job Bearer key, no browser / session (Claude's beta tools)
     app.register_blueprint(approve_bp)
+    csrf.exempt("app.blueprints.approve.answer")   # client link /a/<token>: the unguessable link is the key; no session/cookie (WhatsApp in-app browsers lose it -> 400)
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
     app.register_blueprint(projects_bp)

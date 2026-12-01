@@ -2439,6 +2439,8 @@ with app.app_context():
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
     ok(app.test_client().post("/login", data={"login": "x", "password": "y"}).status_code == 400, "POST without CSRF token is refused")
+    ok(app.test_client().post("/a/not-a-real-link", data={"decision": "approved"}).status_code == 200, "client approval link works without a session/CSRF cookie")
+    ok(app.test_client().post("/changes/1/send").status_code in (400, 302, 401), "owner send still needs login/CSRF")
 
 import shutil
 shutil.rmtree(TMP, ignore_errors=True)
