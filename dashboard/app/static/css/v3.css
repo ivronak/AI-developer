@@ -18,7 +18,8 @@ h1, h2, h3 { letter-spacing: -.015em; }
   .topbar { background: transparent; border-right: 0; }
   .topbar-in { padding: 14px 10px; gap: 14px; }
   main.page { max-width: none; margin: 8px 8px 8px 0; min-height: calc(100vh - 16px); background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
-    padding-block: 28px 64px; padding-inline: max(32px, calc((100% - 1180px) / 2)); align-content: start; }
+    padding-block: 28px 64px; padding-inline: max(32px, calc((100vw - var(--side-w) - 8px - 1180px) / 2)); align-content: start; }
+  html.chat-docked main.page { padding-inline: max(28px, calc((100vw - var(--side-w) - var(--dock-w) - 16px - 1180px) / 2)); }
   .alerts-panel { background: var(--surface); }
   .unsaved { background: var(--fg); }
 }
