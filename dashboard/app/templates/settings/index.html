@@ -106,30 +106,18 @@
     </div></details>
       <h3 class="set-group">AI</h3>
     <details class="card set" id="claude">
-      <summary class="set-sum"><span class="h-ic" style="--h:265">{{ icon('activity') }}</span><span class="set-t"><strong>Claude API key</strong><small>Key for projects that run on the Claude API</small></span>{% if ai_key_mask %}<span class="pill pill-ok">Key saved</span>{% else %}<span class="pill pill-muted">No key</span>{% endif %}</summary>
+      <summary class="set-sum"><span class="h-ic" style="--h:265">{{ icon('activity') }}</span><span class="set-t"><strong>Claude run limits</strong><small>Default choice and the limit for one run</small></span></summary>
       <div class="set-body">
-      <div class="conn {{ 'is-ok' if ai_key_mask else 'is-off' }}">
-        <div class="conn-head"><span class="conn-dot" aria-hidden="true"></span>
-          <div class="conn-t"><strong>{{ "API key saved" if ai_key_mask else "No API key yet" }}</strong><span>Used when a project runs on the Claude API. Claude works only on the change's own branch, runs the tests and pushes the branch — it can't deploy or reach any server.</span></div>
-        </div>
-        <dl class="facts">
-          <div><dt>Key</dt><dd class="mono">{{ ai_key_mask or "—" }}</dd></div>
-          <div><dt>Expires</dt><dd>{{ ai_key_expires or "Not set" }}</dd></div>
-          <div><dt>Spent this month</dt><dd>${{ "%.2f"|format(month_cost) }}</dd></div>
-          <div><dt>Default in the chat</dt><dd>{{ PRESETS[ai_preset][0] if ai_preset in PRESETS else ai_preset }}</dd></div>
-          <div><dt>One run stops at</dt><dd>${{ ai_max_usd }}<small>or {{ ai_max_turns }} steps</small></dd></div>
-        </dl>
-      </div>
-      <details class="edit-form"{% if not ai_key_mask %} open{% endif %}>
-        <summary>{{ "Change key or limits" if ai_key_mask else "Add your Anthropic API key" }}</summary>
+      <dl class="facts">
+        <div><dt>Spent this month</dt><dd>${{ "%.2f"|format(month_cost) }}</dd></div>
+        <div><dt>Default in the chat</dt><dd>{{ PRESETS[ai_preset][0] if ai_preset in PRESETS else ai_preset }}</dd></div>
+        <div><dt>One run stops at</dt><dd>${{ ai_max_usd }}<small>or {{ ai_max_turns }} steps</small></dd></div>
+      </dl>
+      <details class="edit-form">
+        <summary>Change limits</summary>
         <div class="edit-body">
       <form method="post" action="{{ url_for('settings.save_claude') }}" class="form-grid">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="field"><label for="ai-key">Anthropic API key {% if ai_key_mask %}<span class="hint">(saved: <span class="mono">{{ ai_key_mask }}</span> — leave empty to keep it)</span>{% endif %}</label>
-          <input id="ai-key" name="key" type="password" autocomplete="off" placeholder="sk-ant-…">
-          <span class="hint">console.anthropic.com → API keys → Create key. Paste it here only — it is checked with Anthropic, stored encrypted and never shown again.</span></div>
-        <div class="field"><label for="ai-exp">The key expires on <span class="hint">(optional — you get a Telegram reminder 7 days and 1 day before)</span></label>
-          <input id="ai-exp" name="key_expires" type="date" value="{{ ai_key_expires }}"></div>
         <div class="field"><label for="ai-preset">Default choice in the chat <span class="hint">(people can change it per request)</span></label>
           <select id="ai-preset" name="preset">
             {% for key, pr in PRESETS.items() %}<option value="{{ key }}"{% if key == ai_preset %} selected{% endif %}>{{ pr[0] }} — {{ pr[1] }} · {{ MODELS[pr[2]][0].split(" — ")[0] }} (${{ MODELS[pr[2]][1] }} / ${{ MODELS[pr[2]][2] }} per million tokens)</option>{% endfor %}

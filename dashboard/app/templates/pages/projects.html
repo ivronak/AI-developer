@@ -108,10 +108,9 @@
   {% if current_user.is_owner %}
   </div>
   <aside class="ov-side" aria-label="Summary">
-  {% if ai %}{% set is_low = ai.left is not none and ai.low and ai.left < ai.low %}
-  <a class="ai-strip{% if is_low or ai.near %} is-warn{% endif %}" href="{{ url_for('ai_cost.index') }}" aria-label="AI cost and Anthropic balance — open the AI cost page">
+  {% if ai %}{% set is_low = false %}
+  <a class="ai-strip{% if is_low or ai.near %} is-warn{% endif %}" href="{{ url_for('ai_cost.index') }}" aria-label="AI cost — open the AI cost page">
     <span class="h-ic" style="--h:150">{{ icon('coin') }}</span>
-    <span class="ai-k"><b>{{ "$%.2f"|format(ai.left) if ai.left is not none else "Not recorded" }}</b><small>Anthropic balance{% if ai.left is not none %} (estimate){% endif %}</small></span>
     <span class="ai-k"><b>${{ "%.2f"|format(ai.today) }}</b><small>AI today</small></span>
     <span class="ai-k"><b>${{ "%.2f"|format(ai.month) }}</b><small>AI this month</small></span>
     {% if is_low %}<span class="pill pill-bad">Balance low — add credit</span>{% endif %}

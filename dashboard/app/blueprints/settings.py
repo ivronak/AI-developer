@@ -219,7 +219,6 @@ def monitor_run():
 @login_required
 @owner_required
 def save_claude():
-    import anthropic
     f = request.form
     pick = f.get("preset") if f.get("preset") in PRESETS else "normal"
     model = preset(pick)[2]
@@ -229,31 +228,6 @@ def save_claude():
     except ValueError:
         flash("Limits must be numbers.", "bad")
         return redirect(url_for("settings.index") + "#claude")
-    key = (f.get("key") or "").strip()
-    if key:
-        try:
-            anthropic.Anthropic(api_key=key, max_retries=1, timeout=20.0).models.retrieve(model)
-        except anthropic.AuthenticationError:
-            flash("Anthropic refused this API key. Copy it again from console.anthropic.com.", "bad")
-            return redirect(url_for("settings.index") + "#claude")
-        except anthropic.NotFoundError:
-            flash("The key works, but this model is not available on your account. Pick another model.", "bad")
-            return redirect(url_for("settings.index") + "#claude")
-        except anthropic.APIError as e:
-            flash(f"Could not check the key with Anthropic ({e.__class__.__name__}). Try again.", "bad")
-            return redirect(url_for("settings.index") + "#claude")
-        set_setting("claude_key_enc", encrypt_secret(key))
-        log("Settings", details="Claude API key replaced")
-    exp = (f.get("key_expires") or "").strip()
-    if exp:
-        from datetime import datetime as _dt
-        try:
-            _dt.strptime(exp, "%Y-%m-%d")
-        except ValueError:
-            flash("The expiry date is not a valid date.", "bad")
-            return redirect(url_for("settings.index") + "#claude")
-    if exp != (get_setting("claude_key_expires") or ""):
-        set_setting("claude_key_expires", exp)
     set_setting("claude_preset", pick)
     set_setting("claude_max_usd", max_usd)
     set_setting("claude_max_turns", max_turns)

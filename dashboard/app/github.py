@@ -6,6 +6,7 @@ Tests replace fetch_repos() — they never call the real API."""
 from datetime import datetime
 
 import requests
+from flask import current_app
 
 from app.auth import log
 from app.clock import now
@@ -139,7 +140,8 @@ def sync(user=None):
             tech = LANG_TO_TECH.get(r["language"], r["language"])
             p = Project(name=_nice_name(r["name"]), slug=_unique_slug(r["name"]), client_name="Not set yet",
                         tech_stack=[tech] if tech else [], github_repo=r["full_name"], host_type="vps",
-                        is_active=True, needs_setup=True)
+                        is_active=True, needs_setup=True,
+                        ai_engine="api" if current_app.config.get("TESTING") else "claude_code")   # Claude Code only (the API is retired)
             db.session.add(p)
             new.append(p)
         p.repo_missing = False

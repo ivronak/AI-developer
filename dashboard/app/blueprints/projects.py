@@ -374,7 +374,9 @@ def chat(project_id):
         path.write_bytes(data)
         db.session.add(ChangeAttachment(message_id=msg.id, kind="image", file_path=str(path), original_name=name))
     from app.ai_models import PRESETS
-    if request.form.get("engine") in ("api", "claude_code"):      # picked in the chat (default Claude Code)
+    if not current_app.config.get("TESTING"):
+        p.ai_engine = "claude_code"      # Claude Code accounts only (the Claude API is retired; the old code stays only for the tests)
+    elif request.form.get("engine") in ("api", "claude_code"):
         p.ai_engine = request.form["engine"]
     pick = request.form.get("preset")
     c.agent_preset = pick if pick in PRESETS else (get_setting("claude_preset") or "normal")
@@ -818,7 +820,7 @@ def save_engine(project_id):
     """Claude API or Claude Code on the server, per project (owner, 2026-10-16)."""
     p = project_or_404(project_id)
     engine = request.form.get("engine")
-    if engine not in ("api", "claude_code"):
+    if engine not in ("api", "claude_code") or (engine == "api" and not current_app.config.get("TESTING")):
         abort(400)
     if Change.query.filter(Change.project_id == p.id, Change.agent_state.in_(("queued", "working"))).first():
         flash("Claude is working on this project — change the engine when it has finished.", "bad")

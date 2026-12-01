@@ -9,7 +9,6 @@ from app.models.setting import get_setting, set_setting
 
 ITEMS = [
     ("github_token_expires", "The GitHub token", "GitHub sync and Claude's branches stop", "GitHub → Settings → Developer settings → make a new token, then paste it in Settings → GitHub"),
-    ("claude_key_expires", "The Claude (Anthropic) API key", "the Claude chat stops", "console.anthropic.com → API keys → make a new key, then paste it in Settings → Claude"),
 ]
 STAGES = [(0, "today — it has expired"), (1, "tomorrow"), (7, "in 7 days")]   # most urgent first
 

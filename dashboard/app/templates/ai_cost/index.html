@@ -2,18 +2,11 @@
 {% block content %}
   <div class="page-head">
     <h1>AI cost</h1>
-    <p>What Claude costs, and how much prepaid Anthropic credit is left. Only the owner sees this page.</p>
+    <p>What Claude Code costs on your accounts. Only the owner sees this page.</p>
   </div>
 
-  {% if left is not none and low and left < low %}
-    <div class="pc-now s-bad wrap">{{ icon('alert') }}<span>Anthropic balance is low — about ${{ "%.2f"|format(left) }} left<small>Add credit at console.anthropic.com → Billing, then record the top-up below.</small></span></div>
-  {% elif left is none %}
-    <div class="pc-now s-warn wrap">{{ icon('coin') }}<span>Balance not recorded yet<small>Open console.anthropic.com → Billing, and type the balance you see there in “Record balance / top-up” below.</small></span></div>
-  {% endif %}
 
   <div class="kpis k4" role="group" aria-label="AI spend summary">
-    <div class="kpi static{% if left is not none and low and left < low %} alarm{% endif %}" style="--h:150"><span class="kpi-ic">{{ icon('coin') }}</span>
-      <b>{{ "$%.2f"|format(left) if left is not none else "—" }}</b><span class="l">Balance left (estimate)</span></div>
     <div class="kpi static" style="--h:215"><span class="kpi-ic">{{ icon('activity') }}</span><b>${{ "%.2f"|format(today_spend) }}</b><span class="l">Today</span></div>
     <div class="kpi static" style="--h:265"><span class="kpi-ic">{{ icon('activity') }}</span><b>${{ "%.2f"|format(week_spend) }}</b><span class="l">This week</span></div>
     <div class="kpi static" style="--h:35"><span class="kpi-ic">{{ icon('activity') }}</span><b>${{ "%.2f"|format(month_spend) }}</b><span class="l">This month</span></div>
@@ -74,35 +67,5 @@
       </div>
     </div></details>
 
-    <details class="card set" id="credit">
-      <summary class="set-sum"><span class="h-ic" style="--h:150">{{ icon('coin') }}</span><span class="set-t"><strong>Record balance / top-up</strong><small>Type the Console balance after a top-up</small></span><span></span></summary>
-      <div class="set-body">
-      <p class="hint">Anthropic doesn't tell other apps your balance, so type it here. Billing stays <strong>prepaid credit with auto-reload off</strong> — nothing is charged to a card on its own.</p>
-      <form method="post" action="{{ url_for('ai_cost.add_credit') }}" class="form-grid">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="form-row two">
-          <div class="field"><label for="cr-kind">What is it?</label><select id="cr-kind" name="kind">
-            <option value="balance">Balance shown in the Console now</option>
-            <option value="topup">Credit I just bought (top-up)</option></select></div>
-          <div class="field"><label for="cr-amt">Amount (US$)</label><input id="cr-amt" name="amount" inputmode="decimal" placeholder="25.00" required></div>
-        </div>
-        <div class="field"><label for="cr-note">Note <span class="hint">(optional)</span></label><input id="cr-note" name="note" maxlength="200" placeholder="e.g. invoice number"></div>
-        <div><button class="btn btn-primary" type="submit">Save</button></div>
-      </form>
-      {% if credits %}
-        <div class="rows">
-          {% for e in credits %}
-            <div class="row"><span class="row-main"><span class="row-title">{{ "Balance recorded" if e.kind == "balance" else "Top-up" }}{% if e.note %} · {{ e.note }}{% endif %}</span><span class="row-sub">{{ e.created_at|stamp }}{% if e.by_user %} · {{ e.by_user.name }}{% endif %}</span></span>
-              <span class="row-side mono">{{ "" if e.kind == "balance" else "+" }}${{ "%.2f"|format(e.amount_usd) }}</span></div>
-          {% endfor %}
-        </div>
-      {% endif %}
-      <form method="post" action="{{ url_for('ai_cost.save_alert') }}" class="form-grid">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="field"><label for="low">Telegram alert when the balance falls below (US$)</label>
-          <input id="low" name="low" inputmode="decimal" value="{{ '%.2f'|format(low) }}"><span class="hint">0 = no alert. You also get an alert if Anthropic ever refuses a request for low credit.</span></div>
-        <div><button class="btn" type="submit">Save alert amount</button></div>
-      </form>
-    </div></details>
   </div>
 {% endblock %}

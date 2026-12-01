@@ -1054,8 +1054,8 @@ with app.app_context():
     db.session.refresh(newp)
     ok(newp.ai_engine == "api", "owner can switch back to the Claude API")
     pg = c.get(f"/projects/{newp.id}").data
-    ok(b'id="ai-engine"' not in pg and b'name="engine"' in pg and b'<option value="claude_code" selected>' in pg,
-       "engine is picked in the chat (Claude Code by default), no AI engine section in Settings")
+    ok(b'id="ai-engine"' not in pg and b'name="engine" value="claude_code"' in pg and b'<option value="api"' not in pg,
+       "chat has no engine picker (Claude Code only), no AI engine section in Settings")
     from app import github as _gh
     _real = _gh.list_doc_files
     _gh.list_doc_files = lambda repo, branch: ["CLAUDE.md", "docs/PRD.md"]
@@ -1155,7 +1155,7 @@ with app.app_context():
     from app.models import AiCredit
     ok(dv.get("/ai-cost").status_code == 403, "developers can't open the AI cost page")
     r = c.get("/ai-cost")
-    ok(r.status_code == 200 and b"Balance not recorded yet" in r.data and b"Most expensive changes" in r.data, "owner opens the AI cost page")
+    ok(r.status_code == 200 and b"AI spend summary" in r.data and b"Most expensive changes" in r.data, "owner opens the AI cost page")
     ok(b"Show v2 on the home page" in r.data or ch7.title.encode() in r.data, "the costly changes are listed")
     r = c.post("/ai-cost/credit", data={"kind": "balance", "amount": "abc"}, follow_redirects=True)
     ok(b"Enter the amount" in r.data and AiCredit.query.count() == 0, "a wrong amount is refused")
@@ -1861,11 +1861,10 @@ with app.app_context():
     set_setting("github_token_expires", (today + timedelta(days=1)).isoformat())
     db.session.commit()
     ok("tomorrow" in reminders.check()[0], "1-day reminder")
-    c.post("/settings/claude", data={"model": "claude-opus-5-5", "effort": "high", "max_usd": "3", "max_turns": "40",
-                                     "key_expires": (today - timedelta(days=1)).isoformat()})
-    ok(get_setting("claude_key_expires") == (today - timedelta(days=1)).isoformat(), "owner saves the Anthropic key's expiry date")
+    set_setting("github_token_expires", (today - timedelta(days=1)).isoformat())
+    db.session.commit()
     msgs = reminders.check()
-    ok(msgs and "expired" in msgs[0], "expired key → alert")
+    ok(msgs and "expired" in msgs[0], "expired GitHub token → alert")
     ok(b"expired on" in c.get("/settings").data, "Settings shows the expiry warning")
 
     # a checkout made with a narrow umask is opened up for the runner user (group write), Claude can edit it

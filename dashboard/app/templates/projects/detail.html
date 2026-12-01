@@ -327,11 +327,7 @@
           <label class="plus-btn" for="shots" title="Add screenshots — pick image files, paste a copied image (Ctrl+V) or drop image files on this page" aria-label="Add screenshots">+</label>
           <input id="shots" name="shots" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
           <span class="hint" id="shot-names"></span>
-          <label class="label" for="chat-engine" hidden>Claude engine</label>
-          <select id="chat-engine" name="engine" class="preset-pick" title="Claude Code on the server remembers earlier work; Claude API is a fresh run each time">
-            <option value="claude_code" selected>Claude Code</option>
-            <option value="api">Claude API</option>
-          </select>
+          <input type="hidden" id="chat-engine" name="engine" value="claude_code">
           {% if cc_list %}
           <span data-engine-only="claude_code" style="display:contents">
           {# the Claude account (each signed in through the web), then that account's own model list, then the effort levels #}
