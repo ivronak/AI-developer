@@ -601,3 +601,12 @@ a.pcard .pc-foot { border-radius: 0 0 11px 11px; }
 .md.clamp { max-height: none; overflow: visible; }
 .md.clamp::after { display: none; }
 .md.clamp + [data-more] { display: none; }
+
+/* chat: Claude's live progress sits in the thread under your message (like Claude Code), steps in a drawer */
+.live-in-thread { display: grid; gap: 4px; }
+.live-in-thread .live-drawer summary { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--fg); }
+.live-in-thread .live-drawer summary .spin { flex: none; }
+.live-in-thread .live-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-in-thread .live-line strong { color: var(--accent, #2563eb); }
+.live-in-thread .live-drawer summary small { flex: none; color: var(--faint); font-size: 12px; }
+.live-in-thread .steps-live { max-height: 200px; margin-top: 8px; }

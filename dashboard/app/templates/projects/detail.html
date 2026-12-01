@@ -250,12 +250,7 @@
               {% endif %}
             </form>
           {% endfor %}
-          {% if c.agent_state in ("queued", "working") %}
-            <div class="agent-run agent-live" data-poll="{{ url_for('projects.change_status', change_id=c.id) }}">
-              <span class="spin" aria-hidden="true"></span><span><strong>Claude is working</strong> · <span data-note>{{ c.agent_note }}</span><small>Cost so far $<span data-cost>{{ "%.2f"|format(c.agent_cost_usd or 0) }}</span> — this page updates by itself.</small></span>
-              <ol class="steps-live" data-steps>{% for st in (c.agent_steps or [])[-60:] %}<li><time>{{ st.t }}</time>{{ st.text }}</li>{% endfor %}</ol>
-            </div>
-          {% elif c.agent_state == "failed" %}
+          {% if c.agent_state == "failed" %}
             <div class="client-said"><strong>Claude stopped:</strong> {{ c.agent_note }}</div>
             {% if p.ai_engine == "claude_code" and limit_stop(c) and c.status not in ("approved", "live") %}
               <form method="post" action="{{ url_for('projects.continue_change', change_id=c.id) }}" class="continue-form">
@@ -305,6 +300,15 @@
               <div class="thread">{% for m in msgs[:-6] %}{{ bubble(m) }}{% endfor %}</div></details>
           {% endif %}
           {% for m in msgs[-6:] %}{{ bubble(m) }}{% endfor %}
+          {% if c.agent_state in ("queued", "working") %}
+          <div class="bubble b-claude agent-run agent-live live-in-thread" data-poll="{{ url_for('projects.change_status', change_id=c.id) }}">
+            <span class="who">Claude</span>
+            <details class="msg-steps live-drawer" open>
+              <summary><span class="spin" aria-hidden="true"></span><span class="live-line"><strong>Working</strong> · <span data-note>{{ c.agent_note }}</span></span><small>$<span data-cost>{{ "%.2f"|format(c.agent_cost_usd or 0) }}</span></small></summary>
+              <ol class="steps-live" data-steps>{% for st in (c.agent_steps or [])[-60:] %}<li><time>{{ st.t }}</time>{{ st.text }}</li>{% endfor %}</ol>
+            </details>
+          </div>
+          {% endif %}
         </div></div>
       </div>
     {% endfor %}
