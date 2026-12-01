@@ -325,6 +325,8 @@
       <div class="composer-bar">
         <div class="chip-row">
           <label class="plus-btn" for="shots" title="Add screenshots — pick image files, paste a copied image (Ctrl+V) or drop image files on this page" aria-label="Add screenshots">+</label>
+          <button type="button" class="plus-btn mic-btn" id="mic-btn" title="Speak instead of typing" aria-label="Speak instead of typing" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <button type="button" class="mic-lang" id="mic-lang" title="Speaking language (click to switch)" hidden>EN</button>
           <input id="shots" name="shots" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
           <span class="hint" id="shot-names"></span>
           <input type="hidden" id="chat-engine" name="engine" value="claude_code">

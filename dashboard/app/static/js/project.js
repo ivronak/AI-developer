@@ -457,3 +457,37 @@ document.addEventListener("DOMContentLoaded", function () {
   setTab(holder ? holder.getAttribute("data-panel") : h);
   if (target) setTimeout(function () { target.scrollIntoView({ block: "start" }); }, 50);
 });
+
+/* Mic in the chat: dictate into the message box (browser speech recognition — Chrome / Edge / Safari; no server involved). */
+document.addEventListener("DOMContentLoaded", function () {
+  var btn = document.getElementById("mic-btn"), tgl = document.getElementById("mic-lang"), box = document.getElementById("msg");
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!btn || !box || !SR) return;
+  btn.hidden = false; tgl.hidden = false;
+  var LANGS = [["EN", "en-IN"], ["हि", "hi-IN"]], li = 0, rec = null, base = "", on = false;
+  try { li = Math.max(0, Math.min(1, parseInt(localStorage.getItem("micLang") || "0", 10) || 0)); } catch (e) {}
+  tgl.textContent = LANGS[li][0];
+  tgl.addEventListener("click", function () {
+    li = (li + 1) % LANGS.length; tgl.textContent = LANGS[li][0];
+    try { localStorage.setItem("micLang", String(li)); } catch (e) {}
+    if (on) { stop(); start(); }
+  });
+  function fit() { box.dispatchEvent(new Event("input", { bubbles: true })); }
+  function stop() { on = false; btn.classList.remove("is-rec"); btn.setAttribute("aria-pressed", "false"); if (rec) { try { rec.stop(); } catch (e) {} } }
+  function start() {
+    rec = new SR(); rec.lang = LANGS[li][1]; rec.interimResults = true; rec.continuous = true;
+    base = box.value ? box.value.replace(/\s*$/, " ") : "";
+    rec.onresult = function (ev) {
+      var fin = "", tmp = "";
+      for (var i = 0; i < ev.results.length; i++) (ev.results[i].isFinal ? (fin += ev.results[i][0].transcript) : (tmp += ev.results[i][0].transcript));
+      box.value = base + fin + tmp; fit();
+    };
+    rec.onerror = function (e) { if (e.error === "not-allowed" || e.error === "service-not-allowed") { if (window.UI && UI.toast) UI.toast("Allow the microphone in the browser to speak."); } stop(); };
+    rec.onend = function () { if (on) { base = box.value ? box.value.replace(/\s*$/, " ") : ""; try { rec.start(); } catch (e) { stop(); } } };
+    on = true; btn.classList.add("is-rec"); btn.setAttribute("aria-pressed", "true");
+    try { rec.start(); } catch (e) { stop(); }
+  }
+  btn.addEventListener("click", function () { on ? stop() : start(); box.focus(); });
+  var form = document.getElementById("composer");
+  if (form) form.addEventListener("submit", stop);
+});
