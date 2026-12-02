@@ -25,7 +25,7 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 {% set owner = current_user.is_owner %}
-{% set sections = {"projects": ("All Projects", "main.projects"), "backups": ("Backups", "main.backups"), "users": ("Users & log", "users.index"), "account": ("My account", "auth.account"), "settings": ("Settings", "settings.index")} %}
+{% set sections = {"projects": ("All Projects", "main.projects"), "backups": ("Backups", "main.backups"), "users": ("Users", "users.index"), "account": ("My account", "auth.account"), "settings": ("Settings", "settings.index")} %}
 {% set sec = sections.get(page, sections["projects"]) %}
   <header class="topbar">
     <div class="topbar-in">

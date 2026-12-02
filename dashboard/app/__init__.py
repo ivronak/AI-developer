@@ -15,7 +15,7 @@ NAV = [
     {"key": "projects", "endpoint": "main.projects", "icon": "grid", "label": "Projects", "short": "Projects"},
     # HIDDEN until backups are worked on:
     # {"key": "backups", "endpoint": "main.backups", "icon": "db", "label": "Backups", "short": "Backups"},
-    {"key": "users", "endpoint": "users.index", "icon": "users", "label": "Users & log", "short": "Users", "owner_only": True},
+    {"key": "users", "endpoint": "users.index", "icon": "users", "label": "Users", "short": "Users", "owner_only": True},
     {"key": "ai", "endpoint": "ai_cost.index", "icon": "coin", "label": "AI cost", "short": "AI cost", "owner_only": True},
     {"key": "settings", "endpoint": "settings.index", "icon": "gear", "label": "Settings", "short": "Settings", "owner_only": True},
 ]
@@ -114,7 +114,7 @@ def create_app():
         from .auth import new_setup_link
         from .models import User
         if User.query.filter_by(role="owner").first():
-            raise click.ClickException("An owner already exists. Use Users & log to add people.")
+            raise click.ClickException("An owner already exists. Use Users to add people.")
         u = User(name=name.strip(), email=email.strip().lower(), mobile=mobile.strip(), role="owner", is_active=True)
         db.session.add(u)
         db.session.flush()

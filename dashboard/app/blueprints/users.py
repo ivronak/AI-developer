@@ -1,4 +1,4 @@
-"""Users & log (S8, Owner only): add / edit developers, project assignment, access on/off, authenticator reset,
+"""Users module (S8, Owner only) + the separate Activity log page: add / edit developers, project assignment, access on/off, authenticator reset,
 one-time set-password links, the "authenticator required" switch, and the activity log with filters."""
 from datetime import datetime, timedelta
 
@@ -104,6 +104,16 @@ def _set_projects(u, pids):
 @login_required
 @owner_required
 def index():
+    return render_template("users/index.html", page="users", title="Users",
+                           users=User.query.order_by(User.role.desc(), User.name).all(),
+                           projects=Project.query.order_by(Project.name).all(),
+                           require_2fa=get_setting("require_2fa"), new_link=session.pop("new_link", None))
+
+
+@bp.get("/activity")
+@login_required
+@owner_required
+def activity():
     f_user, f_project = request.args.get("user", ""), request.args.get("project", "")
     f_from, f_to = request.args.get("from", ""), request.args.get("to", "")
     q = ActivityLog.query
@@ -122,10 +132,9 @@ def index():
         pass
     total = q.count()
     rows = q.order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc()).limit(LOG_LIMIT).all()
-    return render_template("users/index.html", page="users", title="Users & log",
+    return render_template("users/activity.html", page="users", title="Activity log",
                            users=User.query.order_by(User.role.desc(), User.name).all(),
                            projects=Project.query.order_by(Project.name).all(),
-                           require_2fa=get_setting("require_2fa"), new_link=session.pop("new_link", None),
                            logs=rows, total=total, LOG_LIMIT=LOG_LIMIT, ACTION_ICON=ACTION_ICON,
                            f=dict(user=f_user, project=f_project, **{"from": f_from, "to": f_to}))
 

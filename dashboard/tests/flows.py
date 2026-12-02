@@ -89,7 +89,8 @@ with app.app_context():
     ok(len(codes) == 8, "8 recovery codes shown once")
     ok(c.get("/account/recovery-codes").status_code == 302, "recovery codes are not shown a second time")
     ok(c.get("/projects").status_code == 200, "signed in after setup")
-    ok(c.get("/users").status_code == 200, "owner opens Users & log")
+    ok(c.get("/users").status_code == 200 and c.get("/activity").status_code == 200, "owner opens Users and Activity log")
+    ok(b"Activity log" not in c.get("/users").data.replace(b"Activity log</a>", b""), "Users page has no log section")
 
     c.post("/logout")
     ok(c.get("/projects").status_code == 302, "sign out works")
@@ -143,7 +144,8 @@ with app.app_context():
     login(d, "dev9@demo.test", "a-long-password-1")
     d.post("/login/setup", data={"code": code_for(dev)})
     ok(d.get("/projects").status_code == 200, "developer signed in")
-    ok(d.get("/users").status_code == 403, "developer can't open Users & log (server-side 403)")
+    ok(d.get("/users").status_code == 403, "developer can't open Users (server-side 403)")
+    ok(d.get("/activity").status_code == 403, "developer can't open the Activity log")
     ok(d.post(f"/users/{dev.id}/reveal/gmail").status_code == 403, "developer can't reveal saved passwords")
     ok(d.post("/settings/security", data={"require_2fa": "0"}).status_code == 403, "developer can't change security settings")
     from app.auth import can_see_project

@@ -141,7 +141,7 @@
 
     <section class="ov-card panel" aria-labelledby="h-act">
       <div class="ov-head"><h2 id="h-act"><span class="h-ic" style="--h:265">{{ icon('sync') }}</span>Activity log</h2>
-        {% if current_user.is_owner %}<a class="hint-link" href="{{ url_for('users.index') }}#log">Full log →</a>{% endif %}</div>
+        {% if current_user.is_owner %}<a class="hint-link" href="{{ url_for('users.activity') }}">Full log →</a>{% endif %}</div>
       <ul class="act-list panel-scroll">
         {% set ns = namespace(day="") %}
         {% for l in activity %}

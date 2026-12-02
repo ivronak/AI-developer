@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/users.css') }}">{% endblock %}
+{% block content %}
+  <div class="section-head"><div class="page-head"><h1>Activity log</h1><p>Who did what, and when.</p></div>
+    <a class="btn" href="{{ url_for('users.index') }}">{{ icon('users') }}Users</a></div>
+  <section class="log-sec" id="log">
+    <div class="section-head"><h2>Activity log</h2><span class="hint">{{ total }} entr{{ "y" if total == 1 else "ies" }}{% if total > LOG_LIMIT %} · newest {{ LOG_LIMIT }} shown{% endif %}</span></div>
+    <form class="filters" method="get" action="{{ url_for('users.activity') }}">
+      <div class="field"><label for="l-user">Person</label>
+        <select id="l-user" name="user" data-autosubmit>
+          <option value="">Everyone</option>
+          <option value="0"{% if f.user == "0" %} selected{% endif %}>System / client</option>
+          {% for u in users %}<option value="{{ u.id }}"{% if f.user == u.id|string %} selected{% endif %}>{{ u.name }}</option>{% endfor %}
+        </select></div>
+      <div class="field"><label for="l-project">Project</label>
+        <select id="l-project" name="project" data-autosubmit>
+          <option value="">All projects</option>
+          {% for p in projects %}<option value="{{ p.id }}"{% if f.project == p.id|string %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
+        </select></div>
+      <div class="field"><label for="l-from">From</label><input id="l-from" name="from" type="date" value="{{ f['from'] }}" data-autosubmit></div>
+      <div class="field"><label for="l-to">To</label><input id="l-to" name="to" type="date" value="{{ f['to'] }}" data-autosubmit></div>
+    </form>
+    <div class="rows">
+      {% set ns = namespace(day="") %}
+      {% for l in logs %}
+        {% set lt = l.created_at|local %}{% set day = lt.strftime("%-d %b %Y") %}
+        {% if day != ns.day %}<div class="day-head">{{ day }}</div>{% set ns.day = day %}{% endif %}
+        {% set ic = ACTION_ICON.get(l.action, ("activity", 240)) %}
+        <div class="row">
+          <div class="row-lead"><span class="row-ic" style="--h:{{ ic[1] }}">{{ icon(ic[0]) }}</span>
+            <div class="row-main">
+              <span class="row-title">{{ l.action }}{% if l.project %} · <span class="pav xs" style="--h:{{ hue(l.project) }}">{{ initials(l.project.name) }}</span> {{ l.project.name }}{% endif %}</span>
+              {% if l.details %}<span class="row-sub">{{ l.details }}</span>{% endif %}
+              {% if l.prompt_text %}<span class="log-prompt">Prompt: {{ l.prompt_text }}</span>{% endif %}
+            </div>
+          </div>
+          <div class="row-side log-side"><span class="log-time">{{ lt.strftime("%H:%M") }}</span><span class="row-sub log-who"{% if l.ip %} title="From {{ l.ip }}"{% endif %}>{{ l.user.name if l.user else ("Client" if l.action.startswith("Client") else "System") }}</span></div>
+        </div>
+      {% else %}
+        <div class="empty">No activity matches.</div>
+      {% endfor %}
+    </div>
+  </section>
+  <script>
+    document.addEventListener("change", function (e) { if (e.target.matches("[data-autosubmit]")) e.target.form.submit(); });
+  </script>
+{% endblock %}
