@@ -128,6 +128,9 @@ def snapshot(project, live, job):
     return b
 
 
+NOTE_FILES = ("CLAUDE.md", "MEMORY.md")
+
+
 def build_release(project, ship, job):
     """Default branch + each change squash-merged. Runs the tests. Returns (root, short sha) — not pushed yet."""
     base = project.default_branch or "main"
@@ -140,7 +143,19 @@ def build_release(project, ship, job):
         try:
             ws.git(root, "merge", "--squash", f"origin/{c.branch}")
         except ws.WorkspaceError:
-            ws.git(root, "reset", "--hard", "--quiet", check=False)
+            # Claude's own notes files (CLAUDE.md / MEMORY.md) are created by every change branch, so they collide
+            # between changes (or with a release that was already pushed): keep the main version, merge the real code.
+            bad = [f for f in ws.git(root, "diff", "--name-only", "--diff-filter=U", check=False).split() if f not in NOTE_FILES]
+            if not bad and ws.git(root, "diff", "--name-only", "--diff-filter=U", check=False).strip():
+                for f in NOTE_FILES:
+                    ws.git(root, "checkout", "--ours", "--", f, check=False)
+                    ws.git(root, "add", "--", f, check=False)
+            else:
+                ws.git(root, "reset", "--hard", "--quiet", check=False)
+                bad = bad or ["?"]
+        else:
+            bad = []
+        if bad:
             raise DeployError(f"Change #{c.id} “{c.title}” conflicts with the live code or another change. Nothing went live. "
                               "Ask Claude to update that change, then try again.")
         if ws.git(root, "status", "--porcelain").strip():
