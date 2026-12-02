@@ -34,6 +34,14 @@ class User(UserMixin, TimestampMixin, db.Model):
     setup_token_hash = db.Column(db.String(64))
     setup_token_expires = db.Column(db.DateTime)
 
+    # profile + the person's own Gmail / GitHub logins (owner-only; passwords Fernet-encrypted, never shown in lists)
+    designation = db.Column(db.String(120), nullable=False, default="")
+    gmail_id = db.Column(db.String(190), nullable=False, default="")
+    gmail_pass_enc = db.Column(db.Text, nullable=False, default="")
+    github_id = db.Column(db.String(120), nullable=False, default="")
+    github_pass_enc = db.Column(db.Text, nullable=False, default="")
+    profile_notes = db.Column(db.Text, nullable=False, default="")
+
     memberships = db.relationship("ProjectMember", back_populates="user", cascade="all, delete-orphan")
 
     @property

@@ -2,11 +2,12 @@
 one-time set-password links, the "authenticator required" switch, and the activity log with filters."""
 from datetime import datetime, timedelta
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, jsonify, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 
 from app.auth import log, new_setup_link, owner_required, reset_totp
 from app.clock import local_day_start_utc
+from app.crypto import decrypt_secret, encrypt_secret
 from app.extensions import db
 from app.models import ActivityLog, Project, ProjectMember, User
 from app.models.setting import get_setting, set_setting
@@ -23,7 +24,7 @@ ACTION_ICON = {
     "Sign-in failed": ("x", 35), "Sign-in locked": ("x", 0), "User added": ("plus", 245), "User changed": ("users", 245),
     "Access off": ("x", 0), "Access on": ("check", 150), "Authenticator on": ("check", 150),
     "Authenticator off": ("x", 35), "Authenticator reset": ("sync", 35), "Password set": ("check", 245),
-    "Password changed": ("check", 245), "Setup link": ("send", 245), "Recovery codes renewed": ("sync", 245),
+    "Password changed": ("check", 245), "Setup link": ("send", 245), "Login viewed": ("users", 24), "Recovery codes renewed": ("sync", 245),
 }
 
 
@@ -56,6 +57,37 @@ def _validate(name, email, mobile, user=None):
     if len("".join(c for c in mobile if c.isdigit())) < 10:
         return "Enter a mobile number with at least 10 digits."
     return None
+
+
+def _save_profile(u, new=False):
+    """Designation, notes, Gmail and GitHub logins. A blank password box keeps the saved one; "clear_*" removes it."""
+    f = request.form
+    u.designation = f.get("designation", "").strip()[:120]
+    u.profile_notes = f.get("profile_notes", "").strip()[:2000]
+    u.gmail_id = f.get("gmail_id", "").strip()[:190]
+    u.github_id = f.get("github_id", "").strip()[:120]
+    for col, field in (("gmail_pass_enc", "gmail_pass"), ("github_pass_enc", "github_pass")):
+        raw = f.get(field, "")
+        if f.get("clear_" + field) == "1":
+            setattr(u, col, "")
+        elif raw:
+            setattr(u, col, encrypt_secret(raw))
+
+
+@bp.post("/users/<int:uid>/reveal/<kind>")
+@login_required
+@owner_required
+def reveal(uid, kind):
+    """Owner clicks Show on a saved password: sent once, never rendered in the page, and written to the log."""
+    u = _user_or_404(uid)
+    if kind not in ("gmail", "github"):
+        abort(404)
+    val = decrypt_secret(getattr(u, kind + "_pass_enc"))
+    log("Login viewed", details=f"{u.name} — {kind} password shown to the owner")
+    db.session.commit()
+    resp = jsonify(password=val)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 def _set_projects(u, pids):
@@ -113,6 +145,7 @@ def create():
     db.session.add(u)
     db.session.flush()
     _set_projects(u, _form_projects())
+    _save_profile(u, new=True)
     token = new_setup_link(u)
     log("User added", details=f"{name} · {len(_form_projects())} project(s)")
     db.session.commit()
@@ -136,6 +169,7 @@ def edit(uid):
     u.name, u.email, u.mobile = name, email, mobile
     pids = _form_projects()
     _set_projects(u, pids)
+    _save_profile(u)
     log("User changed", details=f"{name} · {len(pids)} project(s)")
     db.session.commit()
     flash("Saved.", "ok")

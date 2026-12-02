@@ -115,9 +115,19 @@ with app.app_context():
     ok(r.status_code == 302, "owner signed in again")
 
     # owner adds a developer → one-time link → developer sets password → sets up authenticator
-    r = c.post("/users/new", data={"name": "Developer 9", "email": "dev9@demo.test", "mobile": "+91 90000 00009", "projects": ["2", "5"]})
+    r = c.post("/users/new", data={"name": "Developer 9", "email": "dev9@demo.test", "mobile": "+91 90000 00009", "projects": ["2", "5"],
+                                    "designation": "Laravel dev", "gmail_id": "dev9@gmail.com", "gmail_pass": "Gm-secret-1", "github_id": "dev9gh", "github_pass": "Gh-secret-2"})
     r = c.get("/users")
     m = re.search(rb"/setup/([A-Za-z0-9_\-]+)", r.data)
+    ok(b"dev9@gmail.com" in r.data and b"Laravel dev" in r.data, "user card shows designation + Gmail ID")
+    ok(b"Gm-secret-1" not in r.data and b"Gh-secret-2" not in r.data, "saved passwords never appear in the page")
+    u9 = User.query.filter_by(email="dev9@demo.test").one()
+    ok(u9.gmail_pass_enc and "Gm-secret-1" not in u9.gmail_pass_enc, "passwords are stored encrypted")
+    rv = c.post(f"/users/{u9.id}/reveal/gmail")
+    ok(rv.get_json()["password"] == "Gm-secret-1" and c.post(f"/users/{u9.id}/reveal/github").get_json()["password"] == "Gh-secret-2", "owner can reveal saved passwords")
+    c.post(f"/users/{u9.id}/edit", data={"name": "Developer 9", "email": "dev9@demo.test", "mobile": "+91 90000 00009", "gmail_id": "dev9@gmail.com", "gmail_pass": "", "github_id": "dev9gh", "clear_github_pass": "1", "projects": ["2", "5"]})
+    db.session.refresh(u9)
+    ok(c.post(f"/users/{u9.id}/reveal/gmail").get_json()["password"] == "Gm-secret-1" and not u9.github_pass_enc, "blank password keeps the saved one; remove clears it")
     ok(m is not None, "new user gets a one-time setup link")
     token = m.group(1).decode()
     ok(b"/setup/" not in c.get("/users").data, "setup link is shown only once")
@@ -134,6 +144,7 @@ with app.app_context():
     d.post("/login/setup", data={"code": code_for(dev)})
     ok(d.get("/projects").status_code == 200, "developer signed in")
     ok(d.get("/users").status_code == 403, "developer can't open Users & log (server-side 403)")
+    ok(d.post(f"/users/{dev.id}/reveal/gmail").status_code == 403, "developer can't reveal saved passwords")
     ok(d.post("/settings/security", data={"require_2fa": "0"}).status_code == 403, "developer can't change security settings")
     from app.auth import can_see_project
     ok(can_see_project(dev, 2) and not can_see_project(dev, 1), "developer sees only assigned projects")

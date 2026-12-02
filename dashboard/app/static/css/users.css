@@ -25,3 +25,19 @@
 }
 .proj-ticks { display: grid; gap: 6px; max-height: 220px; overflow-y: auto; padding: 4px 2px; }
 @media (min-width: 520px) { .proj-ticks { grid-template-columns: 1fr 1fr; } }
+
+/* S8.1 profile + logins */
+.ufs { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px; margin: 0 0 12px; display: grid; gap: 10px; min-width: 0; }
+.ufs legend { display: inline-flex; align-items: center; gap: 8px; padding: 0 6px; font-weight: 600; font-size: 14px; }
+.ufs legend .h-ic { width: 24px; height: 24px; }
+.pw-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.check.sm { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.lock-note { margin: 0; }
+.ulogins { display: grid; gap: 6px; }
+.ulogin { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); font-size: 13px; }
+.ulogin .h-ic { width: 24px; height: 24px; }
+.ulogin-id { overflow-wrap: anywhere; min-width: 0; }
+.ulogin-id small { display: block; color: var(--muted); font-size: 11.5px; }
+.ulogin-acts { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.ulogin code { font-size: 12.5px; }
+.desig { font-size: 12.5px; color: var(--muted); }

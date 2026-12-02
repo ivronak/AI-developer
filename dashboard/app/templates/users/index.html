@@ -4,7 +4,7 @@
   <div class="section-head">
     <div class="page-head">
       <h1>Users &amp; log</h1>
-      <p>Each person has their own sign-in. Nobody shares an account.</p>
+      <p>Each person has their own sign-in, plus their saved Gmail / GitHub details (only you can see them).</p>
     </div>
     <button class="btn btn-primary" type="button" data-open="dlg-new">{{ icon('plus') }}Add user</button>
   </div>
@@ -43,6 +43,7 @@
         <div class="ucard-band">
           <span class="pav{% if not u.is_active %} off{% endif %}">{{ u.initials }}</span>
           <div class="ucard-id"><h2>{{ u.name }}{% if mine %} <span class="hint">(you)</span>{% endif %} <span class="role-chip">{{ "Owner" if u.is_owner else "Developer" }}</span></h2>
+            {% if u.designation %}<p class="desig">{{ u.designation }}</p>{% endif %}
             <p class="contact">{{ u.email }} · {{ u.mobile }}</p></div>
           <span class="hpill {{ 's-ok' if u.is_active else 's-bad' }}">{{ "Access on" if u.is_active else "Access off" }}</span>
         </div>
@@ -53,6 +54,18 @@
               {% for m in u.memberships %}<span class="tech" style="--h:{{ hue(m.project_id) }}">{{ m.project.name }}</span>{% else %}<span class="tag-off">No projects</span>{% endfor %}
             {% endif %}
           </div>
+          {% if u.gmail_id or u.github_id %}
+          <div class="ulogins">
+            {% for kind, label, ic, hh, ident, has in (("gmail","Gmail","send",24,u.gmail_id,u.gmail_pass_enc),("github","GitHub","github",265,u.github_id,u.github_pass_enc)) if ident %}
+            <div class="ulogin"><span class="h-ic" style="--h:{{ hh }}">{{ icon(ic) }}</span>
+              <span class="ulogin-id">{{ ident }}<small>{{ label }}{{ " · password saved" if has else " · no password saved" }}</small></span>
+              <span class="ulogin-acts">
+                <button class="btn btn-sm" type="button" data-copy-text="{{ ident }}" title="Copy {{ label }} ID">Copy ID</button>
+                {% if has %}<button class="btn btn-sm" type="button" data-reveal="{{ url_for('users.reveal', uid=u.id, kind=kind) }}">Show</button>{% endif %}
+              </span></div>
+            {% endfor %}
+          </div>
+          {% endif %}
           <dl class="facts">
             <div><dt>Authenticator</dt><dd>{% if u.totp_enabled %}<span class="pill pill-ok">On</span>{% else %}<span class="pill pill-warn">Not set up</span>{% endif %}</dd></div>
             <div><dt>Password</dt><dd>{{ "Set" if u.password_hash else "Not set yet" }}{% if not u.password_hash %}<small>Waiting for the person</small>{% endif %}</dd></div>
@@ -159,7 +172,21 @@
     document.addEventListener("change", function (e) { if (e.target.matches("[data-autosubmit]")) e.target.form.submit(); });
     document.addEventListener("click", function (e) {
       var b = e.target.closest("[data-copy-text]"); if (!b) return;
-      try { navigator.clipboard.writeText(b.getAttribute("data-copy-text")).then(function () { UI.toast("Link copied."); }); } catch (err) {}
+      try { navigator.clipboard.writeText(b.getAttribute("data-copy-text")).then(function () { UI.toast("Copied."); }); } catch (err) {}
+    });
+    document.addEventListener("click", function (e) {
+      var t = e.target.closest("[data-pw-toggle]");
+      if (t) { var i = t.parentNode.querySelector("input"); i.type = i.type === "password" ? "text" : "password"; return; }
+      var b = e.target.closest("[data-reveal]"); if (!b) return;
+      if (b.dataset.shown) { b.textContent = "Show"; delete b.dataset.shown; b.parentNode.querySelectorAll(".pw-shown").forEach(function (x) { x.remove(); }); return; }
+      var fd = new FormData(); fd.append("csrf_token", "{{ csrf_token() }}");
+      fetch(b.getAttribute("data-reveal"), { method: "POST", body: fd, credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (j) {
+        var code = document.createElement("code"); code.className = "pw-shown"; code.textContent = j.password || "(empty)";
+        b.parentNode.insertBefore(code, b); b.textContent = "Hide"; b.dataset.shown = "1";
+        var cp = document.createElement("button"); cp.type = "button"; cp.className = "btn btn-sm pw-shown"; cp.textContent = "Copy password"; cp.setAttribute("data-copy-text", j.password || "");
+        b.parentNode.insertBefore(cp, b);
+        setTimeout(function () { if (b.dataset.shown) b.click(); }, 30000);
+      }).catch(function () { UI.toast("Could not load it."); });
     });
   </script>
 {% endblock %}

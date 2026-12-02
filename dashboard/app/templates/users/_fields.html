@@ -1,16 +1,48 @@
-{# Name / email / mobile / project ticks — shared by "Add user" and "Edit". u = None for a new user. #}
+{# Basic details / projects / Gmail + GitHub logins — shared by "Add user" and "Edit". u = None for a new user. #}
 {% set sfx = u.id if u else "new" %}
-<div class="form-row two">
-  <div class="field"><label for="u-name-{{ sfx }}">Name</label><input id="u-name-{{ sfx }}" name="name" value="{{ (u.name or '') if u else '' }}" required></div>
-  <div class="field"><label for="u-mobile-{{ sfx }}">Mobile</label><input id="u-mobile-{{ sfx }}" name="mobile" inputmode="tel" value="{{ (u.mobile or '') if u else '' }}" required></div>
-</div>
-<div class="field"><label for="u-email-{{ sfx }}">Email</label><input id="u-email-{{ sfx }}" name="email" type="email" value="{{ (u.email or '') if u else '' }}" required></div>
-<div class="field"><span class="label">Role</span><span class="hint">Developer — sees and works only on the projects ticked below. There is one owner; clients never get a login.</span></div>
-{% set have = u.memberships|map(attribute="project_id")|list if u else [] %}
-<div class="field"><span class="label">Projects</span>
+<fieldset class="ufs">
+  <legend><span class="h-ic" style="--h:245">{{ icon('users') }}</span>Basic details</legend>
+  <div class="form-row two">
+    <div class="field"><label for="u-name-{{ sfx }}">Full name</label><input id="u-name-{{ sfx }}" name="name" autocomplete="off" value="{{ (u.name or '') if u else '' }}" required></div>
+    <div class="field"><label for="u-desig-{{ sfx }}">Designation <span class="hint">optional</span></label><input id="u-desig-{{ sfx }}" name="designation" placeholder="e.g. Laravel developer" value="{{ u.designation if u else '' }}"></div>
+  </div>
+  <div class="form-row two">
+    <div class="field"><label for="u-email-{{ sfx }}">Sign-in email</label><input id="u-email-{{ sfx }}" name="email" type="email" autocomplete="off" value="{{ (u.email or '') if u else '' }}" required><span class="hint">Used to sign in to this dashboard.</span></div>
+    <div class="field"><label for="u-mobile-{{ sfx }}">Mobile</label><input id="u-mobile-{{ sfx }}" name="mobile" inputmode="tel" autocomplete="off" value="{{ (u.mobile or '') if u else '' }}" required></div>
+  </div>
+  <div class="field"><label for="u-notes-{{ sfx }}">Notes <span class="hint">optional · only you see this</span></label><textarea id="u-notes-{{ sfx }}" name="profile_notes" rows="2" maxlength="2000">{{ u.profile_notes if u else '' }}</textarea></div>
+</fieldset>
+
+<fieldset class="ufs">
+  <legend><span class="h-ic" style="--h:24">{{ icon('send') }}</span>Gmail login</legend>
+  <div class="form-row two">
+    <div class="field"><label for="u-gm-{{ sfx }}">Gmail ID</label><input id="u-gm-{{ sfx }}" name="gmail_id" type="email" autocomplete="off" placeholder="name@gmail.com" value="{{ u.gmail_id if u else '' }}"></div>
+    <div class="field"><label for="u-gmp-{{ sfx }}">Gmail password</label>
+      <div class="pw-box"><input id="u-gmp-{{ sfx }}" name="gmail_pass" type="password" autocomplete="new-password" placeholder="{{ 'Saved — leave blank to keep' if u and u.gmail_pass_enc else '' }}"><button type="button" class="icon-btn" data-pw-toggle aria-label="Show or hide what you type">{{ icon('eye') }}</button></div>
+      {% if u and u.gmail_pass_enc %}<label class="check sm"><input type="checkbox" name="clear_gmail_pass" value="1"> <span>Remove the saved password</span></label>{% endif %}
+    </div>
+  </div>
+</fieldset>
+
+<fieldset class="ufs">
+  <legend><span class="h-ic" style="--h:265">{{ icon('github') }}</span>GitHub login</legend>
+  <div class="form-row two">
+    <div class="field"><label for="u-gh-{{ sfx }}">GitHub username or email</label><input id="u-gh-{{ sfx }}" name="github_id" autocomplete="off" value="{{ u.github_id if u else '' }}"></div>
+    <div class="field"><label for="u-ghp-{{ sfx }}">GitHub password</label>
+      <div class="pw-box"><input id="u-ghp-{{ sfx }}" name="github_pass" type="password" autocomplete="new-password" placeholder="{{ 'Saved — leave blank to keep' if u and u.github_pass_enc else '' }}"><button type="button" class="icon-btn" data-pw-toggle aria-label="Show or hide what you type">{{ icon('eye') }}</button></div>
+      {% if u and u.github_pass_enc %}<label class="check sm"><input type="checkbox" name="clear_github_pass" value="1"> <span>Remove the saved password</span></label>{% endif %}
+    </div>
+  </div>
+  <p class="hint lock-note">Passwords are stored encrypted and only you (the owner) can view them. Every "Show" is written to the activity log.</p>
+</fieldset>
+
+<fieldset class="ufs">
+  <legend><span class="h-ic" style="--h:150">{{ icon('list') }}</span>Access</legend>
+  <div class="field"><span class="hint">Role: Developer — sees and works only on the projects ticked below. (Detailed role permissions come next.)</span></div>
+  {% set have = u.memberships|map(attribute="project_id")|list if u else [] %}
   <div class="proj-ticks">
     {% for p in projects %}
       <label class="check"><input type="checkbox" name="projects" value="{{ p.id }}"{% if p.id in have %} checked{% endif %}> <span>{{ p.name }}</span></label>
     {% endfor %}
   </div>
-</div>
+</fieldset>
