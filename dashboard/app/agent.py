@@ -315,7 +315,8 @@ You also have tools for the project's BETA site (mcp__beta__beta_status / beta_r
 beta runs the last deployed version (not your edits yet). When the owner reports something broken on beta: first
 REPRODUCE it there (beta_request the same pages / forms / API the owner used), read beta_logs right after, and find
 the real cause before changing code. Never guess when you can check. Beta only — never live; don't delete beta data.
-When something must happen on the LIVE server that your own shell can't do (read the live site's logs or files, run a deploy
+To LOOK at the LIVE site (it is read only, no card, works on every server): mcp__beta__live_logs (its error logs) and mcp__beta__live_read
+(one file or folder, optional tail). Use them when the owner reports a live problem. For anything beyond reading — when something must happen on the LIVE server that your own shell can't do (run a deploy
 or debug command there — this is not the dashboard's Go Live), call mcp__beta__server_command with the exact command and a
 short why, then WAIT: the owner reads the command in a card and presses Run it or Deny. It runs as the live site's own Linux user, never root.
 When a step truly needs ROOT (restart a service, a web-server or system setting, install a package, a file only root can touch), call

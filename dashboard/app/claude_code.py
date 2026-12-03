@@ -180,6 +180,7 @@ def _describe(tool, inp):
                 "write_file": f"Writing {inp.get('path', '')}", "start_service": f"Starting the service {inp.get('name', '')}",
                 "service_logs": "Reading service logs", "check_site": "Checking the beta site",
                 "save_recipe": "Saving the steps", "report_problem": "Reporting a tool problem",
+                "live_logs": "Reading the live site's logs", "live_read": f"Reading live {inp.get('path', '')}",
                 "server_command": "Waiting for your OK to run a command on live",
                 "root_command": "Waiting for your OK and authenticator code to run a command as root"}.get(t, t)
     what = inp.get("file_path") or inp.get("path") or inp.get("pattern") or inp.get("command") or ""

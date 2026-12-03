@@ -1997,8 +1997,11 @@ with app.app_context():
     ok(dbg and dj.kind == "change_debug" and dj.state == "running" and dj.tool_token_hash and dj.context["mode"] == "change_debug"
        and {t["name"] for t in bt3.tool_list(dj)} == {"beta_status", "beta_request", "beta_logs", "beta_run", "report_problem",
                                                       "beta_probe", "beta_access_log", "beta_webserver", "ask_owner", "permission_prompt",
-                                                      "server_command", "root_command"},
+                                                      "server_command", "root_command", "live_logs", "live_read"},
        "a change run gets the beta tools (status, request, logs, run) through a one-time key")
+    ok(bt3.call(dj, "live_read", {"path": ".env"})[1] and bt3.call(dj, "live_read", {"path": "../x"})[1]
+       and bt3.call(dj, "live_read", {"path": "config/.env.production"})[1],
+       "live_read refuses settings files and paths outside the live folder")
     with app.test_request_context():
         cargs = cc_mod2.command("x", "claude-sonnet-5-5", "s", False, 5, 1.0, mcp_config=dbg[0])
     al2 = cargs[cargs.index("--allowedTools") + 1:cargs.index("--mcp-config")]

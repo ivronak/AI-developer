@@ -940,8 +940,7 @@ def t_server_command(job, args):
     if BAD_COMMAND.search(cmd):
         raise ToolError("That command needs extra rights (sudo / su / chown / systemctl / ssh / scp / crontab). This tool runs as the "
                         "site's own user only. Use report_problem with the exact change; the owner or the VPS Claude does root work.")
-    if live.server.ssh_user != "root":
-        raise ToolError("The dashboard's SSH user for this server is not root, so it can't switch to the site's own user.")
+    shared_host = live.server.ssh_user != "root"        # Hostinger-style: the SSH user already is the site's own account
     ctx = dict(job.context or {})
     digest = hashlib.sha1(cmd.encode()).hexdigest()[:12]
     if digest in (ctx.get("server_cmd_denied") or []):
@@ -950,10 +949,13 @@ def t_server_command(job, args):
         raise ToolError(f"{SERVER_CMD_ASKS} command requests were already made in this run. Finish what you can and say in your note what is still waiting.")
     if _open_permission(ctx):
         raise ToolError("Another permission request is still waiting for the owner. Wait for it before asking again.")
-    try:
-        user, problem = _site_user(live)
-    except remote.RemoteError as e:
-        raise ToolError(f"Could not reach the server: {e}")
+    if shared_host:
+        user, problem = live.server.ssh_user, ""
+    else:
+        try:
+            user, problem = _site_user(live)
+        except remote.RemoteError as e:
+            raise ToolError(f"Could not reach the server: {e}")
     if problem:
         raise ToolError(problem + " — Claude never works as root, a system account or a user with sudo. Use report_problem with the exact command and why.")
 
@@ -982,9 +984,13 @@ def t_server_command(job, args):
     safe_cmd = _redact(cmd)
     note(job, f"Claude: running on live — {safe_cmd[:160]}")
     tag = "AIDASH_" + secrets.token_hex(4)
-    script = (f"set +e\nrunuser -u {_q(user)} -- timeout --kill-after=30 {timeout} bash -se <<'{tag}'\nset -o pipefail\n"
-              f"cd {_q(live.deploy_path)}\nexport HOME=$(getent passwd {_q(user)} | cut -d: -f6)\n"
-              f"export PATH=/opt/aidash-node/bin:/usr/local/bin:/usr/bin:/bin\n{cmd}\n{tag}\nrc=$?\necho \"AIDASH_EXIT=$rc\"\nexit 0\n")
+    if shared_host:
+        script = (f"set +e\ntimeout --kill-after=30 {timeout} bash -se <<'{tag}'\nset -o pipefail\ncd {_q(live.deploy_path)}\n"
+                  f"{cmd}\n{tag}\nrc=$?\necho \"AIDASH_EXIT=$rc\"\nexit 0\n")
+    else:
+        script = (f"set +e\nrunuser -u {_q(user)} -- timeout --kill-after=30 {timeout} bash -se <<'{tag}'\nset -o pipefail\n"
+                  f"cd {_q(live.deploy_path)}\nexport HOME=$(getent passwd {_q(user)} | cut -d: -f6)\n"
+                  f"export PATH=/opt/aidash-node/bin:/usr/local/bin:/usr/bin:/bin\n{cmd}\n{tag}\nrc=$?\necho \"AIDASH_EXIT=$rc\"\nexit 0\n")
     try:
         _, out = remote.run(live.server, script, timeout=timeout + 90)
     except remote.RemoteError as e:
@@ -1000,6 +1006,88 @@ def t_server_command(job, args):
     db.session.commit()
     head = ("exit code unknown" if rc is None else f"timed out after {timeout} s and was stopped (it may have partly run)" if rc in (124, 137) else f"exit code {rc}")
     return f"{head}\n{_redact(body)[-6000:]}"
+
+
+
+# ---------- live_logs / live_read: READ-ONLY look at the LIVE site (no owner card; nothing can be changed) ----------
+LIVE_SECRET_PATH = re.compile(r"(^|/)(\.env[^/]*|\.htpasswd|id_rsa[^/]*|id_ed25519[^/]*|wp-config\.php|\.git/config|auth\.json)$|\.(pem|key|p12|pfx|kdbx)$", re.I)
+
+
+def _live_exec(live, body, timeout=120):
+    """Run a READ-ONLY script on the live server as the site's own account — never root. On a root-SSH server it switches to the
+    folder's owner; on a shared host (Hostinger…) the SSH user already is the site's own account."""
+    tag = "AIDASH_" + secrets.token_hex(4)
+    if live.server.ssh_user == "root":
+        try:
+            user, problem = _site_user(live)
+        except remote.RemoteError as e:
+            raise ToolError(f"Could not reach the live server: {e}")
+        if problem:
+            raise ToolError(problem + " — so the live site can't be read safely. Use report_problem.")
+        script = f"runuser -u {_q(user)} -- bash -se <<'{tag}'\n{body}\n{tag}\n"
+    else:
+        script = f"bash -se <<'{tag}'\n{body}\n{tag}\n"
+    try:
+        return remote.run(live.server, script, timeout=timeout)
+    except remote.RemoteError as e:
+        raise ToolError(f"Could not read the live server: {e}")
+
+
+def _live_site(job):
+    p = job.project
+    live = p.env("live")
+    if live is None or live.server is None or not live.deploy_path:
+        raise ToolError("This project has no live server / folder set in the dashboard.")
+    return p, live
+
+
+def t_live_logs(job, args):
+    """The LIVE site's own error logs, read only: the app log (Laravel storage/logs …), PHP error_log files, the web server's error log."""
+    p, live = _live_site(job)
+    lines = max(20, min(int(args.get("lines") or 100), 400))
+    host = live.url.split("//")[-1].split("/")[0]
+    code, out = _live_exec(live, f"""D={_q(live.deploy_path)}; H={_q(host)}; N={lines}
+echo "--- live app log:"
+F=$(ls -1t "$D"/storage/logs/*.log "$D"/../storage/logs/*.log "$D"/backend/logs/*.log "$D"/logs/*.log 2>/dev/null | head -1)
+if [ -n "$F" ]; then echo "($F, changed $(date -r "$F" '+%F %T'), $(wc -c < "$F") bytes)"
+  echo "-- the last error headlines (one line each):"; tail -c 3000000 "$F" | grep -E '^\[[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}' | tail -n 25 | cut -c1-420
+  echo "-- the last $N lines of the file:"; tail -n $N "$F"
+else echo "(no app log file found)"; fi
+echo "--- PHP error_log files in the site:"
+for F in $(find "$D" "$D/.." -maxdepth 3 \( -name error_log -o -name php_errorlog -o -name php_errors.log \) -type f -not -path '*/node_modules/*' -not -path '*/vendor/*' 2>/dev/null | sort -u | head -3); do
+  echo "($F, changed $(date -r "$F" '+%F %T'))"; tail -n 40 "$F"; done
+echo "--- web server error log:"
+for F in "/home/$H/logs/$H.error_log" $(ls -1t "$HOME"/domains/"$H"/logs/*error* "$HOME"/logs/*error* 2>/dev/null | head -1); do
+  [ -r "$F" ] && {{ echo "($F)"; tail -n 30 "$F"; }}; done
+true
+""")
+    log("Claude read the live logs", project_id=p.id, user=job.by_user, details=f"{host} · {lines} lines")
+    db.session.commit()
+    return _redact(out[-14000:])
+
+
+def t_live_read(job, args):
+    """Read ONE file (or list ONE folder) inside the LIVE site's folder. Read only. Settings files, keys and passwords files are refused."""
+    p, live = _live_site(job)
+    path = _rel(args.get("path") or ".", True)
+    if path and LIVE_SECRET_PATH.search(path):
+        raise ToolError("Settings, key and password files are not shown. Ask the owner for the one value you need.")
+    try:
+        tail = max(0, min(int(args.get("tail") or 0), 2000))
+    except (TypeError, ValueError):
+        tail = 0
+    full = f"{live.deploy_path.rstrip('/')}/{path}" if path else live.deploy_path
+    reader = f"tail -n {tail} -- \"$P\" | head -c {MAX_FILE}" if tail else f"head -c {MAX_FILE} -- \"$P\""
+    code, out = _live_exec(live, f"""P={_q(full)}
+if [ -d "$P" ]; then echo "(folder)"; ls -lA --time-style=long-iso -- "$P" | head -150
+elif [ -f "$P" ]; then {reader}
+else echo "no such file or folder: $P" >&2; exit 1; fi
+""")
+    if code != 0:
+        return f"Could not read {path or '/'}: {out[-300:]}"
+    log("Claude read a live file", project_id=p.id, user=job.by_user, details=f"{path or '/'}")
+    db.session.commit()
+    return _redact(out[-MAX_FILE:])
 
 
 # ---------- root_command: ANY command as root on this server — the owner reads it AND types a fresh authenticator code ----------
@@ -1169,6 +1257,10 @@ BETA_DEBUG_TOOLS = {
     "beta_logs": (dbg_logs, "The beta's error logs (app log, website errors, PHP worker crashes, its services). Read them right after a failing request.",
                   {"lines": {"type": "integer"}}),
     **WEB_DEBUG,
+    "live_logs": (t_live_logs, "The LIVE site's error logs (app log such as Laravel storage/logs, PHP error_log, web server errors) — READ ONLY, no approval card needed. "
+                               "Use it when the owner reports a problem on the live site or when beta does not show it.", {"lines": {"type": "integer"}}),
+    "live_read": (t_live_read, "Read one file or list one folder inside the LIVE site's folder (path relative to it, optional tail = last N lines). READ ONLY: "
+                               "no changes, settings / key files are refused, secret values are hidden.", {"path": {"type": "string"}, "tail": {"type": "integer"}}),
     "beta_run": (t_run, "Run one command on the BETA as its website user, in the beta folder (e.g. php artisan route:list, "
                         "php artisan tinker --execute=\"…\", php -l file). Beta only — never live.",
                  {"command": {"type": "string"}, "timeout_seconds": {"type": "integer"}}),
@@ -1236,7 +1328,7 @@ TOOLS = {
     "save_recipe": (t_save_recipe, "Save the steps that make a new beta version work, to replay without you next time. Items are shell commands (run as the website user in the code folder), '@restart NAME' (a service) or '@publish FOLDER' (built files → web root).", {"steps": {"type": "array", "items": {"type": "string"}}}),
     "report_problem": (t_report_problem, "A tool is broken or can't do what is needed: tell the owner, with your proposed fix.", {"tool": {"type": "string"}, "problem": {"type": "string"}, "proposed_fix": {"type": "string"}}),
 }
-REQUIRED = {"ask_owner": ["question"], "beta_run": ["command"], "server_command": ["command", "why"], "root_command": ["command", "why"], "beta_request": ["path"], "beta_probe": ["path"], "publish": ["folder"], "run": ["command"], "read_file": ["path"], "write_file": ["path", "content"], "start_service": ["name", "command"],
+REQUIRED = {"live_read": ["path"], "ask_owner": ["question"], "beta_run": ["command"], "server_command": ["command", "why"], "root_command": ["command", "why"], "beta_request": ["path"], "beta_probe": ["path"], "publish": ["folder"], "run": ["command"], "read_file": ["path"], "write_file": ["path", "content"], "start_service": ["name", "command"],
             "service_logs": ["name"], "save_recipe": ["steps"], "report_problem": ["tool", "problem"]}
 
 
