@@ -11,6 +11,7 @@ from flask_login import current_user, login_required
 from app import health
 from app.auth import log, owner_required, project_or_404
 from app.extensions import db
+from app import logos
 from app.models import Backup, Change, ChangeAttachment, ChangeMessage, Deployment, Environment, User
 from app.models.project import MESSAGE_MODES, PAYMENT_MODES
 from app.models.setting import get_setting
@@ -536,6 +537,46 @@ def _answer_root(c, p, q, back):
     db.session.commit()
     flash("Approved — Claude runs it now." if ticket else "Denied.", "ok")
     return back
+
+
+@bp.get("/projects/<int:project_id>/logo")
+@login_required
+def logo(project_id):
+    p = project_or_404(project_id)
+    path = (logos.logo_dir() / p.logo_file) if p.logo_file else None
+    if path is None or not path.is_file() or path.parent != logos.logo_dir():
+        abort(404)
+    resp = send_file(path, mimetype={"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}.get(path.suffix.lstrip("."), "application/octet-stream"))
+    resp.headers["Cache-Control"] = "private, max-age=86400"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+@bp.post("/projects/<int:project_id>/logo")
+@login_required
+@owner_required
+def logo_set(project_id):
+    p = project_or_404(project_id)
+    action = request.form.get("action", "upload")
+    if action == "remove":
+        logos.remove(p)
+        flash("Logo removed.", "ok")
+    elif action == "refresh":
+        try:
+            res = logos.refresh(p, force=request.form.get("force") == "1")
+        except Exception as e:                 # the live site may be down: never break the page
+            res = f"could not look ({e.__class__.__name__})"
+        flash(f"Logo: {res}.", "ok" if "found" in res or "kept" in res else "bad")
+    else:
+        f = request.files.get("logo")
+        data = f.read(logos.MAX_BYTES * 2 + 1) if f and f.filename else b""
+        if not logos.save_upload(p, data):
+            flash("Upload a PNG, JPG, WEBP or GIF picture (up to 2 MB).", "bad")
+            return redirect(url_for("projects.detail", project_id=p.id) + "#set-logo")
+        flash("Logo saved.", "ok")
+    log("Project logo", project_id=p.id, details=action)
+    db.session.commit()
+    return redirect(url_for("projects.detail", project_id=p.id) + "#set-logo")
 
 
 @bp.get("/attachments/<int:att_id>")

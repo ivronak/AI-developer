@@ -69,7 +69,7 @@
         {% for r in rows %}{% set p = r.p %}
           <a class="pcard" href="{{ url_for('projects.detail', project_id=p.id) }}" style="--h:{{ hue(p) }}"
              data-item data-name="{{ (p.name ~ ' ' ~ p.client_name)|lower }}" data-level="{{ r.level }}" data-waiting="{{ r.waiting }}" data-open="{{ r.open }}" data-active="{{ 1 if p.is_active else 0 }}">
-            <div class="pc-top"><span class="pav{% if not p.is_active %} off{% endif %}">{{ initials(p.name) }}</span>
+            <div class="pc-top"><span class="pav{% if not p.is_active %} off{% endif %}">{{ pav_inner(p) }}</span>
               <span class="pc-id"><strong>{{ p.name }}</strong><span>{{ r.live.url.replace("https://", "") if r.live and r.live.url else "No live address yet" }}</span></span>
               <span class="hpill s-{{ r.level }}"{% if r.level != "ok" %} data-reason="{{ r.reason }}" tabindex="0" aria-label="{{ r.label }}: {{ r.reason }}"{% endif %}>{{ r.label }}</span></div>
             <div class="pc-body">
@@ -93,7 +93,7 @@
         {% for r in rows %}{% set p = r.p %}
           <a class="prow" href="{{ url_for('projects.detail', project_id=p.id) }}" style="--h:{{ hue(p) }}"
              data-item data-name="{{ (p.name ~ ' ' ~ p.client_name)|lower }}" data-level="{{ r.level }}" data-waiting="{{ r.waiting }}" data-open="{{ r.open }}" data-active="{{ 1 if p.is_active else 0 }}">
-            <span class="who"><span class="pav{% if not p.is_active %} off{% endif %}">{{ initials(p.name) }}</span><span class="nm"><strong>{{ p.name }}</strong><span>{{ p.client_name }}{% if p.tech_stack %} · {{ p.tech_stack|join(" + ") }}{% endif %}</span></span></span>
+            <span class="who"><span class="pav{% if not p.is_active %} off{% endif %}">{{ pav_inner(p) }}</span><span class="nm"><strong>{{ p.name }}</strong><span>{{ p.client_name }}{% if p.tech_stack %} · {{ p.tech_stack|join(" + ") }}{% endif %}</span></span></span>
             <span class="col"><span class="st s-{{ r.level }}"><span class="ldot s-{{ r.level }}"></span>{{ r.label }}</span>{% if r.reason %}<span class="sub">{{ r.reason }}</span>{% endif %}</span>
             <span class="col col-hide"><span class="commit">{{ icon('branch') }}<span class="mono">{{ r.live.current_commit if r.live else "—" }}</span></span><span class="sub">{{ r.last_deploy.note if r.last_deploy else "" }}</span></span>
             {# HIDDEN until backups are worked on <span class="col col-hide"><span class="sub{% if r.backup_stale %} stale{% endif %}">{{ r.last_backup.created_at|ago if r.last_backup else "missing" }}</span></span> #}

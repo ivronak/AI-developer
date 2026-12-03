@@ -492,6 +492,25 @@ with app.app_context():
         if _c1 is not None:
             _c1.agent_state = _st
     db.session.commit()
+    # project logo: upload (real picture only), served to signed-in users, owner only, auto-find keeps an upload
+    from app import logos as _lg
+    r = c.post(f"/projects/{newp.id}/logo", data={"action": "upload", "logo": (io.BytesIO(b"not a picture"), "x.png")}, content_type="multipart/form-data")
+    db.session.refresh(newp)
+    ok(not newp.logo_file, "a file that is not a real picture is refused as a logo")
+    c.post(f"/projects/{newp.id}/logo", data={"action": "upload", "logo": (io.BytesIO(png), "logo.png")}, content_type="multipart/form-data")
+    db.session.refresh(newp)
+    ok(newp.logo_file and newp.logo_source == "manual" and c.get(f"/projects/{newp.id}/logo").mimetype == "image/png", "owner uploads a logo and it is served")
+    ok(b"pav-logo" in c.get("/projects").data and b"pav-logo" in c.get(f"/projects/{newp.id}").data, "the logo shows on the project cards and the project page")
+    ok(dv.post(f"/projects/{newp.id}/logo", data={"action": "remove"}).status_code == 403, "a developer can't change a project logo")
+    ok("kept" in _lg.refresh(newp) and newp.logo_source == "manual", "finding a logo on the live site never replaces an uploaded one")
+    _real_find = _lg.find_logo
+    _lg.find_logo = lambda url: (png, "png")
+    _lg.refresh(newp, force=True)
+    _lg.find_logo = _real_find
+    ok(newp.logo_source == "auto", "an automatic logo can replace it when asked (force)")
+    c.post(f"/projects/{newp.id}/logo", data={"action": "remove"})
+    db.session.refresh(newp)
+    ok(not newp.logo_file and c.get(f"/projects/{newp.id}/logo").status_code == 404, "logo removed")
     _lv.server_id, _lv.deploy_path, _bt.server_id, _bt.deploy_path = _keep_env
     db.session.delete(s1)
     db.session.commit()

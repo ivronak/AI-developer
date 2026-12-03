@@ -21,6 +21,9 @@ class Project(TimestampMixin, db.Model):
     github_repo_id = db.Column(db.BigInteger, index=True)               # GitHub's own id — follows renames / transfers
     host_type = db.Column(db.String(10), nullable=False, default="vps")
     is_active = db.Column(db.Boolean, nullable=False, default=True)    # False = dormant
+    logo_file = db.Column(db.String(120), nullable=False, default="")  # file name inside instance/logos (random, never user-chosen)
+    logo_source = db.Column(db.String(10), nullable=False, default="")  # "auto" (found on the live site) | "manual" (uploaded; never replaced by auto)
+    logo_checked_at = db.Column(db.DateTime)
     # a live problem the monitor found (F15): "Live site down for 12 min" — empty when fine
     incident = db.Column(db.String(255), nullable=False, default="")
     incident_at = db.Column(db.DateTime)

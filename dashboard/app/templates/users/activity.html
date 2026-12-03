@@ -29,7 +29,7 @@
         <div class="row">
           <div class="row-lead"><span class="row-ic" style="--h:{{ ic[1] }}">{{ icon(ic[0]) }}</span>
             <div class="row-main">
-              <span class="row-title">{{ l.action }}{% if l.project %} · <span class="pav xs" style="--h:{{ hue(l.project) }}">{{ initials(l.project.name) }}</span> {{ l.project.name }}{% endif %}</span>
+              <span class="row-title">{{ l.action }}{% if l.project %} · <span class="pav xs" style="--h:{{ hue(l.project) }}">{{ pav_inner(l.project) }}</span> {{ l.project.name }}{% endif %}</span>
               {% if l.details %}<span class="row-sub">{{ l.details }}</span>{% endif %}
               {% if l.prompt_text %}<span class="log-prompt">Prompt: {{ l.prompt_text }}</span>{% endif %}
             </div>

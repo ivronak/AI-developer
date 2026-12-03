@@ -168,3 +168,11 @@
 .pc-now.s-warn { background: var(--warn-soft); color: var(--warn); }
 .pc-now.s-bad small, .pc-now.s-warn small { color: inherit; opacity: .8; }
 .row-title .pav.xs { display: inline-grid; vertical-align: -6px; margin-right: 2px; }
+
+/* project logos inside the round avatar */
+.pav .pav-logo { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; background: #fff; padding: 2px; box-sizing: border-box; }
+.pav:has(.pav-logo) { background: #fff; overflow: hidden; padding: 0; }
+.pav.sm { width: 28px; height: 28px; border-radius: 8px; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.pav.lg { width: 64px; height: 64px; border-radius: 14px; font-size: 22px; display: inline-flex; align-items: center; justify-content: center; }
+.logo-edit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.logo-edit form { margin: 0; }

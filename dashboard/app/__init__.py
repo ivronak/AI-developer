@@ -219,7 +219,16 @@ def create_app():
             resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
         return resp
 
-    app.jinja_env.globals.update(icon=icon, NAV=NAV, approval_link=_approval_link, approval_open=_approval_open, APP_NAME=app.config["APP_NAME"], hue=hue, tech_hue=tech_hue, initials=initials)
+    from markupsafe import Markup, escape
+
+    def pav_inner(p):
+        """Inside the round project avatar: the project's logo when it has one, else its initials."""
+        if getattr(p, "logo_file", ""):
+            return Markup('<img class="pav-logo" src="%s?v=%s" alt="" loading="lazy" decoding="async">') % (
+                url_for("projects.logo", project_id=p.id), escape(p.logo_file[-12:-4]))
+        return initials(p.name)
+
+    app.jinja_env.globals.update(pav_inner=pav_inner, icon=icon, NAV=NAV, approval_link=_approval_link, approval_open=_approval_open, APP_NAME=app.config["APP_NAME"], hue=hue, tech_hue=tech_hue, initials=initials)
     app.jinja_env.filters["ago"] = _ago
     app.jinja_env.filters["stamp"] = _stamp
     app.jinja_env.filters["local"] = _local

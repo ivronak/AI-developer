@@ -10,7 +10,7 @@
   {% set live_ready = live and live.server_id and live.deploy_path %}
   {% set lwhy = busy or (not live_ready and "Set the live server and folder first (Settings tab → Servers & deploy).") or "" %}
   <section class="phead" style="--h:{{ hue(p) }}">
-    <span class="pav{% if not p.is_active %} off{% endif %}">{{ initials(p.name) }}</span>
+    <span class="pav{% if not p.is_active %} off{% endif %}">{{ pav_inner(p) }}</span>
     <div class="phead-id">
       <h1>{{ p.name }} <span class="hpill s-{{ r.level }}">{{ r.label }}</span></h1>
       <p class="phead-sub"><span>{{ p.client_name }}{% if not p.is_active %} · Dormant{% endif %}</span>
@@ -556,6 +556,32 @@
       <div><button class="btn btn-primary" type="submit">Save</button></div>
     </form>
       </div></details>
+    <details class="card set" id="set-logo">
+      <summary class="set-sum"><span class="pav sm">{{ pav_inner(p) }}</span><span class="set-t"><strong>Logo</strong><small>Shown on the project cards and the project page</small></span>{% if p.logo_file %}<span class="pill pill-ok">{{ "Uploaded" if p.logo_source == "manual" else "From the live site" }}</span>{% else %}<span class="pill pill-warn">Initials only</span>{% endif %}</summary>
+      <div class="set-body">
+        <p class="hint">The dashboard looks for the logo on the live site (its apple-touch-icon or favicon) and keeps a copy. An uploaded logo is never replaced by the automatic one.{% if p.logo_checked_at %} Last looked: {{ p.logo_checked_at|ago }}.{% endif %}</p>
+        {% if owner %}
+        <div class="logo-edit">
+          <span class="pav lg">{{ pav_inner(p) }}</span>
+          <form method="post" action="{{ url_for('projects.logo_set', project_id=p.id) }}" enctype="multipart/form-data" class="logo-up">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="upload">
+            <label class="btn btn-sm" for="logo-file">Choose a logo…</label>
+            <input id="logo-file" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onchange="this.form.submit()">
+          </form>
+          <form method="post" action="{{ url_for('projects.logo_set', project_id=p.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="refresh">
+            <button class="btn btn-sm" type="submit" title="Look for the logo on the live site{{ ' (replaces your upload)' if p.logo_source == 'manual' else '' }}" {% if p.logo_source == 'manual' %}name="force" value="1"{% endif %}>Find it on the live site</button>
+          </form>
+          {% if p.logo_file %}<form method="post" action="{{ url_for('projects.logo_set', project_id=p.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="remove">
+            <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+          </form>{% endif %}
+        </div>
+        {% else %}<p class="hint">Only the owner can change the logo.</p>{% endif %}
+      </div>
+    </details>
     {% if beta and live %}
     <details class="card set" id="set-deploy"{% if not (live and live.server and live.deploy_path) %} open{% endif %}>
       <summary class="set-sum"><span class="h-ic" style="--h:215">{{ icon('upload') }}</span><span class="set-t"><strong>Servers &amp; deploy</strong><small>Where this project's live and beta sites run</small></span>{% if live and live.server and live.deploy_path %}<span class="pill pill-ok">Configured</span>{% else %}<span class="pill pill-warn">Needs setup</span>{% endif %}</summary>

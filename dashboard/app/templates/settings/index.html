@@ -92,7 +92,7 @@
         <div class="rows">
           {% for p in new_projects %}
             <a class="row row-btn" href="{{ url_for('projects.detail', project_id=p.id) }}#settings">
-              <span class="row-lead"><span class="pav xs" style="--h:{{ hue(p) }}">{{ initials(p.name) }}</span>
+              <span class="row-lead"><span class="pav xs" style="--h:{{ hue(p) }}">{{ pav_inner(p) }}</span>
                 <span class="row-main"><span class="row-title">{{ p.name }}</span><span class="row-sub mono">{{ p.github_repo }}{% if p.repo_private %} · private{% endif %}</span></span></span>
               <span class="row-side"><span class="pill pill-warn">Needs setup</span></span>
             </a>
@@ -386,7 +386,7 @@
         <div class="rows">
           {% for p in watched %}{% set lv = p.env("live") %}
             <a class="row row-btn" href="{{ url_for('projects.detail', project_id=p.id) }}">
-              <span class="row-lead"><span class="pav xs" style="--h:{{ hue(p) }}">{{ initials(p.name) }}</span>
+              <span class="row-lead"><span class="pav xs" style="--h:{{ hue(p) }}">{{ pav_inner(p) }}</span>
                 <span class="row-main"><span class="row-title">{{ p.name }}</span><span class="row-sub mono">{{ lv.url if lv else "no live address" }}</span></span></span>
               <span class="row-side">{% if not lv or not lv.last_check_at %}<span class="pill">Not checked</span>
                 {% elif p.incident %}<span class="pill pill-bad">{{ "Down" if lv.down_since else "Changed" }}</span>
