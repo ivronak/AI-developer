@@ -79,7 +79,7 @@ def detail(project_id):
                            CC=cc_models.load(), cc_default=cc_models.default_choice(), cc_credit_models=cc_models.needs_credits(),
                            **_cc_picker(),
                            cc_max_turns=get_setting("claude_max_turns") or 40, limit_stop=agent.stopped_by_limit,
-                           max_images=MAX_IMAGES, max_image_mb=MAX_IMAGE_BYTES // (1024 * 1024),
+                           max_images=MAX_IMAGES, max_image_mb=MAX_IMAGE_BYTES // (1024 * 1024), max_pdf_mb=MAX_PDF_BYTES // (1024 * 1024),
                            changes=changes, open_changes=open_changes, current=current, deploys=deploys,
                            live_now=live_now, backups=backups, devs=devs, STEPS=STEPS, STEP_INDEX=STEP_INDEX,
                            status_info=status_info, servers=Server.query.order_by(Server.name).all(),
@@ -230,7 +230,8 @@ def check_now(project_id):
 # ---------- chat with Claude (F06) ----------
 IMAGE_TYPES = {"png", "jpg", "jpeg", "webp", "gif"}
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
-MAX_IMAGES = 3
+MAX_PDF_BYTES = 15 * 1024 * 1024          # PDFs (specs, designs, invoices) can be bigger than a screenshot
+MAX_IMAGES = 5                            # pictures and PDFs together, per message
 
 
 def _upload_dir():
@@ -321,14 +322,18 @@ def chat(project_id):
         flash("Write what should change.", "bad")
         return redirect(url_for("projects.detail", project_id=p.id) + "#chat")
     if len(files) > MAX_IMAGES:
-        flash(f"Up to {MAX_IMAGES} screenshots at a time.", "bad")
+        flash(f"Up to {MAX_IMAGES} files at a time.", "bad")
         return redirect(url_for("projects.detail", project_id=p.id) + "#chat")
     saved = []
     for f in files:
         ext = (f.filename.rsplit(".", 1)[-1] if "." in f.filename else "").lower()
-        data = f.read(MAX_IMAGE_BYTES + 1)
-        if ext not in IMAGE_TYPES or len(data) > MAX_IMAGE_BYTES:
-            flash("Screenshots must be PNG, JPG, WEBP or GIF, up to 5 MB each.", "bad")
+        data = f.read(MAX_PDF_BYTES + 1)
+        is_pdf = ext == "pdf" and data[:5] == b"%PDF-"
+        if not is_pdf and (ext not in IMAGE_TYPES or len(data) > MAX_IMAGE_BYTES):
+            flash("Attach PNG, JPG, WEBP or GIF pictures (up to 5 MB each) or PDF files (up to 15 MB each).", "bad")
+            return redirect(url_for("projects.detail", project_id=p.id) + "#chat")
+        if is_pdf and len(data) > MAX_PDF_BYTES:
+            flash("A PDF can be up to 15 MB.", "bad")
             return redirect(url_for("projects.detail", project_id=p.id) + "#chat")
         saved.append((ext, data, f.filename[:200]))
 
@@ -372,7 +377,7 @@ def chat(project_id):
     for ext, data, name in saved:
         path = _upload_dir() / f"{secrets.token_hex(16)}.{ext}"
         path.write_bytes(data)
-        db.session.add(ChangeAttachment(message_id=msg.id, kind="image", file_path=str(path), original_name=name))
+        db.session.add(ChangeAttachment(message_id=msg.id, kind="pdf" if ext == "pdf" else "image", file_path=str(path), original_name=name))
     from app.ai_models import PRESETS
     if not current_app.config.get("TESTING"):
         p.ai_engine = "claude_code"      # Claude Code accounts only (the Claude API is retired; the old code stays only for the tests)
@@ -544,8 +549,10 @@ def attachment(att_id):
     if _upload_dir().resolve() not in path.parents or not path.is_file():
         abort(404)
     resp = send_file(path, mimetype={"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp",
-                                     "gif": "image/gif"}.get(path.suffix.lstrip(".").lower(), "application/octet-stream"))
+                                     "gif": "image/gif", "pdf": "application/pdf"}.get(path.suffix.lstrip(".").lower(), "application/octet-stream"))
     resp.headers["Cache-Control"] = "private, max-age=3600"
+    resp.headers["Content-Disposition"] = "inline"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
     return resp
 
 

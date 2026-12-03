@@ -123,7 +123,9 @@ document.addEventListener("DOMContentLoaded", function () {
   if (shots && composerForm && window.DataTransfer && window.File) {
     var maxImages = parseInt(composerForm.getAttribute("data-max-images"), 10) || 3;
     var maxMb = parseInt(composerForm.getAttribute("data-max-mb"), 10) || 5;
-    var okTypes = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+    var okTypes = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "application/pdf": "pdf" };
+    var maxPdfMb = parseInt(composerForm.getAttribute("data-max-pdf-mb"), 10) || 15;
+    var isPdf = function (f) { return f.type === "application/pdf" || /\.pdf$/i.test(f.name || ""); };
     var pending = [], shotUrls = [], pastedN = 0, dragDepth = 0;
     var previews = document.getElementById("shot-previews"), shotHint = document.getElementById("shot-names"), dropHint = document.getElementById("drop-hint");
     var say = function (t) { if (window.UI && UI.toast) UI.toast(t); };
@@ -140,31 +142,36 @@ document.addEventListener("DOMContentLoaded", function () {
       previews.textContent = "";
       for (i = 0; i < pending.length; i++) {
         var li = document.createElement("li"), img = document.createElement("img"), cap = document.createElement("span"), x = document.createElement("button");
-        var url = URL.createObjectURL(pending[i]);
-        shotUrls.push(url);
-        img.src = url; img.alt = "";
+        if (isPdf(pending[i])) {
+          img = document.createElement("span"); img.className = "pdf-tile"; img.textContent = "PDF";
+        } else {
+          var url = URL.createObjectURL(pending[i]);
+          shotUrls.push(url);
+          img.src = url; img.alt = "";
+        }
         cap.className = "shot-cap"; cap.textContent = pending[i].name; cap.title = pending[i].name + " · " + Math.max(1, Math.round(pending[i].size / 1024)) + " KB";
         x.type = "button"; x.className = "shot-x"; x.textContent = "×";
         x.setAttribute("data-remove", String(i)); x.setAttribute("aria-label", "Remove " + pending[i].name);
         li.appendChild(img); li.appendChild(cap); li.appendChild(x); previews.appendChild(li);
       }
       previews.hidden = !pending.length;
-      shotHint.textContent = pending.length ? pending.length + " of " + maxImages + " screenshots · paste or drop more" : "";
+      shotHint.textContent = pending.length ? pending.length + " of " + maxImages + " files · paste or drop more" : "";
     };
 
     var addShots = function (list) {
       var problem = "", added = 0;
       for (var i = 0; i < list.length; i++) {
-        var f = list[i], pasted = !f.name || /^image\.\w+$/i.test(f.name);
-        if (!okTypes[f.type]) { problem = "Only PNG, JPG, WEBP or GIF images can be attached."; continue; }
-        if (f.size > maxMb * 1048576) { problem = (f.name || "That image") + " is bigger than " + maxMb + " MB."; continue; }
-        if (pending.length >= maxImages) { problem = "Up to " + maxImages + " screenshots at a time."; continue; }
+        var f = list[i], pasted = !f.name || /^image\.\w+$/i.test(f.name), pdf = isPdf(f);
+        if (!pdf && !okTypes[f.type]) { problem = "Attach PNG, JPG, WEBP, GIF pictures or PDF files."; continue; }
+        if (pdf && f.size > maxPdfMb * 1048576) { problem = (f.name || "That PDF") + " is bigger than " + maxPdfMb + " MB."; continue; }
+        if (!pdf && f.size > maxMb * 1048576) { problem = (f.name || "That image") + " is bigger than " + maxMb + " MB."; continue; }
+        if (pending.length >= maxImages) { problem = "Up to " + maxImages + " files at a time."; continue; }
         if (!pasted) {   /* the same file picked or dropped twice is only attached once */
           var dup = false;
           for (var j = 0; j < pending.length; j++) if (pending[j].name === f.name && pending[j].size === f.size && pending[j].lastModified === f.lastModified) dup = true;
           if (dup) continue;
         } else {         /* a pasted image is always called "image.png": give each its own name */
-          f = new File([f], "pasted-" + (++pastedN) + "." + okTypes[f.type], { type: f.type, lastModified: Date.now() });
+          f = new File([f], "pasted-" + (++pastedN) + "." + (okTypes[f.type] || "png"), { type: f.type, lastModified: Date.now() });
         }
         pending.push(f); added++;
       }
@@ -218,7 +225,7 @@ document.addEventListener("DOMContentLoaded", function () {
       endDrag();
       if (!composerVisible()) return;
       if (shotLocked()) { say(lockText()); return; }
-      if (addShots(Array.prototype.slice.call(e.dataTransfer.files))) say("Screenshot added.");
+      if (addShots(Array.prototype.slice.call(e.dataTransfer.files))) say("File added.");
     });
     renderShots();
   }

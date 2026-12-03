@@ -465,6 +465,33 @@ with app.app_context():
     r = c.post(f"/projects/{newp.id}/chat", data={"message": "Show v2 on the home page", "preset": "best", "shots": (io.BytesIO(png), "screen.png")},
                content_type="multipart/form-data")
     ok(r.status_code == 302, "owner starts a change from the chat")
+    from app.models import ChangeAttachment as _CA, Change as _Ch
+    _states = {_c0.id: _c0.agent_state for _c0 in _Ch.query.filter(_Ch.project_id == newp.id).all()}
+    for _c0 in _Ch.query.filter(_Ch.project_id == newp.id).all():
+        _c0.agent_state = "idle"
+    db.session.commit()
+    from app import agent as _ag0
+    _real_start = _ag0.start
+    _max_ch = db.session.query(db.func.max(_Ch.id)).scalar() or 0
+    _ag0.start = lambda *a_, **k_: None          # only the upload is tested here, no Claude run
+    n_pdf0 = _CA.query.filter_by(kind="pdf").count()
+    c.post(f"/projects/{newp.id}/chat", data={"message": "Build it like this spec", "shots": (io.BytesIO(b"fake, not a pdf"), "spec.pdf")}, content_type="multipart/form-data")
+    ok(_CA.query.filter_by(kind="pdf").count() == n_pdf0, "a file named .pdf that is not a real PDF is refused")
+    for _c0 in _Ch.query.filter(_Ch.project_id == newp.id).all():
+        _c0.agent_state = "idle"
+    db.session.commit()
+    c.post(f"/projects/{newp.id}/chat", data={"message": "Build it like this spec", "shots": (io.BytesIO(b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"), "spec.pdf")}, content_type="multipart/form-data")
+    _pa = _CA.query.filter_by(kind="pdf").order_by(_CA.id.desc()).first()
+    ok(_pa is not None and _CA.query.filter_by(kind="pdf").count() == n_pdf0 + 1 and c.get(f"/attachments/{_pa.id}").mimetype == "application/pdf",
+       "a PDF can be attached in the chat and opens as a PDF")
+    _ag0.start = _real_start
+    for _x in _Ch.query.filter(_Ch.id > _max_ch).all():          # these two uploads must not leave changes behind
+        db.session.delete(_x)
+    for _cid, _st in _states.items():
+        _c1 = db.session.get(_Ch, _cid)
+        if _c1 is not None:
+            _c1.agent_state = _st
+    db.session.commit()
     _lv.server_id, _lv.deploy_path, _bt.server_id, _bt.deploy_path = _keep_env
     db.session.delete(s1)
     db.session.commit()

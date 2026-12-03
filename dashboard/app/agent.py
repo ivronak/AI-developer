@@ -303,7 +303,7 @@ def _cc_prompt(change, project, shots, everything):
             f"Test command: {project.test_command or 'none set'}\n\n"
             + ("The request:\n" if everything else "New message on this change:\n") + "\n\n".join(lines))
     if shots:
-        text += "\n\nScreenshots from them (open with the Read tool):\n" + "\n".join(str(p) for p in shots)
+        text += "\n\nFiles from them — screenshots and PDFs (open each with the Read tool):\n" + "\n".join(str(p) for p in shots)
     return text
 
 
@@ -415,7 +415,7 @@ def _run_claude_code(change, project, root, model, max_turns, max_usd, effort=No
     for m in change.messages:
         for a in m.attachments:
             src = Path(a.file_path)
-            if a.kind == "image" and src.is_file():
+            if a.kind in ("image", "pdf") and src.is_file():
                 shot_dir.mkdir(parents=True, exist_ok=True)
                 dst = shot_dir / f"{a.id}{src.suffix.lower()}"
                 if not dst.exists():
