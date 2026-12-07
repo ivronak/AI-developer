@@ -80,7 +80,7 @@ def detail(project_id):
                            CC=cc_models.load(), cc_default=cc_models.default_choice(), cc_credit_models=cc_models.needs_credits(),
                            **_cc_picker(),
                            cc_max_turns=get_setting("claude_max_turns") or 40, limit_stop=agent.stopped_by_limit,
-                           max_images=MAX_IMAGES, max_image_mb=MAX_IMAGE_BYTES // (1024 * 1024), max_pdf_mb=MAX_PDF_BYTES // (1024 * 1024),
+                           max_images=MAX_IMAGES, max_image_mb=MAX_IMAGE_BYTES // (1024 * 1024), max_pdf_mb=MAX_PDF_BYTES // (1024 * 1024), max_video_mb=MAX_VIDEO_BYTES // (1024 * 1024),
                            changes=changes, open_changes=open_changes, current=current, deploys=deploys,
                            live_now=live_now, backups=backups, devs=devs, STEPS=STEPS, STEP_INDEX=STEP_INDEX,
                            status_info=status_info, servers=Server.query.order_by(Server.name).all(),
@@ -232,7 +232,26 @@ def check_now(project_id):
 IMAGE_TYPES = {"png", "jpg", "jpeg", "webp", "gif"}
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_PDF_BYTES = 15 * 1024 * 1024          # PDFs (specs, designs, invoices) can be bigger than a screenshot
-MAX_IMAGES = 5                            # pictures and PDFs together, per message
+MAX_VIDEO_BYTES = 100 * 1024 * 1024       # screen recordings (mp4 / webm / mov)
+VIDEO_TYPES = {"mp4", "m4v", "mov", "webm"}
+MAX_IMAGES = 5                            # pictures, PDFs and videos together, per message
+
+
+def _is_video(ext, head):
+    """A real video by its first bytes (MP4 / MOV have "ftyp" at byte 4, WebM starts with the EBML mark), not by its name."""
+    return (ext in ("mp4", "m4v", "mov") and head[4:8] == b"ftyp") or (ext == "webm" and head[:4] == b"\x1aE\xdf\xa3")
+
+
+def _check_video(f):
+    """Is this upload a real video within the size limit? (ext, size) or None. The file is only written later, with the message."""
+    ext = (f.filename.rsplit(".", 1)[-1] if "." in f.filename else "").lower()
+    if ext not in VIDEO_TYPES:
+        return None
+    head = f.stream.read(16)
+    f.stream.seek(0, 2)
+    size = f.stream.tell()
+    f.stream.seek(0)
+    return (ext, size) if _is_video(ext, head) and 0 < size <= MAX_VIDEO_BYTES else None
 
 
 def _upload_dir():
@@ -325,13 +344,20 @@ def chat(project_id):
     if len(files) > MAX_IMAGES:
         flash(f"Up to {MAX_IMAGES} files at a time.", "bad")
         return redirect(url_for("projects.detail", project_id=p.id) + "#chat")
-    saved = []
+    saved, videos = [], []
     for f in files:
         ext = (f.filename.rsplit(".", 1)[-1] if "." in f.filename else "").lower()
+        if ext in VIDEO_TYPES:
+            v = _check_video(f)
+            if v is None:
+                flash("Attach a real MP4, MOV or WEBM video (up to 100 MB each).", "bad")
+                return redirect(url_for("projects.detail", project_id=p.id) + "#chat")
+            videos.append((v[0], f, f.filename[:200]))
+            continue
         data = f.read(MAX_PDF_BYTES + 1)
         is_pdf = ext == "pdf" and data[:5] == b"%PDF-"
         if not is_pdf and (ext not in IMAGE_TYPES or len(data) > MAX_IMAGE_BYTES):
-            flash("Attach PNG, JPG, WEBP or GIF pictures (up to 5 MB each) or PDF files (up to 15 MB each).", "bad")
+            flash("Attach PNG, JPG, WEBP or GIF pictures (up to 5 MB), PDF files (up to 15 MB) or MP4 / MOV / WEBM videos (up to 100 MB).", "bad")
             return redirect(url_for("projects.detail", project_id=p.id) + "#chat")
         if is_pdf and len(data) > MAX_PDF_BYTES:
             flash("A PDF can be up to 15 MB.", "bad")
@@ -379,6 +405,10 @@ def chat(project_id):
         path = _upload_dir() / f"{secrets.token_hex(16)}.{ext}"
         path.write_bytes(data)
         db.session.add(ChangeAttachment(message_id=msg.id, kind="pdf" if ext == "pdf" else "image", file_path=str(path), original_name=name))
+    for ext, fobj, name in videos:
+        path = _upload_dir() / f"{secrets.token_hex(16)}.{ext}"
+        fobj.save(str(path))                          # streamed to disk, never all in memory
+        db.session.add(ChangeAttachment(message_id=msg.id, kind="video", file_path=str(path), original_name=name))
     from app.ai_models import PRESETS
     if not current_app.config.get("TESTING"):
         p.ai_engine = "claude_code"      # Claude Code accounts only (the Claude API is retired; the old code stays only for the tests)
@@ -590,7 +620,7 @@ def attachment(att_id):
     if _upload_dir().resolve() not in path.parents or not path.is_file():
         abort(404)
     resp = send_file(path, mimetype={"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp",
-                                     "gif": "image/gif", "pdf": "application/pdf"}.get(path.suffix.lstrip(".").lower(), "application/octet-stream"))
+                                     "gif": "image/gif", "pdf": "application/pdf", "mp4": "video/mp4", "m4v": "video/mp4", "mov": "video/quicktime", "webm": "video/webm"}.get(path.suffix.lstrip(".").lower(), "application/octet-stream"))
     resp.headers["Cache-Control"] = "private, max-age=3600"
     resp.headers["Content-Disposition"] = "inline"
     resp.headers["X-Content-Type-Options"] = "nosniff"

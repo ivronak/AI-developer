@@ -55,6 +55,32 @@ def workflow_id(app_dir):
     return "aidash_android_" + re.sub(r"\W", "_", "root" if app_dir == "." else app_dir)
 
 
+_FLUTTER_RELEASES = {}
+
+
+def flutter_pin(root, app_dir):
+    """The Flutter version to build with. "stable" moves on every few weeks and soon needs a newer Gradle / Java than the app was
+    made for (pawcount, 2026-12-03: Flutter 3.50 wants Gradle 9.3, the app has 8.14). So pin the newest stable Flutter whose Dart is the
+    one in the app's pubspec.lock (its lowest Dart). Falls back to "stable" when it can't be worked out."""
+    import json as _json
+    try:
+        lock = (Path(str(root)) / app_dir / "pubspec.lock").read_text()
+        m = re.search(r'^\s*dart:\s*"[>=^\s]*(\d+)\.(\d+)\.', lock, re.M)
+        if not m:
+            return "stable"
+        want = f"{m.group(1)}.{m.group(2)}."
+        if not _FLUTTER_RELEASES:
+            import requests
+            r = requests.get("https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json", timeout=15)
+            _FLUTTER_RELEASES["rows"] = [x for x in r.json().get("releases", []) if x.get("channel") == "stable"]
+        for x in _FLUTTER_RELEASES["rows"]:           # newest first
+            if str(x.get("dart_sdk_version") or "").startswith(want):
+                return x["version"]
+    except Exception:
+        pass
+    return "stable"
+
+
 def yaml_for(apps):
     """codemagic.yaml with one Android test workflow per app. LIVE_HOST / BETA_HOST come in as build variables."""
     out = ["# Made by the AI Project Dashboard on its own build branch — TEST builds only.",
@@ -68,7 +94,8 @@ def yaml_for(apps):
                 "    instance_type: mac_mini_m2",
                 "    max_build_duration: 60",
                 "    environment:",
-                "      flutter: stable",
+                f"      flutter: {a.get('flutter') or 'stable'}",
+                "      java: 17",
                 "    scripts:",
                 "      - name: Point the app at the beta (never live)",
                 "        script: |",
@@ -121,7 +148,8 @@ def start(project, app_dir, user, change=None):
     try:
         root = ws.prepare(project, source, base)
         ws.git(root, "checkout", "-B", build_branch, "--quiet")
-        open(os.path.join(str(root), "codemagic.yaml"), "w").write(yaml_for(list(apps.values())))
+        pinned = [dict(a, flutter=flutter_pin(root, a["dir"])) for a in apps.values()]
+        open(os.path.join(str(root), "codemagic.yaml"), "w").write(yaml_for(pinned))
         ws.git(root, "add", "codemagic.yaml")
         if ws.git(root, "status", "--porcelain").strip():
             ws.git(root, "commit", "--quiet", "-m", "AI Project Dashboard: test build settings (codemagic.yaml)")

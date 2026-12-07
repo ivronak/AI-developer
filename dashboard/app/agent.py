@@ -303,7 +303,12 @@ def _cc_prompt(change, project, shots, everything):
             f"Test command: {project.test_command or 'none set'}\n\n"
             + ("The request:\n" if everything else "New message on this change:\n") + "\n\n".join(lines))
     if shots:
-        text += "\n\nFiles from them — screenshots and PDFs (open each with the Read tool):\n" + "\n".join(str(p) for p in shots)
+        text += "\n\nFiles from them — screenshots, PDFs and still frames taken from their videos (open each with the Read tool; you cannot play a video, the frames are evenly spaced from start to end):\n" + "\n".join(str(p) for p in shots)
+    framed = {p.name.split("-f")[0] for p in shots}
+    unseen = [a.original_name for m in pick for a in m.attachments if a.kind == "video" and f"video{a.id}" not in framed]
+    if unseen:
+        text += ("\n\nThey also attached a video you cannot play or see (" + ", ".join(unseen)[:200] + "). Do not guess what it shows: "
+                 "if it matters, ask the owner to describe it in words or send screenshots.")
     return text
 
 
@@ -415,6 +420,11 @@ def _run_claude_code(change, project, root, model, max_turns, max_usd, effort=No
     for m in change.messages:
         for a in m.attachments:
             src = Path(a.file_path)
+            if a.kind == "video" and src.is_file():
+                from app import videoframes
+                shot_dir.mkdir(parents=True, exist_ok=True)
+                shots.extend(videoframes.extract(src, shot_dir, f"video{a.id}"))
+                continue
             if a.kind in ("image", "pdf") and src.is_file():
                 shot_dir.mkdir(parents=True, exist_ok=True)
                 dst = shot_dir / f"{a.id}{src.suffix.lower()}"

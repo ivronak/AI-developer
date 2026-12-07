@@ -123,7 +123,9 @@ document.addEventListener("DOMContentLoaded", function () {
   if (shots && composerForm && window.DataTransfer && window.File) {
     var maxImages = parseInt(composerForm.getAttribute("data-max-images"), 10) || 3;
     var maxMb = parseInt(composerForm.getAttribute("data-max-mb"), 10) || 5;
-    var okTypes = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "application/pdf": "pdf" };
+    var okTypes = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "application/pdf": "pdf", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
+    var maxVideoMb = parseInt(composerForm.getAttribute("data-max-video-mb"), 10) || 100;
+    var isVideo = function (f) { return /^video\//.test(f.type || "") || /\.(mp4|m4v|mov|webm)$/i.test(f.name || ""); };
     var maxPdfMb = parseInt(composerForm.getAttribute("data-max-pdf-mb"), 10) || 15;
     var isPdf = function (f) { return f.type === "application/pdf" || /\.pdf$/i.test(f.name || ""); };
     var pending = [], shotUrls = [], pastedN = 0, dragDepth = 0;
@@ -144,6 +146,10 @@ document.addEventListener("DOMContentLoaded", function () {
         var li = document.createElement("li"), img = document.createElement("img"), cap = document.createElement("span"), x = document.createElement("button");
         if (isPdf(pending[i])) {
           img = document.createElement("span"); img.className = "pdf-tile"; img.textContent = "PDF";
+        } else if (isVideo(pending[i])) {
+          var vurl = URL.createObjectURL(pending[i]);
+          shotUrls.push(vurl);
+          img = document.createElement("video"); img.src = vurl + "#t=0.5"; img.muted = true; img.preload = "metadata"; img.className = "vid-tile";
         } else {
           var url = URL.createObjectURL(pending[i]);
           shotUrls.push(url);
@@ -161,10 +167,13 @@ document.addEventListener("DOMContentLoaded", function () {
     var addShots = function (list) {
       var problem = "", added = 0;
       for (var i = 0; i < list.length; i++) {
-        var f = list[i], pasted = !f.name || /^image\.\w+$/i.test(f.name), pdf = isPdf(f);
-        if (!pdf && !okTypes[f.type]) { problem = "Attach PNG, JPG, WEBP, GIF pictures or PDF files."; continue; }
+        var f = list[i], pasted = !f.name || /^image\.\w+$/i.test(f.name), pdf = isPdf(f), vid = isVideo(f);
+        if (vid) {
+          if (!/\.(mp4|m4v|mov|webm)$/i.test(f.name || "") && !okTypes[f.type]) { problem = "Videos: MP4, MOV or WEBM."; continue; }
+          if (f.size > maxVideoMb * 1048576) { problem = (f.name || "That video") + " is bigger than " + maxVideoMb + " MB."; continue; }
+        } else if (!pdf && !okTypes[f.type]) { problem = "Attach pictures, PDF files or MP4 / MOV / WEBM videos."; continue; }
         if (pdf && f.size > maxPdfMb * 1048576) { problem = (f.name || "That PDF") + " is bigger than " + maxPdfMb + " MB."; continue; }
-        if (!pdf && f.size > maxMb * 1048576) { problem = (f.name || "That image") + " is bigger than " + maxMb + " MB."; continue; }
+        if (!pdf && !vid && f.size > maxMb * 1048576) { problem = (f.name || "That image") + " is bigger than " + maxMb + " MB."; continue; }
         if (pending.length >= maxImages) { problem = "Up to " + maxImages + " files at a time."; continue; }
         if (!pasted) {   /* the same file picked or dropped twice is only attached once */
           var dup = false;

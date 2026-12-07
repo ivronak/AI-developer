@@ -306,3 +306,7 @@
 .bubble .shot-pdf { display: inline-flex; align-items: center; gap: 8px; max-width: 280px; padding: 8px 12px; text-decoration: none; background: var(--surface-2); }
 .shot-pdf .pdf-ic { flex: none; font-size: 11px; font-weight: 800; letter-spacing: .05em; color: #fff; background: #d93036; border-radius: 4px; padding: 3px 6px; }
 .shot-pdf .pdf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); font-size: 13px; }
+
+/* videos in the composer and the chat */
+.vid-tile { display: block; width: 92px; height: 64px; object-fit: cover; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: #000; }
+.bubble video.shot-video { display: block; max-width: min(320px, 100%); border-radius: 8px; background: #000; border: 1px solid var(--line); }

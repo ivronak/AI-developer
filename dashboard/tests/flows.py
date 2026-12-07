@@ -484,6 +484,19 @@ with app.app_context():
     _pa = _CA.query.filter_by(kind="pdf").order_by(_CA.id.desc()).first()
     ok(_pa is not None and _CA.query.filter_by(kind="pdf").count() == n_pdf0 + 1 and c.get(f"/attachments/{_pa.id}").mimetype == "application/pdf",
        "a PDF can be attached in the chat and opens as a PDF")
+    n_vid0 = _CA.query.filter_by(kind="video").count()
+    for _c0 in _Ch.query.filter(_Ch.project_id == newp.id).all():
+        _c0.agent_state = "idle"
+    db.session.commit()
+    c.post(f"/projects/{newp.id}/chat", data={"message": "See this recording", "shots": (io.BytesIO(b"not a video at all, just text"), "rec.mp4")}, content_type="multipart/form-data")
+    ok(_CA.query.filter_by(kind="video").count() == n_vid0, "a file named .mp4 that is not a real video is refused")
+    for _c0 in _Ch.query.filter(_Ch.project_id == newp.id).all():
+        _c0.agent_state = "idle"
+    db.session.commit()
+    c.post(f"/projects/{newp.id}/chat", data={"message": "See this recording", "shots": (io.BytesIO(b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 400), "rec.mp4")}, content_type="multipart/form-data")
+    _va = _CA.query.filter_by(kind="video").order_by(_CA.id.desc()).first()
+    ok(_va is not None and _CA.query.filter_by(kind="video").count() == n_vid0 + 1 and c.get(f"/attachments/{_va.id}").mimetype == "video/mp4",
+       "a video can be attached in the chat and is served as a video")
     _ag0.start = _real_start
     for _x in _Ch.query.filter(_Ch.id > _max_ch).all():          # these two uploads must not leave changes behind
         db.session.delete(_x)
