@@ -1,5 +1,4 @@
-{% extends "base.html" %}
-{% block content %}
+{# the owner's Claude terminal: the project page's Claude tab (see app/terminal.py) #}
 <style>
   .tcomp{margin-top:10px;border:1px solid var(--line,#d7d7d7);border-radius:14px;padding:10px 12px;background:var(--surface,transparent)}
   .tcomp.drag{outline:2px dashed var(--ink,#555)}
@@ -15,7 +14,7 @@
   .tsend[disabled]{opacity:.35;cursor:default}
   .tmsg{font-size:12.5px;opacity:.75;min-width:0}
 </style>
-<section class="card" style="padding:20px;max-width:980px">
+<section class="card term-card" style="padding:16px">
   <h2 style="margin:0 0 6px">Claude terminal <small class="hint">· {{ p.name }} · root, no rules</small></h2>
   <p class="hint" style="margin:0 0 14px">The real Claude Code on this server, as root, in the project's folder. It carries on from where this project's chat stopped.
     Only you can open it. The firewall opens for your address only, and it closes by itself after 2 hours.</p>
@@ -33,7 +32,7 @@
         <button class="btn btn-sm" type="submit" title="Closes the terminal and opens it again with this account. The same chat carries on.">Switch</button>
       </form>
     </div>
-    <iframe src="{{ src }}" title="Claude terminal" style="width:100%;height:72vh;border:1px solid var(--line,#ddd);border-radius:8px;background:#000" allow="clipboard-read; clipboard-write"></iframe>
+    <iframe src="{{ src }}" title="Claude terminal" style="width:100%;height:76vh;border:1px solid var(--line,#ddd);border-radius:8px;background:#000" allow="clipboard-read; clipboard-write"></iframe>
     <div class="tcomp" id="tcomp" data-url="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">
       <div class="ttiles" id="ttiles"></div>
       <div class="trow">
@@ -103,4 +102,3 @@
   };
 })();
 </script>{% endif %}
-{% endblock %}

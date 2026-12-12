@@ -25,7 +25,6 @@
         <button class="btn btn-sm" {% if why %}type="button" data-soon="{{ why }}"{% else %}type="submit"{% endif %}>{{ icon('upload') }}<span class="lbl">Beta deploy</span></button>
       </form>
       <button class="btn btn-sm" type="button" {% if not owner %}disabled title="Owner only"{% elif lwhy %}data-soon="{{ lwhy }}"{% elif not rb_cur %}data-soon="There is no earlier live version to go back to."{% else %}data-open="dlg-rollback"{% endif %}>{{ icon('undo') }}<span class="lbl">Rollback</span></button>
-      {% if owner %}<a class="btn btn-sm" href="{{ url_for('terminal.page', project_id=p.id) }}" title="Real Claude Code as root, in this project's folder">{{ icon('terminal') if icon else '' }}<span class="lbl">Claude terminal</span></a>{% endif %}
       <button class="btn btn-sm btn-primary" type="button" {% if not owner %}disabled title="Owner only"{% elif lwhy %}data-soon="{{ lwhy }}"{% else %}data-open="dlg-golive"{% endif %}>{{ icon('rocket') }}<span class="lbl">Go Live</span></button>
     </div>
     <dl class="facts phead-facts">
@@ -39,7 +38,7 @@
   </section>
   {% if setup.first %}
     <section class="setup-card" id="setup-steps">
-      <h2>Before changes<small>{{ setup.done }} of 3 done{% if setup.locked %} — chat opens when all 3 are done{% endif %}</small></h2>
+      <h2>Before changes<small>{{ setup.done }} of 3 done</small></h2>
       <ol>
         {% for st in setup.steps %}
           <li class="{{ 'done' if st.done else ('now' if st.now else '') }}">
@@ -161,214 +160,19 @@
   </dialog>
 
   <nav class="tabs" role="tablist" aria-label="Project sections" id="tabs">
-    {% for key, label in [("chat", "Chat"), ("changes", "Changes"), ("apps", "Apps"), ("deploys", "Deploys"), ("settings", "Settings")] %}
+    {% for key, label in [("chat", "Claude"), ("changes", "Changes"), ("apps", "Apps"), ("deploys", "Deploys"), ("settings", "Settings")] %}
       {% if key != "apps" or p.github_repo %}<button type="button" role="tab" data-tab="{{ key }}" aria-selected="{{ 'true' if key == 'chat' else 'false' }}">{{ label }}{% if key == "apps" and app_todo %} <span class="tab-dot" aria-label="needs a build"></span>{% endif %}</button>{% endif %}
     {% endfor %}
   </nav>
 
-  {# ---------- Chat ---------- #}
+  {# ---------- Claude (the owner's terminal; the dashboard chat is gone, owner 2026-12-12) ---------- #}
   <section class="tab-panel chat-panel" data-panel="chat">
-    <div class="pick" role="group" aria-label="Pick a change">
-      <button type="button" data-pick="new" data-lock="" aria-pressed="{{ 'false' if current else 'true' }}">{{ icon('plus') }}<span class="t">New change</span></button>
-      {% for c in open_changes %}{% set si = status_info(c) %}
-        <button type="button" data-pick="{{ c.id }}" data-debug="{{ '1' if c.agent_debug else '' }}" data-lock="{% if c.status in ('approved', 'live') %}This change is approved — start a new change for anything else.{% elif c.agent_state in ('queued', 'working') %}Claude is working on this change…{% endif %}" aria-pressed="{{ 'true' if current and current.id == c.id else 'false' }}"><span class="sdot{% if si[1] %} sdot-{{ si[1] }}{% endif %}"></span><span class="t">{{ c.title }}</span></button>
-      {% endfor %}
-    </div>
-
-    <div class="chat-scroll" id="chat-scroll">
-    <div data-change="new" {% if current %}hidden{% endif %}>
-      {% if p.ai_engine == "claude_code" %}<p class="hint">{{ icon('activity') }} This project uses <strong>Claude Code on the server</strong> — one ongoing session that remembers earlier work.</p>{% endif %}
-      <p class="intro">Describe the change the client asked for. Add a screenshot if it helps. Claude makes it on <strong>its own branch, on beta only</strong>, and runs the tests — live is never touched.</p>
-    </div>
-
-    {% for c in open_changes %}{% set idx = STEP_INDEX[c.status] %}{% set warn = c.status == "changes" or (c.status == "beta" and c.tests_total is not none and not c.tests_ok) %}
-      <div data-change="{{ c.id }}" class="tab-panel" {% if not current or current.id != c.id %}hidden{% endif %}>
-        <article class="ccard">
-          <div class="ccard-head"><div><h2>{{ c.title }}</h2><p class="muted">Change #{{ c.id }} · started {{ c.created_at|ago }} by {{ c.requested_by.name if c.requested_by else "—" }} · <span class="mono">{{ c.branch or "" }}</span>{% if c.agent_cost_usd %} · AI cost ${{ "%.3f"|format(c.agent_cost_usd) }} · {{ PRESETS.get(c.agent_preset, PRESETS["normal"])[0] }}{% endif %}</p></div>{{ pill(c) }}</div>
-          <ol class="stepper" aria-label="Progress">
-            {% for key, label in STEPS %}
-              <li class="{% if loop.index0 < idx %}done{% elif loop.index0 == idx %}now{% if warn %} warn{% endif %}{% endif %}">{{ label }}</li>
-            {% endfor %}
-          </ol>
-          {% if c.tests_total is not none %}<p class="tests {{ 'tests-ok' if c.tests_ok else 'tests-bad' }}">Tests: {{ c.tests_passed }} / {{ c.tests_total }} passed</p>{% endif %}
-          {% if owner and c.agent_state not in ("queued", "working") %}
-            <details class="cancel-box"><summary>Don't need this change any more?</summary>
-              <form method="post" action="{{ url_for('projects.cancel_change', project_id=p.id, change_id=c.id) }}" class="chip-row">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <span class="hint">It will never go live and leaves beta at the next Beta deploy. The chat and branch are kept; you can reopen it later.</span>
-                <button class="btn btn-sm" type="submit">Yes, cancel this change</button>
-              </form>
-            </details>
-          {% endif %}
-          {% if beta and c.status in ("passed", "client", "changes", "approved") and c.agent_state not in ("queued", "working") %}
-            {% if on_beta(c) %}<p class="hint">{{ icon('check') }} This version is on the beta site.</p>
-            {% elif not running_job or running_job.kind != "beta_deploy" %}<p class="client-said"><strong>Not on the beta site yet.</strong> Press <strong>Beta deploy</strong> above to put it there.</p>{% endif %}
-          {% endif %}
-          {% if current and c.id == current.id and app_todo %}
-            <div class="pc-now s-warn">{{ icon('alert') }}<span>This change changed the app code: {{ app_todo|join(", ") }}
-              <small>Check the web on beta first; when it looks right, build the test app{{ "s" if app_todo|length > 1 }}:</small></span></div>
-            <div class="chip-row">{% for d in app_todo %}
-              <form method="post" action="{{ url_for('projects.apps_build', project_id=p.id) }}" class="inline-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="app_dir" value="{{ d }}"><input type="hidden" name="change_id" value="{{ c.id }}">
-                <button class="btn btn-sm btn-primary" type="submit">{{ icon('upload') }}Build test app · {{ d }}</button></form>{% endfor %}</div>
-          {% endif %}
-          {% if c.files %}<details class="files-box"><summary>{{ c.files|length }} file{{ "s" if c.files|length != 1 }} changed</summary><ul class="files">{% for f in c.files %}<li>{{ f }}</li>{% endfor %}</ul></details>{% endif %}
-          {% set a = c.approval %}
-          {% if c.status == "client" and a %}{% set link = approval_link(a) %}
-            {% if approval_open(a) and link %}
-              <div class="share"><div>Sent {{ a.sent_at|ago }} · link closes {{ a.expires_at|stamp }} or after the client replies.</div>
-                <div class="share-link">{{ link }}</div>
-                <div class="ccard-acts"><button class="btn btn-sm" type="button" data-copy-v="{{ link }}">{{ icon('copy') }}Copy link</button>
-                  <a class="btn btn-sm" href="https://wa.me/?text={{ ('Hi, please check this change on the test site and approve it: ' ~ link)|urlencode }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-                  <a class="btn btn-sm" href="{{ link }}" target="_blank" rel="noopener noreferrer">{{ icon('ext') }}Open as client</a></div></div>
-            {% else %}
-              <div class="client-said"><strong>The client link is closed</strong> (it expired or was replaced). Use “New link” below to send it again.</div>
-            {% endif %}
-          {% elif c.status == "changes" and a %}
-            <div class="client-said"><strong>Client asked for changes:</strong> {{ a.comment }}</div>
-          {% elif c.status == "approved" and a %}
-            <p class="reason reason-ok">Client approved {{ a.decided_at|ago if a.decided_at else "" }}{% if a.recorded_by %} (recorded by {{ a.recorded_by.name }}){% endif %}.</p>
-          {% endif %}
-          {% for q in open_questions.get(c.id, []) %}
-            <form class="ask-card{% if q.kind in ('permission', 'root') %} ask-perm{% endif %}" method="post" action="{{ url_for('projects.answer_question', change_id=c.id, qid=q.id) }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <div class="ask-head">{{ icon('alert') }}<strong>{{ "Claude asks to run a ROOT command" if q.kind == "root" else "Claude asks for permission" if q.kind == "permission" else "Claude is asking for your input" }}</strong><time>{{ q.created_at|ago }}</time></div>
-              <div class="md">{{ q.question|md }}</div>
-              {% if q.code %}<pre class="ask-code{% if q.kind == 'root' %} ask-code-full{% endif %}" aria-label="Exactly what will run">{{ q.code }}</pre><p class="hint">Shown exactly as it will run · {{ q.code|length }} characters · {{ q.code.split("\n")|length }} line{{ "" if q.code.split("\n")|length == 1 else "s" }}</p>{% endif %}
-              {% if q.kind in ("permission", "root") and not owner %}<p class="hint">Only the owner can give permission.</p>
-              {% elif q.kind == "root" %}
-                <div class="ask-root">
-                  <label for="ac-{{ q.id }}">Authenticator code (6 digits)</label>
-                  <input id="ac-{{ q.id }}" name="authcode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="mono" placeholder="123456" aria-describedby="ac-h-{{ q.id }}">
-                  <p class="hint" id="ac-h-{{ q.id }}">From the app you linked on the server. The code works for this command only, once.</p>
-                  <div class="ask-opts"><button class="btn btn-sm btn-primary" type="submit" name="answer" value="Run as root">Run as root</button><button class="btn btn-sm" type="submit" name="answer" value="Deny">Deny</button></div>
-                </div>
-              {% else %}
-                {% if q.options %}<div class="ask-opts">{% for o in q.options %}<button class="btn btn-sm" type="submit" name="answer" value="{{ o }}">{{ o }}</button>{% endfor %}</div>
-                {% elif q.kind == "permission" %}<div class="ask-opts"><button class="btn btn-sm btn-primary" type="submit" name="answer" value="Approved">Approve</button><button class="btn btn-sm" type="submit" name="answer" value="Denied — don't do it">Deny</button></div>{% endif %}
-                <div class="ask-other"><input name="note" placeholder="{{ 'Or write your own answer…' if q.options or q.kind != 'permission' else 'Add a note (optional)…' }}" aria-label="Your answer">
-                  <button class="btn btn-sm" type="submit">Send</button></div>
-              {% endif %}
-            </form>
-          {% endfor %}
-          {% if c.agent_state == "failed" %}
-            <div class="client-said"><strong>Claude stopped:</strong> {{ c.agent_note }}</div>
-            {% if p.ai_engine == "claude_code" and limit_stop(c) and c.status not in ("approved", "live") %}
-              <form method="post" action="{{ url_for('projects.continue_change', change_id=c.id) }}" class="continue-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-primary btn-sm" type="submit">{{ icon('send') }}Continue where Claude stopped</button>
-                <span class="hint">{% if "saved on the change" in (c.agent_note or "") %}Claude gets another {{ cc_max_turns }} steps and carries on from the work saved on the change's branch.{% else %}Claude gets another {{ cc_max_turns }} steps in the same session. Its edits so far could not be saved, so it may have to redo some of the work.{% endif %}</span>
-              </form>
-            {% endif %}
-          {% elif c.agent_state == "done" and c.agent_note %}
-            <p class="hint">{{ c.agent_note }}</p>
-          {% endif %}
-          <div class="ccard-acts">
-            {% if c.status in ("passed", "client") and c.agent_state not in ("queued", "working") %}
-              <button class="btn {{ 'btn-primary' if c.status == 'passed' or not approval_open(a) or not approval_link(a) else '' }} btn-sm" type="button" data-open="dlg-send-{{ c.id }}">{{ "Send to client" if c.status == "passed" else "New link" }}</button>
-              {% if beta %}<a class="btn btn-sm" href="{{ beta.url }}" target="_blank" rel="noopener">{{ icon('ext') }}Open beta</a>{% endif %}
-              <dialog class="dlg" id="dlg-send-{{ c.id }}">
-                <form method="post" action="{{ url_for('approve.send', change_id=c.id) }}">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <div class="dlg-head"><h2>Send to client</h2><button type="button" class="icon-btn" data-close aria-label="Close">{{ icon('x') }}</button></div>
-                  <div class="dlg-body">
-                    <p>Creates a one-time link for the client. No login needed. It closes after 7 days or once the client replies.{% if c.status == "client" %} The link sent before closes now.{% endif %}</p>
-                    <div class="field"><label for="checklist-{{ c.id }}">What the client should check (one per line)</label>
-                      <textarea id="checklist-{{ c.id }}" name="checklist" rows="4" required>{{ "\n".join((a.checklist if a and a.checklist else ["Open the test site", "Try: " ~ c.title, "Check that nothing else looks different"])) }}</textarea></div>
-                  </div>
-                  <div class="dlg-foot"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit">Create link</button></div>
-                </form>
-              </dialog>
-            {% elif c.status == "approved" %}{% if owner %}<button class="btn btn-primary btn-sm" type="button" {% if lwhy %}data-soon="{{ lwhy }}"{% else %}data-open="dlg-golive"{% endif %}>{{ icon('rocket') }}Go Live</button>{% else %}<span class="hint">Waiting for the owner to go live.</span>{% endif %}
-            {% elif c.status == "beta" and c.agent_state not in ("queued", "working") %}<span class="hint">{{ "Tests are failing — tell Claude below what to fix, or ask it to fix the tests." if c.tests_total is not none and not c.tests_ok else "Tell Claude below what to do." }}</span>{% endif %}
-          </div>
-        </article>
-        {% macro bubble(m) %}
-            <div class="bubble {{ {'owner': 'b-owner', 'developer': 'b-owner', 'client': 'b-client'}.get(m.sender, 'b-claude') }}">
-              <span class="who">{{ m.user.name if m.user else ("Client" if m.sender == "client" else "Claude") }}</span>
-              {% if m.sender == "claude" and m.steps %}<details class="msg-steps"><summary>{{ icon('check') }} {{ m.steps|length }} step{{ "s" if m.steps|length != 1 }}</summary>
-                <ol class="steps-live">{% for st in m.steps %}<li><time>{{ st.t }}</time>{{ st.text }}</li>{% endfor %}</ol></details>{% endif %}
-              {% if m.sender == "claude" %}<div class="md{% if m.body|length > 700 %} clamp{% endif %}">{{ m.body|md }}</div>{% if m.body|length > 700 %}<button class="link-btn" type="button" data-more>Show all</button>{% endif %}
-              {% else %}<span class="plain">{{ m.body }}</span>{% endif %}
-              {% for att in m.attachments %}{% if att.kind == "video" %}<video class="shot shot-video" controls preload="metadata" playsinline src="{{ url_for('projects.attachment', att_id=att.id) }}" title="{{ att.original_name }}"></video>{% elif att.kind == "pdf" %}<a class="shot shot-pdf" href="{{ url_for('projects.attachment', att_id=att.id) }}" target="_blank" rel="noopener" title="{{ att.original_name }}"><span class="pdf-ic">PDF</span><span class="pdf-name">{{ att.original_name }}</span></a>{% else %}<a class="shot" href="{{ url_for('projects.attachment', att_id=att.id) }}" target="_blank" rel="noopener"><img src="{{ url_for('projects.attachment', att_id=att.id) }}" alt="{{ att.original_name }}" loading="lazy"></a>{% endif %}{% endfor %}
-              <time>{{ m.created_at|ago }}</time>
-            </div>
-        {% endmacro %}
-        <div class="thread-box" tabindex="-1"><div class="thread">
-          {% set msgs = c.messages %}
-          {% if msgs|length > 6 %}
-            <details class="older"><summary>Show {{ msgs|length - 6 }} earlier message{{ "s" if msgs|length - 6 != 1 }}</summary>
-              <div class="thread">{% for m in msgs[:-6] %}{{ bubble(m) }}{% endfor %}</div></details>
-          {% endif %}
-          {% for m in msgs[-6:] %}{{ bubble(m) }}{% endfor %}
-          {% if c.agent_state in ("queued", "working") %}
-          <div class="bubble b-claude agent-run agent-live live-in-thread" data-poll="{{ url_for('projects.change_status', change_id=c.id) }}">
-            <span class="who">Claude</span>
-            <details class="msg-steps live-drawer" open>
-              <summary><span class="spin" aria-hidden="true"></span><span class="live-line"><strong>Working</strong> · <span data-note>{{ c.agent_note }}</span></span><small>$<span data-cost>{{ "%.2f"|format(c.agent_cost_usd or 0) }}</span></small></summary>
-              <ol class="steps-live" data-steps>{% for st in (c.agent_steps or [])[-60:] %}<li><time>{{ st.t }}</time>{{ st.text }}</li>{% endfor %}</ol>
-            </details>
-          </div>
-          {% endif %}
-        </div></div>
-      </div>
-    {% endfor %}
-
-    </div>
-
-    <form class="composer" id="composer"{% if setup.locked %} hidden style="display:none"{% endif %} method="post" action="{{ url_for('projects.chat', project_id=p.id) }}" enctype="multipart/form-data" data-max-images="{{ max_images }}" data-max-mb="{{ max_image_mb }}" data-max-pdf-mb="{{ max_pdf_mb }}" data-max-video-mb="{{ max_video_mb }}">
-      <div class="drop-hint" id="drop-hint" hidden aria-hidden="true">Drop pictures, PDF files or a video here to attach them</div>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="change_id" id="composer-change" value="{{ current.id if current else '' }}">
-      <label for="msg" class="label" hidden>Message to Claude</label>
-      <textarea id="msg" name="message" rows="1" required placeholder="{{ 'Tell Claude what to adjust…' if current else 'e.g. Client wants the logo bigger on the login page' }}"></textarea>
-      <ul class="shot-previews" id="shot-previews" aria-label="Files to send" hidden></ul>
-      <div class="composer-bar">
-        <div class="chip-row">
-          <label class="plus-btn" for="shots" title="Add pictures, PDF files or a video — pick files, paste a copied image (Ctrl+V) or drop files on this page" aria-label="Add pictures, PDF files or a video">+</label>
-          <button type="button" class="plus-btn mic-btn" id="mic-btn" title="Speak instead of typing" aria-label="Speak instead of typing" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-          <button type="button" class="mic-lang" id="mic-lang" title="Speaking language (click to switch)" hidden>EN</button>
-          <input id="shots" name="shots" type="file" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.pdf,video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" multiple hidden>
-          <span class="hint" id="shot-names"></span>
-          <input type="hidden" id="chat-engine" name="engine" value="claude_code">
-          {% if cc_list %}
-          <span data-engine-only="claude_code" style="display:contents">
-          {# the Claude account (each signed in through the web), then that account's own model list, then the effort levels #}
-          {% set cc_pick = cc_list|selectattr("value", "equalto", cc_default[0])|first or cc_list[0] %}
-          {% if cc_accts %}
-          <label class="label" for="cc-account" hidden>Claude account</label>
-          <select id="cc-account" name="account" class="preset-pick" title="Which Claude account works on this">
-            {% for row in cc_accts %}<option value="{{ row.a.id }}"{% if row.default %} selected{% endif %}{% if row.a.status == "logged_out" %} disabled{% endif %}>{{ row.a.name }}{% if row.a.status == "logged_out" %} · logged out{% endif %}</option>{% endfor %}
-          </select>
-          <span id="cc-usage" class="cc-usage" data-url="{{ url_for('projects.claude_usage') }}" title="This Claude account's plan usage (same numbers as /usage in Claude Code)" hidden></span>
-          {% for row in cc_accts %}<template id="cc-models-{{ row.a.id }}">{% for m in row.models %}<option value="{{ m.value }}" data-efforts="{{ m.supportedEffortLevels|join(',') }}"{% if m.value in cc_credit_models %} data-credits="1"{% endif %}>{{ m.displayName }}</option>{% endfor %}</template>{% endfor %}
-          {% endif %}
-          <label class="label" for="cc-model" hidden>Model</label>
-          <select id="cc-model" name="model" class="preset-pick" title="Which Claude model works on this" data-default="{{ cc_default[0] }}">
-            {% for m in cc_list %}<option value="{{ m.value }}" data-efforts="{{ m.supportedEffortLevels|join(',') }}"{% if m.value in cc_credit_models %} data-credits="1"{% endif %}{% if m.value == cc_pick.value %} selected{% endif %}>{{ m.displayName }}</option>{% endfor %}
-          </select>
-          <div class="mpick" id="mpick" hidden><button type="button" class="mpick-btn" id="mpick-btn" aria-haspopup="true" aria-expanded="false" title="Model and effort"><span id="mpick-label"></span><svg viewBox="0 0 10 6" width="9" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><div class="mpick-menu" id="mpick-menu" role="menu" hidden></div></div>
-          <label class="label" for="cc-effort" hidden>Effort</label>
-          <select id="cc-effort" name="effort" class="preset-pick" title="How hard Claude thinks: higher is slower and uses more of your plan"{% if not cc_pick.supportedEffortLevels %} disabled{% endif %}>
-            <option value="">{{ "Effort: default" if cc_pick.supportedEffortLevels else "Effort: not available" }}</option>
-            {% for lv in cc_pick.supportedEffortLevels %}<option value="{{ lv }}"{% if lv == cc_default[1] %} selected{% endif %}>Effort: {{ lv }}</option>{% endfor %}
-          </select>
-          </span>
-          {% endif %}
-          <span data-engine-only="{{ 'api' if cc_list else 'any' }}" style="display:contents">
-          <label class="label" for="preset" hidden>How much care</label>
-          <select id="preset" name="preset" class="preset-pick" title="Cheaper or more careful">
-            {% for key, pr in PRESETS.items() %}<option value="{{ key }}"{% if key == default_preset %} selected{% endif %}>{{ pr[0] }} — {{ pr[1] }}</option>{% endfor %}
-          </select>
-          </span>
-          <span data-engine-only="claude_code" style="display:contents">
-          <label class="check debug-pick" title="For a bug: Sonnet 5.5, high effort, up to 120 steps (or the cost limit in Settings). Claude reproduces the problem first, finds the cause from evidence, then fixes and checks it."><input type="checkbox" name="debug" value="1" id="cc-debug"> <span>Debug</span></label>
-          </span>
-        </div>
-        <button class="btn btn-primary btn-sm" type="submit" id="composer-send">{{ icon('send') }}<span id="send-label">{{ "Send" if current else "Start change" }}</span></button>
-      </div>
-      <p class="composer-note" id="composer-locked" hidden></p>
-    </form>
+    {% if owner %}
+      {% set s = term.s %}{% set src = term.src %}{% set other = term.other %}{% set cur = term.cur %}{% set accounts = term.accounts %}{% set port = term.port %}
+      {% include "projects/_terminal_panel.html" %}
+    {% else %}
+      <p class="hint" style="padding:16px">Claude works here through the owner's terminal. Ask the owner to make the change.</p>
+    {% endif %}
   </section>
 
   {# ---------- Changes ---------- #}

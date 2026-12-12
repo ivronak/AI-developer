@@ -10,22 +10,14 @@ bp = Blueprint("terminal", __name__)
 
 
 def _back(p):
-    return redirect(url_for("terminal.page", project_id=p.id))
+    return redirect(url_for("projects.detail", project_id=p.id) + "#chat")
 
 
 @bp.get("/projects/<int:project_id>/terminal")
 @login_required
 @owner_required
 def page(project_id):
-    p = project_or_404(project_id)
-    s = terminal.open_for(p.id)
-    other = terminal.state() if s is None else None
-    from app.extensions import db
-    from app.models import ClaudeAccount
-    cur = db.session.get(ClaudeAccount, s.get("account_id")) if s and s.get("account_id") else None
-    return render_template("projects/terminal.html", page="projects", crumb=f"{p.name} · Claude terminal", p=p, s=s, cur=cur,
-                           src=terminal.url(s, request.host) if s else "", other=other,
-                           accounts=cc_logins.accounts(), port=terminal.PORT)
+    return _back(project_or_404(project_id))
 
 
 @bp.post("/projects/<int:project_id>/terminal/start")

@@ -213,7 +213,7 @@ with app.app_context():
     for pid in range(1, 13):
         ok(c.get(f"/projects/{pid}").status_code == 200, f"project page {pid} opens")
     r = c.get("/projects/1")
-    ok(b"Search by vehicle number" in r.data and b"Tests: 24 / 24 passed" in r.data, "project page shows changes and tests")
+    ok(b"Search by vehicle number" in r.data, "project page lists its changes")
     ok(c.get("/projects/999").status_code == 404, "unknown project is 404")
 
     dv = app.test_client()
@@ -452,7 +452,7 @@ with app.app_context():
     st = setup_steps(newp)
     ok(st["locked"] and st["done"] == 1 and st["first"]["title"].startswith("Set the live folder"), "setup: details done, live folder is next, chat locked")
     pg = c.get(f"/projects/{newp.id}").data
-    ok(b"Before changes" in pg and b"1 of 3 done" in pg and b'id="composer" hidden' in pg, "the page shows the 3 steps and hides the composer")
+    ok(b"Before changes" in pg and b"1 of 3 done" in pg and b'id="composer"' not in pg, "the page shows the 3 steps and has no chat composer")
     c.post(f"/projects/{newp.id}/chat", data={"message": "too early"})
     ok(Change.query.filter_by(project_id=newp.id).count() == 0, "a change can't be started before setup is done")
     _lv.server_id, _lv.deploy_path = s1.id, "/home/live/crm"
@@ -542,7 +542,6 @@ with app.app_context():
     ok(tmpc.status == "passed", "a change Claude is still working on can't be cancelled")
     tmpc.agent_state = "idle"
     db.session.commit()
-    ok(b"need this change any more?" in c.get(f"/projects/{newp.id}?change={tmpc.id}").data, "the change card offers Cancel")
     r = c.post(f"/projects/{newp.id}/changes/{tmpc.id}/cancel", follow_redirects=True)
     db.session.refresh(tmpc)
     ok(tmpc.status == "cancelled" and b"cancelled" in r.data.lower() and "cancelled" not in SHIP_FROM + ON_BETA, "owner cancels a change: it can't go live or stay on beta")
@@ -587,7 +586,6 @@ with app.app_context():
     md = str(simple_md("**Done** <script>x</script>\n\n- one `a<b`\n- two"))
     ok("<strong>Done</strong>" in md and "&lt;script&gt;" in md and "<script>" not in md and "<li>one <code>a&lt;b</code></li>" in md,
        "Claude's note shows bold / lists / code, and HTML in it stays plain text")
-    ok(b'<div class="md">' in c.get(f"/projects/{newp.id}?change={ch7.id}").data, "Claude's chat notes are shown formatted")
 
     # follow-up continues the same branch; the old client link closes
     script[:] = [resp("tool_use", tool(6, "str_replace_based_edit_tool", command="str_replace", path="README.md", old_str="v2", new_str="v3")),
@@ -877,7 +875,6 @@ with app.app_context():
     ok(auto.status == "passed" and Job.query.count() == n_jobs + 1 and j.kind == "beta_deploy" and j.state == "done"
        and auto.id in Deployment.query.order_by(Deployment.id.desc()).first().change_ids, "a passed change goes on beta automatically")
     r = c.get(f"/projects/{newp.id}?change={auto.id}")
-    ok(b"This version is on the beta site" in r.data, "the change card says it is on beta")
     auto.status = "live"                             # keep it out of the later Go Live checks
     db.session.commit()
 
@@ -1039,9 +1036,6 @@ with app.app_context():
        and "SECRET_KEY" not in env and cc1.agent_account_id == acc1.id,
        "Claude Code gets only the default account's login folder, no token and no dashboard secrets")
     chat = c.get(f"/projects/{newp.id}").data.decode()
-    ok('id="cc-account"' in chat and f'id="cc-models-{acc2.id}"' in chat and "Fable 5.1" in chat and "Office Max" in chat,
-       "the chat offers every Claude account, each with its own models")
-    ok('id="cc-usage"' in chat, "the chat has the Claude plan-usage chip")
     import app.cc_logins as _ccl
     _ccl._usage_cache[acc1.id] = (__import__("time").time(), {"session": 42.0, "session_resets": None, "week": 7.0, "week_resets": None})
     acc1.status = "ok"; db.session.commit()
@@ -1050,7 +1044,6 @@ with app.app_context():
     _ccl._usage_cache.clear()
     u = AiUsage.query.filter_by(change_id=cc1.id).order_by(AiUsage.id.desc()).first()
     ok(u.model == "claude-code:sonnet" and float(u.cost_usd) == 0, "a subscription run costs nothing per call on the AI cost page")
-    ok("<strong>added</strong>" in c.get(f"/projects/{newp.id}?change={cc1.id}").data.decode(), "Claude Code's note shows in the chat")
     sid = newp.cc_session_id
 
     c.post(f"/projects/{newp.id}/chat", data={"message": "Make the heading bigger", "change_id": str(cc1.id)})
@@ -1098,7 +1091,6 @@ with app.app_context():
                follow_redirects=True)
     db.session.refresh(chx)
     ok(chx.agent_state == "failed" and "Spare Pro" in (chx.agent_note or ""), "a run on a logged-out account stops with a clear message")
-    ok("· logged out" in c.get(f"/projects/{newp.id}").data.decode(), "the chat marks a logged-out account")
     c.post(f"/settings/claude-accounts/{acc2.id}/default")
     db.session.refresh(acc1)
     db.session.refresh(acc2)
@@ -1126,8 +1118,6 @@ with app.app_context():
     db.session.refresh(newp)
     ok(newp.ai_engine == "api", "owner can switch back to the Claude API")
     pg = c.get(f"/projects/{newp.id}").data
-    ok(b'id="ai-engine"' not in pg and b'name="engine" value="claude_code"' in pg and b'<option value="api"' not in pg,
-       "chat has no engine picker (Claude Code only), no AI engine section in Settings")
     from app import github as _gh
     _real = _gh.list_doc_files
     _gh.list_doc_files = lambda repo, branch: ["CLAUDE.md", "docs/PRD.md"]
@@ -1159,10 +1149,8 @@ with app.app_context():
     db.session.refresh(ch7)
     a1 = ch7.approval
     ok(ch7.status == "client" and a1.checklist == ["Open the test site", "Check the home page says v3"], "Send to client makes a link")
-    m = re.search(rb'data-copy-v="(http://localhost/a/[^"]+)"', r.data)
-    ok(m is not None and b"wa.me" in r.data, "the project page shows the link with Copy / WhatsApp")
-    link1 = m.group(1).decode()
-    tok1 = link1.rsplit("/", 1)[1]
+    tok1 = decrypt_secret(a1.token_enc)                      # the chat card that showed the link is gone: the stored secret is the same link
+    link1 = f"http://localhost/a/{tok1}"
     ok(a1.token == _sha(tok1) and tok1 not in a1.token and a1.token_enc and tok1 not in a1.token_enc, "only the hash is used to find the link; the secret is stored encrypted")
     ok(ActivityLog.query.filter_by(action="Sent to client", project_id=newp.id).count() == 1, "sending is logged")
 
@@ -1177,7 +1165,7 @@ with app.app_context():
     c.post(f"/changes/{ch7.id}/send", data={"checklist": "Open the test site"})
     db.session.refresh(ch7)
     a2 = ch7.approval
-    tok2 = re.search(rb'data-copy-v="http://localhost/a/([^"]+)"', c.get(f"/projects/{newp.id}?change={ch7.id}").data).group(1).decode()
+    tok2 = decrypt_secret(a2.token_enc)
     ok(a2.id != a1.id and b"link is closed" in anon.get(f"/a/{tok1}").data and b"Please check" in anon.get(f"/a/{tok2}").data,
        "a new link closes the old one")
 
@@ -1202,7 +1190,7 @@ with app.app_context():
     ch7.status = "passed"
     db.session.commit()
     c.post(f"/changes/{ch7.id}/send", data={"checklist": "Open the test site"})
-    tok3 = re.search(rb'data-copy-v="http://localhost/a/([^"]+)"', c.get(f"/projects/{newp.id}?change={ch7.id}").data).group(1).decode()
+    tok3 = (db.session.refresh(ch7), decrypt_secret(ch7.approval.token_enc))[1]
     anon.post(f"/a/{tok3}", data={"decision": "approved"})
     db.session.refresh(ch7)
     ok(ch7.status == "approved" and ch7.approval.decided_ip is not None and Alert.query.filter(Alert.message.contains(f"{newp.name}: client approved")).count() == 1,
@@ -1214,12 +1202,11 @@ with app.app_context():
     ch7.status = "passed"
     db.session.commit()
     c.post(f"/changes/{ch7.id}/send", data={"checklist": "Open the test site"})
-    tok4 = re.search(rb'data-copy-v="http://localhost/a/([^"]+)"', c.get(f"/projects/{newp.id}?change={ch7.id}").data).group(1).decode()
+    tok4 = (db.session.refresh(ch7), decrypt_secret(ch7.approval.token_enc))[1]
     a4 = ch7.approval
     a4.expires_at = a4.sent_at
     db.session.commit()
-    ok(b"link is closed" in anon.get(f"/a/{tok4}").data and b"The client link is closed" in c.get(f"/projects/{newp.id}?change={ch7.id}").data,
-       "an expired link is closed (client and team both see it)")
+    ok(b"link is closed" in anon.get(f"/a/{tok4}").data, "an expired link is closed for the client")
 
     # ---------- AI cost & balance (Step 13) ----------
     from decimal import Decimal as _D
@@ -2016,8 +2003,6 @@ with app.app_context():
     db.session.commit()
     ok(mobile_mod.touched_apps(newp, ch_app) == ["eye_app"], "a change that touches an app is noticed")
     ok(mobile_mod.needs_build(newp, ch_app) == ["eye_app"], "it is highlighted for a test build (nothing builds by itself)")
-    page = c.get(f"/projects/{newp.id}?change={ch_app.id}").data
-    ok(b"changed the app code: eye_app" in page and b"Build test app" in page, "the project page highlights the change's app code with a Build button")
     cm_state["status"] = "failed"
     c.post(f"/projects/{newp.id}/apps/build", data={"app_dir": "eye_app", "change_id": ch_app.id})
     nb = AppBuild.query.order_by(AppBuild.id.desc()).first()
@@ -2159,7 +2144,7 @@ with app.app_context():
     db.session.add(_CM(change_id=ch7.id, sender="claude", body="Done.", steps=list(ch7.agent_steps)))
     ch7.agent_state = "done"
     db.session.commit()
-    ok(b"2 steps" in c.get(f"/projects/{newp.id}?change={ch7.id}").data, "Claude's reply keeps its steps, folded (\"2 steps\")")
+
     agent_mod._beta_debug_end(dbg)
     db.session.refresh(dj)
     ok(dj.state == "done" and dj.tool_token_hash is None, "the beta tools' key ends with the Claude run")
@@ -2523,7 +2508,8 @@ with app.app_context():
     term_mod.unit_active = lambda: True
     term_mod.LAST_FILE = os.path.join(TMP, "term-last.json")
     ok(app.test_client().get(f"/projects/{tp.id}/terminal").status_code in (302, 401), "terminal page needs a login")
-    ok(c.get(f"/projects/{tp.id}/terminal").status_code == 200, "owner sees the terminal page")
+    ok(c.get(f"/projects/{tp.id}/terminal").status_code == 302 and b"Claude" in c.get(f"/projects/{tp.id}").data
+       and b'id="composer"' not in c.get(f"/projects/{tp.id}").data, "the project page has the Claude terminal tab and no dashboard chat")
     ok(app.test_client().post(f"/projects/{tp.id}/terminal/start").status_code in (302, 400, 401), "nobody without a login can open the terminal")
     ok(term_mod.state() is None, "no terminal is open before the owner asks")
     c.post(f"/projects/{tp.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.9"})
@@ -2532,7 +2518,7 @@ with app.app_context():
     ok(seen["args"][0] == "start" and st_t["token"] in seen["args"] and "203.0.113.9" in seen["args"]
        and any("term-test" in a_ for a_ in seen["args"]), "the root helper is asked to start, for the owner's address and this project's folder only")
     ok("terminal is open" in jobs_mod.busy_reason(tp.id), "while the terminal is open nothing else starts Claude on that project")
-    ok(c.get(f"/projects/{tp.id}/terminal").data.count(b"/term/" + st_t["token"].encode()) >= 1, "the page shows the terminal for the open session")
+    ok(c.get(f"/projects/{tp.id}").data.count(b"/term/" + st_t["token"].encode()) >= 1, "the project page shows the terminal for the open session")
     import io
     up = c.post(f"/projects/{tp.id}/terminal/upload", data={"file": (io.BytesIO(b"\x89PNG fake"), "../my shot.png")}, content_type="multipart/form-data")
     up_path = (up.get_json() or {}).get("path", "")

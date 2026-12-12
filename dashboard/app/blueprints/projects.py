@@ -71,7 +71,15 @@ def detail(project_id):
     for b in app_builds:
         if b.status in mobile.RUNNING:
             mobile.refresh(b)
-    return render_template("projects/detail.html", page="projects", crumb=p.name, title=p.name, p=p, r=r,
+    term = {}
+    if current_user.is_owner:
+        from app import cc_logins, terminal
+        from app.models import ClaudeAccount
+        ts = terminal.open_for(p.id)
+        term = {"s": ts, "src": terminal.url(ts, request.host) if ts else "", "other": terminal.state() if ts is None else None,
+                "cur": db.session.get(ClaudeAccount, ts["account_id"]) if ts and ts.get("account_id") else None,
+                "accounts": cc_logins.accounts(), "port": terminal.PORT}
+    return render_template("projects/detail.html", page="projects", crumb=p.name, title=p.name, p=p, r=r, term=term,
                            app_builds=app_builds, qr=mobile.qr_svg,
                            open_questions=open_questions, app_todo=mobile.needs_build(p, current),
                            short_dl=lambda b: (current_app.config.get("PUBLIC_URL") or request.url_root).rstrip("/")
