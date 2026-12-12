@@ -2535,6 +2535,13 @@ with app.app_context():
        and any("term-test" in a_ for a_ in seen["args"]), "the root helper is asked to start, for the owner's address and this project's folder only")
     ok("terminal is open" in jobs_mod.busy_reason(tp.id), "while the terminal is open nothing else starts Claude on that project")
     ok(c.get(f"/projects/{tp.id}/terminal").data.count(b"/term/" + st_t["token"].encode()) >= 1, "the page shows the terminal for the open session")
+    import io
+    up = c.post(f"/projects/{tp.id}/terminal/upload", data={"file": (io.BytesIO(b"\x89PNG fake"), "../my shot.png")}, content_type="multipart/form-data")
+    up_path = (up.get_json() or {}).get("path", "")
+    ok(up.status_code == 200 and up_path.endswith("-my_shot.png") and "/.shots/terminal/" in up_path and ".." not in up_path
+       and os.path.isfile(up_path), "a picture given in the terminal page is stored under a cleaned, unique name")
+    ok(app.test_client().post(f"/projects/{tp.id}/terminal/upload", data={"file": (io.BytesIO(b"x"), "a.png")}, content_type="multipart/form-data").status_code in (302, 400, 401),
+       "nobody without a login can upload to the terminal")
     c.post(f"/projects/{tp.id}/terminal/start", data={})
     ok(term_mod.state()["token"] == st_t["token"], "a second terminal cannot be opened on top of the first")
     sid_new = "11111111-2222-3333-4444-555555555555"

@@ -1,5 +1,5 @@
 """The owner's Claude terminal page (see app/terminal.py). Owner only."""
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app import cc_logins, terminal
@@ -49,3 +49,18 @@ def stop(project_id):
     except terminal.TerminalError as e:
         flash(str(e), "bad")
     return _back(p)
+
+
+@bp.post("/projects/<int:project_id>/terminal/upload")
+@login_required
+@owner_required
+def upload(project_id):
+    p = project_or_404(project_id)
+    f = request.files.get("file")
+    if f is None or not f.filename:
+        return jsonify(error="Pick a file first."), 400
+    try:
+        path = terminal.save_upload(p, f)
+    except terminal.TerminalError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(path=path, name=f.filename[:120])

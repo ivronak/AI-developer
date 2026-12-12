@@ -12,6 +12,11 @@
         <button class="btn btn-sm" type="submit">Close</button>
       </form>
     </div>
+    <div id="tup" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding:10px;border:1px dashed var(--line,#ccc);border-radius:8px" data-url="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">
+      <strong>Give Claude a picture or file</strong>
+      <input type="file" id="tup-file" multiple>
+      <span class="hint" id="tup-msg">Pick or drop files here. The path is copied: click in the terminal and paste it (Ctrl+V), then write what to do.</span>
+    </div>
     <iframe src="{{ src }}" title="Claude terminal" style="width:100%;height:72vh;border:1px solid var(--line,#ddd);border-radius:8px;background:#000" allow="clipboard-read; clipboard-write"></iframe>
     <p class="hint">Chat and builds on this project are paused while the terminal is open. When it closes, the chat carries on from the terminal's session.</p>
   {% elif other %}
@@ -25,4 +30,31 @@
     <p class="hint" style="margin-top:10px">If the page does not load afterwards, your network may block port {{ port }}.</p>
   {% endif %}
 </section>
+{% if s %}<script>
+(function () {
+  var box = document.getElementById("tup"), inp = document.getElementById("tup-file"), msg = document.getElementById("tup-msg");
+  if (!box) return;
+  function send(files) {
+    var paths = [], left = files.length;
+    if (!left) return;
+    msg.textContent = "Uploading…";
+    Array.prototype.forEach.call(files, function (f) {
+      var fd = new FormData(); fd.append("file", f); fd.append("csrf_token", box.dataset.csrf);
+      fetch(box.dataset.url, {method: "POST", body: fd, credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.path) paths.push("@" + j.path); else msg.textContent = j.error || "Upload failed.";
+      }).catch(function () { msg.textContent = "Upload failed."; }).then(function () {
+        if (--left) return;
+        if (paths.length) {
+          var text = paths.join(" ") + " ";
+          try { navigator.clipboard.writeText(text); } catch (e) {}
+          msg.textContent = "Done. Copied: " + text + "— click in the terminal and press Ctrl+V.";
+        }
+        inp.value = "";
+      });
+    });
+  }
+  inp.addEventListener("change", function () { send(inp.files); });
+  ["dragover", "drop"].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); if (ev === "drop") send(e.dataTransfer.files); }); });
+})();
+</script>{% endif %}
 {% endblock %}

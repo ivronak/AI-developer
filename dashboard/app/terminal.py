@@ -131,3 +131,30 @@ def stop(user):
 
 def url(s, host):
     return f"https://{host.split(':')[0]}:{PORT}/term/{s['token']}/"
+
+
+MAX_UPLOAD = 100 * 1024 * 1024
+
+
+def upload_dir(project):
+    from app import workspace
+    return workspace.root_for(project).parent / ".shots" / "terminal"
+
+
+def save_upload(project, fobj):
+    """Save a file the owner picked, for Claude in the terminal to open. Returns the full path. The name is cleaned and made unique;
+    the file is only stored, never run."""
+    import os
+    from werkzeug.utils import secure_filename
+    if state() is None or int(state()["project_id"]) != int(project.id):
+        raise TerminalError("Open the terminal on this project first.")
+    name = secure_filename(fobj.filename or "") or "file"
+    d = upload_dir(project)
+    d.mkdir(parents=True, exist_ok=True)
+    dest = d / f"{secrets.token_hex(3)}-{name}"[:150]
+    fobj.save(dest)
+    if dest.stat().st_size > MAX_UPLOAD:
+        dest.unlink()
+        raise TerminalError("That file is bigger than 100 MB.")
+    os.chmod(dest, 0o640)
+    return str(dest)
