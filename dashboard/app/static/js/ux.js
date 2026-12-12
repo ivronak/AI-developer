@@ -159,20 +159,20 @@
     };
     var view = get("apd.dockview", "normal");
     var h1 = document.querySelector(".phead-id h1");
-    var bar = el("div", "dock-bar"), title = el("strong", "", "Chat"); bar.appendChild(title);
+    var bar = el("div", "dock-bar"), title = el("strong", "", "Claude"); bar.appendChild(title);
     var sub = el("span", "", h1 && h1.firstChild ? h1.firstChild.textContent.trim() : ""); sub.style.cssText = "font-size:12.5px;color:var(--muted);margin-right:auto;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
     title.style.marginRight = "6px"; bar.appendChild(sub);
     function btn(act, label) { var b = el("button"); b.type = "button"; b.setAttribute("data-dock-act", act); b.setAttribute("aria-label", label); b.title = label; b.innerHTML = ICON[act]; bar.appendChild(b); return b; }
-    btn("side", "Dock to the other side"); btn("wide", "Wider / narrower"); btn("hide", "Hide the dock (back to the Chat tab)");
+    btn("side", "Dock to the other side"); btn("wide", "Wider / narrower"); btn("hide", "Hide the dock (back to the Claude tab)");
     panel.insertBefore(bar, panel.firstChild);
     var handle = el("div", "dock-resize"); handle.setAttribute("aria-hidden", "true"); panel.appendChild(handle);
-    var fab = el("button", "dock-fab", "Dock the chat"); fab.type = "button"; fab.hidden = true; document.body.appendChild(fab);
+    var fab = el("button", "dock-fab", "Dock Claude"); fab.type = "button"; fab.hidden = true; document.body.appendChild(fab);
     function apply() {
       var on = mq.matches && mode !== "off";
       root.classList.toggle("chat-docked", on); root.classList.toggle("dock-left", on && mode === "left");
       root.style.setProperty("--dock-w", (view === "wide" ? Math.max(w, 620) : w) + "px"); fab.hidden = !(mq.matches && mode === "off");
       root.classList.toggle("chat-focus", on && view === "focus");
-      var ab = bar.querySelector('[data-dock-act="wide"]'); if (ab) { var tt = view === "normal" ? "Make the chat wider" : view === "wide" ? "Focus: chat only" : "Back to the side dock (Esc)"; ab.title = tt; ab.setAttribute("aria-label", tt); }
+      var ab = bar.querySelector('[data-dock-act="wide"]'); if (ab) { var tt = view === "normal" ? "Make it wider" : view === "wide" ? "Focus: Claude only" : "Back to the side dock (Esc)"; ab.title = tt; ab.setAttribute("aria-label", tt); }
       var ob2 = document.querySelectorAll(".ccard-acts a.btn"); for (var oi = 0; oi < ob2.length; oi++) if (!ob2[oi].title) ob2[oi].title = ob2[oi].textContent.trim() || "Open";
       var pref = get("apd.side", "0") === "1";
       root.classList.toggle("side-collapsed", (on && window.innerWidth < 1500) || pref);

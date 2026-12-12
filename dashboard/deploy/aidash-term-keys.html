@@ -71,6 +71,13 @@
     setTimeout(fit, 150); setInterval(function () {
       try { var want = window.innerWidth < 560 ? 11 : 15; if (window.term.options.fontSize !== want) fit(); } catch (x) {}
     }, 1000);
+    // the project page (same host, other port) can type a file path for Claude into the terminal; it is answered so the page knows it worked
+    window.addEventListener("message", function (e) {
+      if (e.origin !== location.protocol + "//" + location.hostname || !e.data || typeof e.data.aidashInput !== "string") return;
+      var t = e.data.aidashInput; if (!/^[@\w\/.\- ]{1,2000}$/.test(t)) return;
+      window.term.input(t, true);
+      try { e.source.postMessage({aidashAck: true}, e.origin); } catch (x) {}
+    });
     return true;
   }
   var n = 0, t = setInterval(function () { if (build() || ++n > 100) clearInterval(t); }, 100);

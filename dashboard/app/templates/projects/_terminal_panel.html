@@ -1,64 +1,117 @@
-{# the owner's Claude terminal: the project page's Claude tab (see app/terminal.py) #}
+{# the owner's Claude terminal: the project page's Claude tab (see app/terminal.py). The whole box is the terminal; one slim bar on top, one on the bottom. #}
 <style>
-  .tcomp{margin-top:10px;border:1px solid var(--line,#d7d7d7);border-radius:14px;padding:10px 12px;background:var(--surface,transparent)}
-  .tcomp.drag{outline:2px dashed var(--ink,#555)}
-  .ttiles{display:flex;gap:10px;flex-wrap:wrap}
+  .tpanel{flex:1;min-height:0;display:flex;flex-direction:column;background:#1b1d22;border:1px solid var(--line,#ddd);border-radius:12px;overflow:hidden;position:relative}
+  html.chat-docked .tpanel{border:0;border-radius:0 0 12px 12px}
+  .tbar{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--surface-2,#f4f4f5);border-bottom:1px solid var(--line,#ddd);min-height:40px;flex-wrap:wrap}
+  .tbar .who{font-size:12.5px;font-weight:600;white-space:nowrap}
+  .tbar .sp{flex:1}
+  .tacc{display:flex;align-items:center;gap:6px;height:28px;padding:0 4px 0 9px;border:1px solid var(--line,#d7d7d7);border-radius:999px;background:var(--surface,#fff);font-size:12px;max-width:100%;min-width:0}
+  .tacc span{color:var(--muted,#777);flex:none}
+  .tacc select{border:0;background:transparent;color:inherit;font:600 12px inherit;font-family:inherit;height:26px;min-width:0;max-width:140px;text-overflow:ellipsis;cursor:pointer;outline:0;padding:0 18px 0 2px;-webkit-appearance:none;appearance:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 3px center/12px}
+  .tacc:focus-within{border-color:var(--hi,#2f6fed)}
+  .tb{height:28px;min-width:28px;padding:0 9px;border-radius:8px;border:1px solid var(--line,#d7d7d7);background:var(--surface,#fff);color:inherit;font:600 12px inherit;font-family:inherit;display:inline-flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;text-decoration:none}
+  .tb:hover{background:color-mix(in srgb,var(--fg,#000) 6%,var(--surface,#fff))}
+  .tb svg{width:14px;height:14px}
+  .tb.ic .lbl{display:none}
+  .tb.end{color:#c0392b;border-color:color-mix(in srgb,#c0392b 40%,var(--line,#ddd))}
+  .tframe{flex:1;min-height:0;position:relative;background:#1b1d22}
+  .tframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#1b1d22;display:block}
+  .tload{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#c8ccd4;font-size:13px;background:#1b1d22;z-index:2;transition:opacity .25s}
+  .tload.gone{opacity:0;pointer-events:none}
+  .tspin{width:22px;height:22px;border-radius:50%;border:3px solid #3a3f4a;border-top-color:#8ab4ff;animation:tspin .8s linear infinite}
+  @keyframes tspin{to{transform:rotate(360deg)}}
+  .tcomp{flex:none;background:var(--surface-2,#f4f4f5);border-top:1px solid var(--line,#ddd);padding:6px 10px}
+  .tcomp.drag{outline:2px dashed var(--hi,#2f6fed);outline-offset:-3px}
+  .ttiles{display:flex;gap:8px;flex-wrap:wrap;padding:2px 0 8px}
   .ttiles:empty{display:none}
-  .ttile{position:relative;width:84px;height:84px;border-radius:10px;border:1px solid var(--line,#d7d7d7);overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(127,127,127,.08);margin-bottom:10px}
+  .ttile{position:relative;width:60px;height:60px;border-radius:9px;border:1px solid var(--line,#d7d7d7);overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(127,127,127,.08)}
   .ttile img{width:100%;height:100%;object-fit:cover}
-  .ttile .tf{font-size:11px;padding:6px;text-align:center;word-break:break-all;line-height:1.25}
-  .ttile .tx{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:13px;line-height:20px;padding:0;cursor:pointer}
-  .trow{display:flex;align-items:center;gap:10px}
-  .tplus,.tsend{width:34px;height:34px;border-radius:50%;border:1px solid var(--line,#d7d7d7);background:transparent;font-size:20px;line-height:1;cursor:pointer;color:inherit}
-  .tsend{margin-left:auto;font-size:17px}
-  .tsend[disabled]{opacity:.35;cursor:default}
-  .tmsg{font-size:12.5px;opacity:.75;min-width:0}
+  .ttile .tf{font-size:10px;padding:4px;text-align:center;word-break:break-all;line-height:1.2}
+  .ttile .tx{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:12px;line-height:18px;padding:0;cursor:pointer}
+  .trow{display:flex;align-items:center;gap:8px;min-height:30px}
+  .tmsg{flex:1;min-width:0;font-size:12px;color:var(--muted,#777);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tmsg.ok{color:#2fb344}
+  .tsend{display:none}
+  .tsend.on{display:inline-flex;background:var(--hi,#2f6fed);border-color:var(--hi,#2f6fed);color:#fff}
+  .tstart{flex:1;border:1px solid var(--line,#ddd);border-radius:12px;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px 18px;background:var(--surface,transparent)}
+  .tstart h2{margin:0;font-size:18px}
+  .tstart p{margin:0;max-width:340px;font-size:13px;color:var(--muted,#777);line-height:1.5}
+  .tstart form{display:flex;flex-direction:column;align-items:center;gap:12px}
+  .tstart .btn-primary{min-width:180px;height:40px}
+  .tpills{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+  .tpills span{font-size:11.5px;padding:3px 9px;border-radius:999px;border:1px solid var(--line,#ddd);color:var(--muted,#777)}
+  html.chat-docked .tstart{border:0}
+  @media (max-width:560px){.tbar .who{display:none}.tacc select{max-width:110px}.tb .lbl{display:none}}
 </style>
-<section class="card term-card" style="padding:16px">
-  <h2 style="margin:0 0 6px">Claude terminal <small class="hint">· {{ p.name }} · root, no rules</small></h2>
-  <p class="hint" style="margin:0 0 14px">The real Claude Code on this server, as root, in the project's folder. It carries on from where this project's chat stopped.
-    Only you can open it. The firewall opens for your address only, and it closes by itself after 2 hours.</p>
-  {% if s %}
-    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
-      <span class="pill pill-ok">Open</span><a class="btn btn-sm" href="{{ src }}" target="_blank" rel="noopener">Open in a new tab</a>
-      <form method="post" action="{{ url_for('terminal.stop', project_id=p.id) }}" class="inline-form" style="display:flex;gap:6px;align-items:center">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="btn btn-sm" type="submit">Close</button>
-      </form>
-      <form method="post" action="{{ url_for('terminal.switch', project_id=p.id) }}" class="inline-form" style="display:flex;gap:6px;align-items:center">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label class="hint" for="sw-acc" style="margin:0">Account{% if cur %}: <b>{{ cur.name }}</b>{% endif %}</label>
-        <select name="account" id="sw-acc">{% for a in accounts %}<option value="{{ a.id }}" {% if cur and a.id == cur.id %}selected{% endif %}>{{ a.name }}{% if a.status != 'ok' %} ({{ a.status }}){% endif %}</option>{% endfor %}</select>
-        <button class="btn btn-sm" type="submit" title="Closes the terminal and opens it again with this account. The same chat carries on.">Switch</button>
-      </form>
-    </div>
-    <iframe src="{{ src }}" title="Claude terminal" style="width:100%;height:76vh;border:1px solid var(--line,#ddd);border-radius:8px;background:#000" allow="clipboard-read; clipboard-write"></iframe>
-    <div class="tcomp" id="tcomp" data-url="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">
-      <div class="ttiles" id="ttiles"></div>
-      <div class="trow">
-        <button type="button" class="tplus" id="tplus" title="Add pictures or files" aria-label="Add pictures or files">+</button>
-        <input type="file" id="tfile" multiple hidden>
-        <span class="tmsg" id="tmsg">Add a picture or file (+, drop, or Ctrl+V a screenshot here). Then press the arrow: the path is copied, click in the terminal and press Ctrl+V.</span>
-        <button type="button" class="tsend" id="tsend" title="Copy the path for the terminal" aria-label="Copy the path for the terminal" disabled>&#8629;</button>
-      </div>
-    </div>
-    <p class="hint">Chat and builds on this project are paused while the terminal is open. When it closes, the chat carries on from the terminal's session.</p>
-  {% elif other %}
-    <p class="hint">A terminal is open on another project. Close it first.</p>
-  {% else %}
-    <form method="post" action="{{ url_for('terminal.start', project_id=p.id) }}" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+{% if s %}
+<div class="tpanel" id="tpanel">
+  <div class="tbar">
+    <span class="who" title="Root terminal. Builds on this project are paused while it is open. The firewall is open for your address only and closes by itself after 2 hours.">Root</span>
+    <form method="post" action="{{ url_for('terminal.switch', project_id=p.id) }}" id="tswitch" class="tacc" style="margin:0">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Claude account<br><select name="account">{% for a in accounts %}<option value="{{ a.id }}" {% if a.is_default %}selected{% endif %}>{{ a.name }}{% if a.status != 'ok' %} ({{ a.status }}){% endif %}</option>{% endfor %}</select></label>
-      <button class="btn btn-primary" type="submit">Open terminal</button>
+      <span>Account</span>
+      <select name="account" id="sw-acc" aria-label="Claude account" data-cur="{{ cur.id if cur else '' }}" title="Switch account: the terminal restarts and the same chat carries on.">{% for a in accounts %}<option value="{{ a.id }}" {% if cur and a.id == cur.id %}selected{% endif %}>{{ a.name }}{% if a.status != 'ok' %} ({{ a.status }}){% endif %}</option>{% endfor %}</select>
     </form>
-    <p class="hint" style="margin-top:10px">If the page does not load afterwards, your network may block port {{ port }}.</p>
-  {% endif %}
-</section>
+    <span class="sp"></span>
+    <a class="tb ic" href="{{ src }}" target="_blank" rel="noopener" title="Open the terminal in its own tab" aria-label="Open in a new tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span class="lbl">New tab</span></a>
+    <form method="post" action="{{ url_for('terminal.stop', project_id=p.id) }}" style="margin:0" onsubmit="return confirm('Close the terminal? Anything running inside it stops.')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="tb end" type="submit" title="Close the terminal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg><span class="lbl">Close</span></button>
+    </form>
+  </div>
+  <div class="tframe">
+    <div class="tload" id="tload"><div class="tspin"></div><span id="tloadtxt">Loading terminal…</span></div>
+    <iframe id="tframe" src="{{ src }}" title="Claude terminal" allow="clipboard-read; clipboard-write"></iframe>
+  </div>
+  <div class="tcomp" id="tcomp" data-url="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">
+    <div class="ttiles" id="ttiles"></div>
+    <div class="trow">
+      <button type="button" class="tb" id="tplus" title="Add pictures or files (or drop / Ctrl+V a screenshot)" aria-label="Add pictures or files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">Attach</span></button>
+      <input type="file" id="tfile" multiple hidden>
+      <span class="tmsg" id="tmsg" title="Add a picture or file (+, drop, or Ctrl+V a screenshot). Press Insert and its path is typed into the terminal for Claude.">Add a picture or file for Claude: +, drop or Ctrl+V</span>
+      <button type="button" class="tb tsend" id="tsend" title="Put the file path into the terminal" aria-label="Put the file path into the terminal">Insert in terminal &#8629;</button>
+    </div>
+  </div>
+</div>
+{% elif other %}
+<div class="tstart">
+  <h2>Claude terminal</h2>
+  <p>A terminal is already open on another project. Close it there first, then open it here.</p>
+</div>
+{% else %}
+<div class="tstart">
+  <h2>Claude terminal</h2>
+  <p>The real Claude Code on this server, in <b>{{ p.name }}</b>'s folder. Same freedom as a root shell, and it carries on from where this project's chat stopped.</p>
+  <form method="post" action="{{ url_for('terminal.start', project_id=p.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="tacc" style="height:34px;padding-left:12px"><span>Account</span><select name="account" style="max-width:200px;height:32px">{% for a in accounts %}<option value="{{ a.id }}" {% if a.is_default %}selected{% endif %}>{{ a.name }}{% if a.status != 'ok' %} ({{ a.status }}){% endif %}</option>{% endfor %}</select></label>
+    <button class="btn btn-primary" type="submit">Open terminal</button>
+  </form>
+  <div class="tpills"><span>Only you</span><span>Your address only</span><span>Closes after 2 h</span></div>
+  <p style="font-size:12px">If the page stays empty afterwards, your network may block port {{ port }}.</p>
+</div>
+{% endif %}
 {% if s %}<script>
 (function () {
   var box = document.getElementById("tcomp"); if (!box) return;
   var tiles = document.getElementById("ttiles"), inp = document.getElementById("tfile"), msg = document.getElementById("tmsg"),
-      send = document.getElementById("tsend"), plus = document.getElementById("tplus"), staged = [];
+      send = document.getElementById("tsend"), plus = document.getElementById("tplus"), frame = document.getElementById("tframe"),
+      load = document.getElementById("tload"), loadtxt = document.getElementById("tloadtxt"), staged = [], acked = false,
+      IDLE = msg.textContent;
+  function tell(text, cls) { msg.textContent = text; msg.className = "tmsg" + (cls ? " " + cls : ""); }
+  // loading veil until the terminal page is there (and while the account is being switched)
+  function veilOff() { load.classList.add("gone"); }
+  frame.addEventListener("load", veilOff);                                       // a fast terminal can finish loading before this script runs,
+  window.addEventListener("load", function () { setTimeout(veilOff, 800); });    // so the page's own load (it waits for the frame) is the backup
+  setTimeout(function () { loadtxt.textContent = "Still loading… if nothing comes, your network may block port 7681."; }, 9000);
+  // account switch: pick another account in the bar, confirm, the terminal restarts with it
+  var sw = document.getElementById("sw-acc");
+  sw.addEventListener("change", function () {
+    var name = sw.options[sw.selectedIndex].text;
+    if (!confirm("Switch to " + name + "?\nThe terminal restarts with that account. The same chat carries on.")) { sw.value = sw.dataset.cur; return; }
+    sw.disabled = true; load.classList.remove("gone"); loadtxt.textContent = "Switching to " + name + "…";
+    document.getElementById("tswitch").submit();
+  });
   function draw() {
     tiles.innerHTML = "";
     staged.forEach(function (it, i) {
@@ -69,12 +122,10 @@
       x.onclick = function () { URL.revokeObjectURL(it.url); staged.splice(i, 1); draw(); };
       t.appendChild(x); tiles.appendChild(t);
     });
-    send.disabled = !staged.length;
+    send.classList.toggle("on", staged.length > 0);
+    tell(staged.length ? staged.length + (staged.length > 1 ? " files" : " file") + " ready" : IDLE);
   }
-  function add(files) {
-    Array.prototype.forEach.call(files, function (f) { staged.push({file: f, url: URL.createObjectURL(f)}); });
-    msg.textContent = staged.length ? "Press the arrow to get the path for the terminal." : msg.textContent; draw();
-  }
+  function add(files) { Array.prototype.forEach.call(files, function (f) { staged.push({file: f, url: URL.createObjectURL(f)}); }); draw(); }
   plus.onclick = function () { inp.click(); };
   inp.onchange = function () { add(inp.files); inp.value = ""; };
   document.addEventListener("paste", function (e) {
@@ -82,21 +133,28 @@
   });
   ["dragenter", "dragover"].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.add("drag"); }); });
   ["dragleave", "drop"].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.remove("drag"); if (ev === "drop") add(e.dataTransfer.files); }); });
+  // the terminal page (same host, other port) types the path itself when it answers; an older terminal page does not, then the path is copied
+  window.addEventListener("message", function (e) { if (e.data && e.data.aidashAck && e.source === frame.contentWindow) acked = true; });
   send.onclick = function () {
     var items = staged.slice(), paths = [], left = items.length; if (!left) return;
-    send.disabled = true; msg.textContent = "Uploading…";
+    send.disabled = true; tell("Uploading…");
     items.forEach(function (it) {
       var fd = new FormData(); fd.append("file", it.file); fd.append("csrf_token", box.dataset.csrf);
       fetch(box.dataset.url, {method: "POST", body: fd, credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
-        if (j.path) { paths.push("@" + j.path); } else { msg.textContent = j.error || "Upload failed."; }
-      }).catch(function () { msg.textContent = "Upload failed."; }).then(function () {
+        if (j.path) { paths.push("@" + j.path); } else { tell(j.error || "Upload failed."); }
+      }).catch(function () { tell("Upload failed."); }).then(function () {
         if (--left) return;
-        if (paths.length) {
-          var text = paths.join(" ") + " ";
+        send.disabled = false;
+        if (!paths.length) return;
+        var text = paths.join(" ") + " ";
+        items.forEach(function (it2) { URL.revokeObjectURL(it2.url); }); staged = []; draw();
+        acked = false;
+        try { frame.contentWindow.postMessage({aidashInput: text}, frame.src.split("/term/")[0]); } catch (e) {}
+        setTimeout(function () {
+          if (acked) { tell("Path typed in the terminal. Write what Claude should do and press Enter.", "ok"); return; }
           try { navigator.clipboard.writeText(text); } catch (e) {}
-          items.forEach(function (it2) { URL.revokeObjectURL(it2.url); }); staged = []; draw();
-          msg.textContent = "Copied " + paths.length + (paths.length > 1 ? " paths" : " path") + ". Click in the terminal and press Ctrl+V, then write what to do.";
-        } else { send.disabled = !staged.length; }
+          tell("Path copied. Click in the terminal and press Ctrl+V.", "ok");
+        }, 500);
       });
     });
   };
