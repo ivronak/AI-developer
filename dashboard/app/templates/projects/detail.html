@@ -25,6 +25,7 @@
         <button class="btn btn-sm" {% if why %}type="button" data-soon="{{ why }}"{% else %}type="submit"{% endif %}>{{ icon('upload') }}<span class="lbl">Beta deploy</span></button>
       </form>
       <button class="btn btn-sm" type="button" {% if not owner %}disabled title="Owner only"{% elif lwhy %}data-soon="{{ lwhy }}"{% elif not rb_cur %}data-soon="There is no earlier live version to go back to."{% else %}data-open="dlg-rollback"{% endif %}>{{ icon('undo') }}<span class="lbl">Rollback</span></button>
+      {% if owner %}<a class="btn btn-sm" href="{{ url_for('terminal.page', project_id=p.id) }}" title="Real Claude Code as root, in this project's folder">{{ icon('terminal') if icon else '' }}<span class="lbl">Claude terminal</span></a>{% endif %}
       <button class="btn btn-sm btn-primary" type="button" {% if not owner %}disabled title="Owner only"{% elif lwhy %}data-soon="{{ lwhy }}"{% else %}data-open="dlg-golive"{% endif %}>{{ icon('rocket') }}<span class="lbl">Go Live</span></button>
     </div>
     <dl class="facts phead-facts">

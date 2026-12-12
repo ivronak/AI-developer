@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card" style="padding:20px;max-width:980px">
+  <h2 style="margin:0 0 6px">Claude terminal <small class="hint">· {{ p.name }} · root, no rules</small></h2>
+  <p class="hint" style="margin:0 0 14px">The real Claude Code on this server, as root, in the project's folder. It carries on from where this project's chat stopped.
+    Only you can open it. Each start needs a fresh code from the authenticator app, the firewall opens for your address only, and it closes by itself after 2 hours.</p>
+  {% if s %}
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+      <span class="pill pill-ok">Open</span><a class="btn btn-sm" href="{{ src }}" target="_blank" rel="noopener">Open in a new tab</a>
+      <form method="post" action="{{ url_for('terminal.stop', project_id=p.id) }}" class="inline-form" style="display:flex;gap:6px;align-items:center">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Code" style="width:90px">
+        <button class="btn btn-sm" type="submit">Close</button>
+      </form>
+    </div>
+    <iframe src="{{ src }}" title="Claude terminal" style="width:100%;height:72vh;border:1px solid var(--line,#ddd);border-radius:8px;background:#000" allow="clipboard-read; clipboard-write"></iframe>
+    <p class="hint">Chat and builds on this project are paused while the terminal is open. When it closes, the chat carries on from the terminal's session.</p>
+  {% elif other %}
+    <p class="hint">A terminal is open on another project. Close it first.</p>
+  {% elif not rootd.available or not rootd.enrolled %}
+    <p class="hint">The root service (aidash-rootd) is not ready here, so the terminal can't be started.</p>
+  {% else %}
+    <form method="post" action="{{ url_for('terminal.start', project_id=p.id) }}" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Claude account<br><select name="account">{% for a in accounts %}<option value="{{ a.id }}" {% if a.is_default %}selected{% endif %}>{{ a.name }}{% if a.status != 'ok' %} ({{ a.status }}){% endif %}</option>{% endfor %}</select></label>
+      <label>Authenticator code<br><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits" style="width:110px" required></label>
+      <button class="btn btn-primary" type="submit">Open terminal</button>
+    </form>
+    <p class="hint" style="margin-top:10px">If the page does not load afterwards, your network may block port {{ port }}.</p>
+  {% endif %}
+</section>
+{% endblock %}

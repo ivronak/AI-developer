@@ -2510,6 +2510,52 @@ with app.app_context():
     ok(ActivityLog.query.filter_by(action="Sign in").count() >= 5, "sign-ins are logged")
     ok(ActivityLog.query.filter_by(action="Sign-in locked").count() == 1, "lock is logged")
 
+    # the owner's Claude terminal (2026-12-12): started only through the root service, one authenticator code each time
+    import json
+    from app import terminal as term_mod, rootd as rootd_mod, jobs as jobs_mod, workspace as ws_mod
+    tp = Project(name="Term", slug="term-test", client_name="T", tech_stack=[], host_type="vps")
+    db.session.add(tp)
+    db.session.commit()
+    keep_t = (rootd_mod.status, rootd_mod.authorize, rootd_mod.execute, term_mod.unit_active, term_mod.LAST_FILE)
+    seen = {}
+    rootd_mod.status = lambda: {"available": True, "enrolled": True, "locked": False, "retry_after": 0}
+    def fake_auth(code, cmd, by):
+        seen["cmd"], seen["code"] = cmd, code
+        return ("tkt", "") if code == "123456" else ("", "That code was not accepted.")
+    rootd_mod.authorize = fake_auth
+    rootd_mod.execute = lambda ticket, cmd, timeout: {"ok": True, "exit": 0, "output": "started"}
+    term_mod.unit_active = lambda: True
+    term_mod.LAST_FILE = os.path.join(TMP, "term-last.json")
+    ok(app.test_client().get(f"/projects/{tp.id}/terminal").status_code in (302, 401), "terminal page needs a login")
+    ok(c.get(f"/projects/{tp.id}/terminal").status_code == 200, "owner sees the terminal page")
+    c.post(f"/projects/{tp.id}/terminal/start", data={"code": "000000"})
+    ok(term_mod.state() is None, "a wrong authenticator code opens no terminal")
+    c.post(f"/projects/{tp.id}/terminal/start", data={"code": "123456"}, environ_overrides={"REMOTE_ADDR": "203.0.113.9"})
+    st_t = term_mod.state()
+    ok(st_t is not None and st_t["project_id"] == tp.id and len(st_t["token"]) == 48, "the right code opens the terminal and remembers it")
+    ok(seen["cmd"].startswith("/usr/local/sbin/aidash-term start ") and st_t["token"] in seen["cmd"] and "203.0.113.9" in seen["cmd"]
+       and "term-test" in seen["cmd"], "rootd is asked for exactly one fixed helper command with the owner's address")
+    ok("terminal is open" in jobs_mod.busy_reason(tp.id), "while the terminal is open nothing else starts Claude on that project")
+    ok(c.get(f"/projects/{tp.id}/terminal").data.count(b"/term/" + st_t["token"].encode()) >= 1, "the page shows the terminal for the open session")
+    c.post(f"/projects/{tp.id}/terminal/start", data={"code": "123456"})
+    ok(term_mod.state()["token"] == st_t["token"], "a second terminal cannot be opened on top of the first")
+    sid_new = "11111111-2222-3333-4444-555555555555"
+    with open(term_mod.LAST_FILE, "w") as f_:
+        json.dump({"cwd": str(ws_mod.root_for(tp)), "sid": sid_new, "at": int(time.time()) + 5}, f_)
+    st_t["at"] = time.time() - 60
+    term_mod.set_setting(term_mod.KEY, st_t)
+    db.session.commit()
+    term_mod.unit_active = lambda: False
+    ok(term_mod.state() is None and db.session.get(Project, tp.id).cc_session_id == sid_new,
+       "when the terminal ends, the project's chat carries on from the session the terminal left")
+    try:
+        term_mod.start_command(tp, None, "not-an-ip", "a" * 48)
+        bad_ip = False
+    except term_mod.TerminalError:
+        bad_ip = True
+    ok(bad_ip and not term_mod.open_for(tp.id), "an unreadable address is refused before anything is run")
+    rootd_mod.status, rootd_mod.authorize, rootd_mod.execute, term_mod.unit_active, term_mod.LAST_FILE = keep_t
+
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
     ok(app.test_client().post("/login", data={"login": "x", "password": "y"}).status_code == 400, "POST without CSRF token is refused")

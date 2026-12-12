@@ -17,6 +17,9 @@ def busy_reason(project_id):
     j = Job.query.filter(Job.project_id == project_id, Job.state.in_(("queued", "running"))).first()
     if j is not None:
         return f"Another job is running on this project ({j.kind.replace('_', ' ')})."
+    from app import terminal
+    if terminal.open_for(project_id) is not None:
+        return "The Claude terminal is open on this project — close it first."
     c = Change.query.filter(Change.project_id == project_id, Change.agent_state.in_(("queued", "working"))).first()
     if c is not None:
         return f"Claude is working on “{c.title}” — wait for it to finish."

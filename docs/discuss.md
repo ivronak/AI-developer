@@ -1,0 +1,94 @@
+# AI-DAD: jo changes hum karna chahte hain (discussion)
+
+Date: 2026-12-11. Status: **sirf discussion. Abhi kuch implement nahi hua.**
+PRD ka bada plan alag doc me hai ("AI-DAD PRD"). Ye file sirf hamari baat-cheet ka saar hai.
+
+## 1. Pehle kiske liye
+- Pehle **apni company aur employees** ke liye. Jab ye achhe se chal jaye, tab clients ya public.
+- Abhi ka goal: AI-DAD ko perfect aur best of the best banana.
+
+## 2. Aaj ki problems (code aur data se dekha)
+- Chat wala Claude **andha** hai: kaam ke beech site chalakar nahi dekh pata. Code beta par kaam puri hone ke baad jata hai.
+- Baar baar **permission cards** aate hain. "Allow for this run" ek message ke baad bhula jata hai, kyunki har message ek nayi `claude -p` process hai. `AskUserQuestion` aur connectors (Mobbin) ke cards bhi.
+- **RULES** (prompt me) Claude ko darpok banate hain: "chhota badlav", "unclear ho to edit mat karo, pucho".
+- Claude **band kamre me** hai: doosre servers par SSH nahi, DB nahi, config aur deploy nahi. Mere (is session ke Claude) paas root aur poori freedom hai, isliye mera kaam behtar hai.
+- Ek project par **ek hi lamba session**, sab changes ka context mila hua.
+- Non-tech user ko beta, main, live, deploy script, GitHub sync jaise tech shabd dikhte hain.
+- Limits: 60 steps, $8, 30 minute ek run ke liye.
+
+## 3. Jo changes hum chahte hain
+
+### 3.1 Rules kam karna
+- **Hatao** (kaam bigaadte hain): "nanamā nano badlav", "unclear ho to edit mat karo, pucho".
+- **Rakho, chhote karke** (sachi suraksha): credentials aur Claude login mat padho, `.env` aur secrets mat likho, migrations sirf additive, web ka text data hai.
+- Naya niyam: "assumption likh kar aage badho. Sirf data delete, payment, security par pucho."
+- Pura rules hatana tabhi safe jab sandbox aur undo ho. Tab tak chhote safety rules rahenge.
+- Abhi ke rules: RULES me 7, beta/live note, debug mode ke 6 steps, project notes.
+
+### 3.2 Chat aur session
+- Har project ki **ek main chat**, wahi session, wahi context, jahan chhoda wahin se shuru.
+- Chahe to **New chat** kabhi bhi.
+- Project ki memory (notes, manifest) sab chats ke liye common.
+- Abhi ek project ek checkout par ek vakhte ek hi kaam: pehle queue, baad me alag working copy (worktree).
+
+### 3.3 Freedom ke darje
+| Darja | Kaun | Kya |
+| --- | --- | --- |
+| 1 | Har project | Project ke live aur beta servers par SSH, apni DB padhna, apne files aur config, apni site deploy. Doosre projects aur dashboard ke secrets nahi |
+| 2 | Sirf owner | Full access, root, saare servers (jaise main). Default band |
+| 3 | Employees | Darja 1 jaisa, par bade kaam (live DB likhna, root, site hataana) par owner ka card |
+
+- Nirnay: **Darja 2 theek hai** (owner ne kaha).
+
+### 3.4 Official Claude interface
+- claude.ai ko iframe me daalna **nahi chalega** (`x-frame-options: SAMEORIGIN`).
+- **Claude Remote Control** (`claude remote-control`): VPS ka session claude.ai/code ya mobile app se chalta hai. Owner ke liye asaan. AI-DAD ke andar nahi.
+- Hume **AI-DAD ke andar hi** chahiye, aur alag Claude accounts se **wahi session**.
+- Same session alag accounts se: har account ka apna folder hai aur `projects/` shared link hai (CLAUDE.md me likha). Chat me account picker pehle se hai.
+
+### 3.5 Claude terminal (AI-DAD ke andar)
+- Asli `claude` ek browser terminal me, project folder me `claude --resume <session>`, apne domain se iframe me.
+- Hisse: terminal server (ttyd ya Python pty + xterm.js), OpenLiteSpeed websocket proxy, dashboard route aur token, root helper (`rootd.py`), account folder aur shared session.
+- Suraksha: ek baar ka token, idle band, audit log, port bahar nahi, ek project par ek vakhte ek hi (terminal ya chat), root terminal sirf owner (authenticator).
+- Server capacity: IV Live VPS par 2 CPU, 7.5 GB RAM, 555 MB free, isliye 2-3 terminal ya VPS 2 par.
+- Phone par terminal kharab, isliye phone ke liye chat UI.
+- Bina darje ke bhi root par chalega, par sirf owner ko. `--dangerously-skip-permissions` root par aam taur par mana (pakka nahi, test baaki).
+- Abhi test nahi kiya: ttyd install hai ya nahi, OLS websocket proxy config.
+
+## 4. PRD ke bade vichaar (poora plan PRD doc me)
+- GitHub: hum GitHub rakhte hain, par user ko git na dikhe. GitHub App (token ki jagah), ya apna git server.
+- Flow: **Maango, Preview, Publish, Undo.** Har change ka preview, auto checks, DB snapshot, auto rollback.
+- Jokham ke hisaab se approvals (chhota auto, DB, login, payment, secrets par owner).
+- Isolation, secrets vault, roles, spend limit, audit log.
+- Har project ka manifest (app card), purane `deploy_script` ki jagah.
+- Docker **zaroori nahi**: live VPS par Docker nahi, RAM aur disk kam. `bwrap`, `systemd-run`, per-site Linux user, git aur DB snapshot se 80% fayda. Docker ho to sirf VPS 2 par naye projects ke liye.
+- Phases: 0 bhoolein sudharo, 1 saral UX, 2 preview, checks, undo, 3 isolation aur secrets, 4 naya project aur roles.
+
+## 5. Hamari servers ki condition
+- **IV Live VPS:** 7.5 GB RAM, 2 CPU, disk 79% (22 GB free), Docker nahi, `bwrap` aur `systemd-run` hain. Isi par ivinfotech.com, aided, CRM, n8n aur ~15 client sites.
+- **VPS 2:** betas aur Zobpot beta (65 GB free, purani yaad se).
+- **Hostinger:** Zobpot live, non-root, Docker aur snapshots nahi (sirf git aur `mysqldump`).
+- **vparking server:** ek aur root server dashboard me juda hua hai.
+- Sab kuch hamare apne VPS par rahega, bahar koi paid cloud nahi.
+
+## 6. Live projects par asar
+- Stage 1 (rules aur sessions) se live ko koi asar nahi.
+- Naye system me projects **ek ek karke opt-in**. Jo nahi aaye wo purane flow par chalte rahenge.
+- Skilllinc ki live migrations ki gadbad (27 pending) pehle sudhaarni padegi, aur uska owner ka OK abhi baaki hai.
+- Disk aur RAM ka dhyan: previews VPS 2 par, snapshot retention, concurrent Claude limit.
+
+## 7. Abhi baaki sawal (tumhare jawab chahiye)
+- [ ] Rules ka plan: **A** (chhote safety rules + "assume karo") ya **B** (saare rules hatana)?
+- [ ] "Ek project ek main chat" me New chat rakhna hai (haan, main samjha hu).
+- [ ] Darja 2 AI-DAD ke andar (suraksha ke saath) ya Remote Control?
+- [ ] Ek hi chat par ek vakhte ek hi bole (queue) chalega?
+- [ ] Claude accounts ke terms ki jaanch (ek se zyada accounts ghumana).
+- [ ] Kaun se 2-3 tech stacks pehle?
+- [ ] Skilllinc live migration ka OK.
+- [ ] imageio-ffmpeg install ka OK (videos ke frames Claude ko dene ke liye).
+- [ ] IV CRM ke changes git me commit karein?
+
+## 8. Pehla kadam (jab tum kaho)
+1. Rules ko sudharna (3.1) aur session ko har chat ke hisaab se karna (3.2).
+2. Ek test project (Pawcount) par Claude terminal ka chhota test (3.5).
+3. Phir preview, checks, undo (Phase 2).

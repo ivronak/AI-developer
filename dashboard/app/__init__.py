@@ -75,6 +75,7 @@ def create_app():
     from .blueprints.ai_cost import bp as ai_cost_bp
     from .blueprints.internal_mcp import bp as internal_mcp_bp
     from .blueprints.approve import bp as approve_bp
+    from .blueprints.terminal import bp as terminal_bp
     from .blueprints.auth import bp as auth_bp
     from .blueprints.main import bp as main_bp
     from .blueprints.projects import bp as projects_bp
@@ -84,6 +85,7 @@ def create_app():
     app.register_blueprint(internal_mcp_bp)
     csrf.exempt(internal_mcp_bp)               # local-only, one-job Bearer key, no browser / session (Claude's beta tools)
     app.register_blueprint(approve_bp)
+    app.register_blueprint(terminal_bp)
     csrf.exempt("app.blueprints.approve.answer")   # client link /a/<token>: the unguessable link is the key; no session/cookie (WhatsApp in-app browsers lose it -> 400)
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)

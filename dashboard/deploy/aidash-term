@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""AI Project Dashboard: the owner's Claude terminal (root), started only through aidash-rootd (one authenticator code each time).
+
+Owner's decision 2026-12-12: a real `claude` in a browser terminal, as root, no rules, no step limits — the same freedom the owner has
+in a root shell. The walls are around it, not inside it:
+  * only the owner can start it (dashboard login + a fresh authenticator code, checked by aidash-rootd, which logs every command);
+  * the terminal port is opened in the firewall for ONE address (the owner's, as the dashboard saw it) and only for 2 hours;
+  * the URL holds a 192-bit secret path, one client at a time, https with the dashboard's own certificate, origin checked;
+  * the service dies after 2 hours at the latest; when it ends the files Claude touched go back to their normal owner.
+
+Commands (run by aidash-rootd as root, or by the owner in a root shell):
+  start TOKEN IP CONFIG_DIR|- CWD SESSION_ID|-      open the terminal      stop      close it       after CONFIG_DIR|- CWD   (internal)
+Every argument is checked here again — the dashboard's checks are not trusted."""
+import glob
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+PORT = 7681
+UNIT = "aidash-term"
+MAX_SECONDS = 7200
+WORK_ROOT = "/srv/ai-dashboard/workspaces"
+RUNNER = "aided-runner"
+WORK_OWNER = "aided5498:aided-ws"
+CERT = "/etc/letsencrypt/live/aided.ivinfotech.com/fullchain.pem"
+KEY = "/etc/letsencrypt/live/aided.ivinfotech.com/privkey.pem"
+STATE_DIR = "/var/lib/aidash-term"
+TOKEN_RE = re.compile(r"^[0-9a-f]{48}$")
+SESSION_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
+ACCOUNT_RE = re.compile(r"^a[0-9]+$")
+
+
+def die(msg):
+    print("aidash-term:", msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def runner_home():
+    import pwd
+    return pwd.getpwnam(RUNNER).pw_dir
+
+
+def check_config_dir(arg):
+    """'-' (the server user's own login) -> its ~/.claude; else a claude-accounts/a<id> folder of the runner user."""
+    home = runner_home()
+    if arg == "-":
+        return os.path.join(home, ".claude")
+    base = os.path.join(home, "claude-accounts")
+    path = os.path.realpath(arg)
+    if os.path.dirname(path) != os.path.realpath(base) or not ACCOUNT_RE.match(os.path.basename(path)) or not os.path.isdir(path):
+        die("config folder is not one of the dashboard's Claude accounts")
+    return path
+
+
+def check_cwd(arg):
+    path = os.path.realpath(arg)
+    if os.path.dirname(path) != os.path.realpath(WORK_ROOT) or not SLUG_RE.match(os.path.basename(path)) or not os.path.isdir(path):
+        die("folder is not a project checkout")
+    return path
+
+
+def find_claude():
+    for pattern in ("/root/.nvm/versions/node/*/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude"):
+        hits = sorted(glob.glob(pattern))
+        if hits:
+            return hits[-1]
+    die("claude is not installed for root")
+
+
+def sh(*args, check=False):
+    return subprocess.run(list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=check)
+
+
+def cmd_start(a):
+    if len(a) != 5:
+        die("start TOKEN IP CONFIG_DIR|- CWD SESSION_ID|-")
+    token, ip, cfg, cwd, sid = a
+    if not TOKEN_RE.match(token):
+        die("bad token")
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        die("bad address")
+    if addr.is_loopback is False and (addr.is_unspecified or addr.is_multicast):
+        die("bad address")
+    cfg, cwd = check_config_dir(cfg), check_cwd(cwd)
+    if sid != "-" and not SESSION_RE.match(sid):
+        die("bad session id")
+    if sh("systemctl", "is-active", "--quiet", UNIT).returncode == 0:
+        die("a terminal is already open — close it first")
+    claude = find_claude()
+    os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
+    family = "ipv6" if addr.version == 6 else "ipv4"
+    rule = f'rule family="{family}" source address="{addr}" port port="{PORT}" protocol="tcp" accept'
+    r = sh("firewall-cmd", f"--add-rich-rule={rule}", f"--timeout={MAX_SECONDS}")
+    if r.returncode != 0:
+        die("could not open the firewall for your address: " + r.stdout.strip()[:200])
+    me = os.path.abspath(sys.argv[0])
+    path = os.path.dirname(claude) + ":/usr/local/bin:/usr/bin:/bin"
+    cmd = ["systemd-run", f"--unit={UNIT}", "--collect", "--quiet",
+           "-p", f"RuntimeMaxSec={MAX_SECONDS}", "-p", "KillMode=control-group",
+           "-p", f"ExecStopPost={me} after {'-' if cfg.endswith('/.claude') else cfg} {cwd}",
+           "-E", "HOME=/root", "-E", f"CLAUDE_CONFIG_DIR={cfg}", "-E", f"PATH={path}", "-E", "TERM=xterm-256color",
+           "/usr/bin/ttyd", "-p", str(PORT), "-b", f"/term/{token}", "-W", "-o", "-O", "-m", "1",
+           "-S", "-C", CERT, "-K", KEY,
+           "-t", "fontSize=15", "-t", "scrollback=20000", "-t", "titleFixed=Claude terminal (root)",
+           me, "run", cwd, sid, claude]
+    r = sh(*cmd)
+    if r.returncode != 0:
+        die("could not start the terminal: " + r.stdout.strip()[:300])
+    with open(os.path.join(STATE_DIR, "started.json"), "w") as f:
+        json.dump({"cwd": cwd, "cfg": cfg, "at": int(time.time()), "sid_before": sid}, f)
+    print("started")
+
+
+def cmd_run(a):
+    """Inside the terminal: go to the project folder and open Claude where it stopped."""
+    cwd, sid, claude = a
+    os.chdir(cwd)
+    if sid != "-":
+        subprocess.call([claude, "--resume", sid])
+        # --resume could not find it (or the owner left): carry on in a normal shell-less Claude, so the terminal is never empty
+        if not glob.glob(os.path.join(os.environ.get("CLAUDE_CONFIG_DIR", ""), "projects", "*", sid + ".jsonl")):
+            os.execv(claude, [claude])
+    else:
+        os.execv(claude, [claude])
+
+
+def encoded(cwd):
+    return re.sub(r"[^A-Za-z0-9]", "-", cwd)
+
+
+def cmd_after(a):
+    """When the terminal ends: files go back to their normal owner and the newest session id is written down for the dashboard."""
+    cfg, cwd = a
+    cfg = check_config_dir(cfg)
+    cwd = check_cwd(cwd)
+    sh("chown", "-R", WORK_OWNER, cwd)
+    sh("chmod", "-R", "g+rwX", cwd)
+    sh("chown", "-R", f"{RUNNER}:{RUNNER}", cfg)
+    sid = ""
+    newest = 0
+    for f in glob.glob(os.path.join(cfg, "projects", encoded(cwd), "*.jsonl")):
+        m = os.path.getmtime(f)
+        if m >= newest:
+            newest, sid = m, os.path.basename(f)[:-6]
+    os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
+    tmp = os.path.join(STATE_DIR, "last.json.tmp")
+    with open(tmp, "w") as f:
+        json.dump({"cwd": cwd, "sid": sid, "at": int(time.time())}, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, os.path.join(STATE_DIR, "last.json"))
+
+
+def cmd_stop(a):
+    sh("systemctl", "stop", UNIT)
+    print("stopped")
+
+
+def main():
+    if os.geteuid() != 0:
+        die("run as root (through aidash-rootd)")
+    if len(sys.argv) < 2:
+        die(__doc__.splitlines()[0])
+    op, args = sys.argv[1], sys.argv[2:]
+    {"start": cmd_start, "stop": cmd_stop, "after": cmd_after, "run": cmd_run}.get(op, lambda _a: die("unknown command"))(args)
+
+
+if __name__ == "__main__":
+    main()
