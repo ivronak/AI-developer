@@ -1,5 +1,20 @@
 {% extends "base.html" %}
 {% block content %}
+<style>
+  .tcomp{margin-top:10px;border:1px solid var(--line,#d7d7d7);border-radius:14px;padding:10px 12px;background:var(--surface,transparent)}
+  .tcomp.drag{outline:2px dashed var(--ink,#555)}
+  .ttiles{display:flex;gap:10px;flex-wrap:wrap}
+  .ttiles:empty{display:none}
+  .ttile{position:relative;width:84px;height:84px;border-radius:10px;border:1px solid var(--line,#d7d7d7);overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(127,127,127,.08);margin-bottom:10px}
+  .ttile img{width:100%;height:100%;object-fit:cover}
+  .ttile .tf{font-size:11px;padding:6px;text-align:center;word-break:break-all;line-height:1.25}
+  .ttile .tx{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:13px;line-height:20px;padding:0;cursor:pointer}
+  .trow{display:flex;align-items:center;gap:10px}
+  .tplus,.tsend{width:34px;height:34px;border-radius:50%;border:1px solid var(--line,#d7d7d7);background:transparent;font-size:20px;line-height:1;cursor:pointer;color:inherit}
+  .tsend{margin-left:auto;font-size:17px}
+  .tsend[disabled]{opacity:.35;cursor:default}
+  .tmsg{font-size:12.5px;opacity:.75;min-width:0}
+</style>
 <section class="card" style="padding:20px;max-width:980px">
   <h2 style="margin:0 0 6px">Claude terminal <small class="hint">· {{ p.name }} · root, no rules</small></h2>
   <p class="hint" style="margin:0 0 14px">The real Claude Code on this server, as root, in the project's folder. It carries on from where this project's chat stopped.
@@ -12,12 +27,16 @@
         <button class="btn btn-sm" type="submit">Close</button>
       </form>
     </div>
-    <div id="tup" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding:10px;border:1px dashed var(--line,#ccc);border-radius:8px" data-url="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">
-      <strong>Give Claude a picture or file</strong>
-      <input type="file" id="tup-file" multiple>
-      <span class="hint" id="tup-msg">Screenshot: click here (outside the black terminal) and press Ctrl+V. Or pick / drop files. The path is copied: then click in the terminal and press Ctrl+V once more.</span>
-    </div>
     <iframe src="{{ src }}" title="Claude terminal" style="width:100%;height:72vh;border:1px solid var(--line,#ddd);border-radius:8px;background:#000" allow="clipboard-read; clipboard-write"></iframe>
+    <div class="tcomp" id="tcomp" data-url="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">
+      <div class="ttiles" id="ttiles"></div>
+      <div class="trow">
+        <button type="button" class="tplus" id="tplus" title="Add pictures or files" aria-label="Add pictures or files">+</button>
+        <input type="file" id="tfile" multiple hidden>
+        <span class="tmsg" id="tmsg">Add a picture or file (+, drop, or Ctrl+V a screenshot here). Then press the arrow: the path is copied, click in the terminal and press Ctrl+V.</span>
+        <button type="button" class="tsend" id="tsend" title="Copy the path for the terminal" aria-label="Copy the path for the terminal" disabled>&#8629;</button>
+      </div>
+    </div>
     <p class="hint">Chat and builds on this project are paused while the terminal is open. When it closes, the chat carries on from the terminal's session.</p>
   {% elif other %}
     <p class="hint">A terminal is open on another project. Close it first.</p>
@@ -32,34 +51,50 @@
 </section>
 {% if s %}<script>
 (function () {
-  var box = document.getElementById("tup"), inp = document.getElementById("tup-file"), msg = document.getElementById("tup-msg");
-  if (!box) return;
-  function send(files) {
-    var paths = [], left = files.length;
-    if (!left) return;
-    msg.textContent = "Uploading…";
-    Array.prototype.forEach.call(files, function (f) {
-      var fd = new FormData(); fd.append("file", f); fd.append("csrf_token", box.dataset.csrf);
+  var box = document.getElementById("tcomp"); if (!box) return;
+  var tiles = document.getElementById("ttiles"), inp = document.getElementById("tfile"), msg = document.getElementById("tmsg"),
+      send = document.getElementById("tsend"), plus = document.getElementById("tplus"), staged = [];
+  function draw() {
+    tiles.innerHTML = "";
+    staged.forEach(function (it, i) {
+      var t = document.createElement("div"); t.className = "ttile";
+      if (it.file.type.indexOf("image/") === 0) { var im = document.createElement("img"); im.src = it.url; im.alt = it.file.name; t.appendChild(im); }
+      else { var f = document.createElement("div"); f.className = "tf"; f.textContent = it.file.name; t.appendChild(f); }
+      var x = document.createElement("button"); x.type = "button"; x.className = "tx"; x.title = "Remove"; x.setAttribute("aria-label", "Remove"); x.textContent = "×";
+      x.onclick = function () { URL.revokeObjectURL(it.url); staged.splice(i, 1); draw(); };
+      t.appendChild(x); tiles.appendChild(t);
+    });
+    send.disabled = !staged.length;
+  }
+  function add(files) {
+    Array.prototype.forEach.call(files, function (f) { staged.push({file: f, url: URL.createObjectURL(f)}); });
+    msg.textContent = staged.length ? "Press the arrow to get the path for the terminal." : msg.textContent; draw();
+  }
+  plus.onclick = function () { inp.click(); };
+  inp.onchange = function () { add(inp.files); inp.value = ""; };
+  document.addEventListener("paste", function (e) {
+    var fs = e.clipboardData && e.clipboardData.files; if (fs && fs.length) { e.preventDefault(); add(fs); }
+  });
+  ["dragenter", "dragover"].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.add("drag"); }); });
+  ["dragleave", "drop"].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.remove("drag"); if (ev === "drop") add(e.dataTransfer.files); }); });
+  send.onclick = function () {
+    var items = staged.slice(), paths = [], left = items.length; if (!left) return;
+    send.disabled = true; msg.textContent = "Uploading…";
+    items.forEach(function (it) {
+      var fd = new FormData(); fd.append("file", it.file); fd.append("csrf_token", box.dataset.csrf);
       fetch(box.dataset.url, {method: "POST", body: fd, credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
-        if (j.path) paths.push("@" + j.path); else msg.textContent = j.error || "Upload failed.";
+        if (j.path) { paths.push("@" + j.path); } else { msg.textContent = j.error || "Upload failed."; }
       }).catch(function () { msg.textContent = "Upload failed."; }).then(function () {
         if (--left) return;
         if (paths.length) {
           var text = paths.join(" ") + " ";
           try { navigator.clipboard.writeText(text); } catch (e) {}
-          msg.textContent = "Done. Copied: " + text + "— click in the terminal and press Ctrl+V.";
-        }
-        inp.value = "";
+          items.forEach(function (it2) { URL.revokeObjectURL(it2.url); }); staged = []; draw();
+          msg.textContent = "Copied " + paths.length + (paths.length > 1 ? " paths" : " path") + ". Click in the terminal and press Ctrl+V, then write what to do.";
+        } else { send.disabled = !staged.length; }
       });
     });
-  }
-  inp.addEventListener("change", function () { send(inp.files); });
-  // a screenshot pasted anywhere on this page (outside the black terminal) is uploaded at once
-  document.addEventListener("paste", function (e) {
-    var fs = e.clipboardData && e.clipboardData.files;
-    if (fs && fs.length) { e.preventDefault(); send(fs); }
-  });
-  ["dragover", "drop"].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); if (ev === "drop") send(e.dataTransfer.files); }); });
+  };
 })();
 </script>{% endif %}
 {% endblock %}
