@@ -5,7 +5,7 @@ Owner's decision 2026-12-12: a real `claude` in a browser terminal, as root, no 
 in a root shell. The walls are around it, not inside it:
   * only the owner can start it (dashboard login; the dashboard user may run just start and stop through sudo);
   * the terminal port is opened in the firewall for ONE address (the owner's, as the dashboard saw it) and only for 2 hours;
-  * the URL holds a 192-bit secret path, one client at a time, https with the dashboard's own certificate, origin checked;
+  * the URL holds a 192-bit secret path, one client at a time (a dropped connection can come back), https with the dashboard's own certificate, origin checked;
   * the service dies after 2 hours at the latest; when it ends the files Claude touched go back to their normal owner.
 
 Commands (run through sudo by the dashboard user, or by the owner in a root shell):
@@ -106,7 +106,7 @@ def cmd_start(a):
            "-p", f"RuntimeMaxSec={MAX_SECONDS}", "-p", "KillMode=control-group",
            "-p", f"ExecStopPost={me} after {'-' if cfg.endswith('/.claude') else cfg} {cwd}",
            "-E", "HOME=/root", "-E", f"CLAUDE_CONFIG_DIR={cfg}", "-E", f"PATH={path}", "-E", "TERM=xterm-256color",
-           "/usr/bin/ttyd", "-p", str(PORT), "-b", f"/term/{token}", "-W", "-o", "-O", "-m", "1",
+           "/usr/bin/ttyd", "-p", str(PORT), "-b", f"/term/{token}", "-W", "-O", "-m", "1", "-P", "20",
            "-S", "-C", CERT, "-K", KEY,
            "-t", "fontSize=15", "-t", "scrollback=20000", "-t", "titleFixed=Claude terminal (root)",
            me, "run", cwd, sid, claude]
@@ -118,17 +118,22 @@ def cmd_start(a):
     print("started")
 
 
+def newest_session(cwd):
+    """The session the terminal (or the chat) used last in this folder — a reconnect carries on from it, not from the first one."""
+    best, newest = "", 0
+    for f in glob.glob(os.path.join(os.environ.get("CLAUDE_CONFIG_DIR", ""), "projects", encoded(cwd), "*.jsonl")):
+        m = os.path.getmtime(f)
+        if m >= newest and SESSION_RE.match(os.path.basename(f)[:-6]):
+            newest, best = m, os.path.basename(f)[:-6]
+    return best
+
+
 def cmd_run(a):
-    """Inside the terminal: go to the project folder and open Claude where it stopped."""
+    """Inside the terminal: go to the project folder and open Claude where it stopped (also after a dropped connection)."""
     cwd, sid, claude = a
     os.chdir(cwd)
-    if sid != "-":
-        subprocess.call([claude, "--resume", sid])
-        # --resume could not find it (or the owner left): carry on in a normal shell-less Claude, so the terminal is never empty
-        if not glob.glob(os.path.join(os.environ.get("CLAUDE_CONFIG_DIR", ""), "projects", "*", sid + ".jsonl")):
-            os.execv(claude, [claude])
-    else:
-        os.execv(claude, [claude])
+    sid = newest_session(cwd) or ("" if sid == "-" else sid)
+    os.execv(claude, [claude, "--resume", sid] if sid else [claude])
 
 
 def encoded(cwd):
