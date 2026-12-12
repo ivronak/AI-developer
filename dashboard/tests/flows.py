@@ -1949,6 +1949,7 @@ with app.app_context():
     ok("aidash_android_eye_app:" in y and "flutter build apk --release" in y and "$BETA_HOST" in y and "The live address is still in the app" in y
        and y.index("Point the app at the beta") < y.index("flutter build apk"), "the build points the app at the beta before building, and stops if live is left")
     ok("flutter config --jdk-dir" in y and "java: 17" in y, "the build tells Flutter to use Java 17")
+    ok("keytool -genkeypair" in y and "android/key.properties" in y and "storeFile=/tmp/aidash-test.jks" in y, "a test build gets a throw-away signing key when the repo has none")
     open(f"{_ad}/eye_app/pubspec.lock", "w").write('sdks:\n  dart: ">=3.11.0-0 <4.0.0"\n')
     mobile_mod._FLUTTER_RELEASES["rows"] = [{"channel": "stable", "version": "3.50.3", "dart_sdk_version": "3.14.3"},
                                             {"channel": "stable", "version": "3.41.9", "dart_sdk_version": "3.11.5"}]

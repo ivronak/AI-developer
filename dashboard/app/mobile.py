@@ -112,6 +112,11 @@ def yaml_for(apps):
                 f"          cd \"{d}\"",
                 "          flutter config --jdk-dir=\"$JAVA_HOME\"",     # Flutter picks its own (newer) Java otherwise; Gradle 8 can't run on it
                 "          java -version",
+                # a release build reads android/key.properties (the real signing key is never in git): a throw-away key signs the TEST apk
+                "          if [ -d android ] && [ ! -f android/key.properties ]; then",
+                "            keytool -genkeypair -keystore /tmp/aidash-test.jks -storepass aidashtest -keypass aidashtest -alias test -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=AI Dashboard test build' >/dev/null 2>&1",
+                "            printf 'storePassword=aidashtest\\nkeyPassword=aidashtest\\nkeyAlias=test\\nstoreFile=/tmp/aidash-test.jks\\n' > android/key.properties",
+                "          fi",
                 "          flutter pub get",
                 "          flutter build apk --release",
                 "    artifacts:",
