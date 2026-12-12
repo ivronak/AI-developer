@@ -27,6 +27,13 @@
       bar.appendChild(b);
     });
     document.body.appendChild(bar);
+    // a tiny readout (columns x rows, font, page width, pixel ratio): so a screenshot tells what the phone really does
+    var dbg = document.createElement("div"); dbg.id = "aidash-dbg";
+    dbg.style.cssText = "position:fixed;top:2px;right:6px;z-index:99999;font:10px monospace;color:#8a8f98;pointer-events:none;background:rgba(0,0,0,.55);padding:0 4px;border-radius:3px";
+    document.body.appendChild(dbg);
+    setInterval(function () {
+      try { var t = window.term; dbg.textContent = t.cols + "x" + t.rows + " f" + t.options.fontSize + " w" + window.innerWidth + " r" + window.devicePixelRatio; } catch (x) {}
+    }, 700);
     // a phone is ~35 columns wide at the normal font: smaller letters, so lines are not cut off. ttyd puts its own font size back
     // when it connects (and on some browsers after that), so the size is checked every second instead of set once.
     var fit = function () {

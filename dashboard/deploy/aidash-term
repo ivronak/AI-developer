@@ -140,7 +140,7 @@ def cmd_start(a):
            "/usr/bin/ttyd", "-p", str(PORT), "-b", f"/term/{token}", "-W", "-O", "-m", "1", "-P", "20",
            "-S", "-C", CERT, "-K", KEY,
            *(["-I", INDEX] if os.path.isfile(INDEX) else []),
-           "-t", "fontSize=15", "-t", "scrollback=20000", "-t", "titleFixed=Claude terminal (root)",
+           "-t", "fontSize=15", "-t", "rendererType=dom", "-t", "scrollback=20000", "-t", "titleFixed=Claude terminal (root)",
            me, "run", cwd, sid, claude]
     r = sh(*cmd)
     if r.returncode != 0:
