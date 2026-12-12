@@ -1,0 +1,36 @@
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+#terminal-container{height:calc(100% - 46px)!important}
+#aidash-keys{position:fixed;left:0;right:0;bottom:0;height:46px;z-index:99999;display:flex;gap:6px;padding:4px 6px;box-sizing:border-box;background:#15171c;border-top:1px solid #333;overflow-x:auto;-webkit-overflow-scrolling:touch;align-items:center}
+#aidash-keys button{flex:0 0 auto;min-width:42px;height:36px;border-radius:8px;border:1px solid #444;background:#262a33;color:#e6e6e6;font:600 13px system-ui,sans-serif;padding:0 10px;touch-action:manipulation}
+#aidash-keys button:active{background:#2f6fed;border-color:#2f6fed}
+#aidash-keys i{flex:0 0 1px;height:24px;background:#444}
+</style>
+<script>
+(function () {
+  // On-screen keys for a phone (owner, 2026-12-12): Esc, Tab, Shift+Tab, arrows, Ctrl+C / X / O ..., 1 2 3 y n, Paste.
+  var KEYS = [["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z"], ["↑", "\x1b[A"], ["↓", "\x1b[B"], ["←", "\x1b[D"], ["→", "\x1b[C"], ["Enter", "\r"], "|",
+              ["^C", "\x03"], ["^X", "\x18"], ["o", "o"], ["^O", "\x0f"], ["^D", "\x04"], ["^L", "\x0c"], ["^R", "\x12"], "|",
+              ["1", "1"], ["2", "2"], ["3", "3"], ["y", "y"], ["n", "n"], ["/", "/"], "|", ["Paste", null]];
+  function build() {
+    if (!window.term || document.getElementById("aidash-keys")) return false;
+    var bar = document.createElement("div"); bar.id = "aidash-keys";
+    KEYS.forEach(function (k) {
+      if (k === "|") { bar.appendChild(document.createElement("i")); return; }
+      var b = document.createElement("button"); b.type = "button"; b.textContent = k[0];
+      // pointerdown + preventDefault: the terminal keeps its focus, so the phone's keyboard does not close
+      b.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        if (k[1] === null) { try { navigator.clipboard.readText().then(function (t) { if (t) window.term.paste(t); }); } catch (x) {} }
+        else { window.term.input(k[1], true); }
+      });
+      bar.appendChild(b);
+    });
+    document.body.appendChild(bar);
+    var fit = function () { try { window.term.fit(); } catch (x) {} };
+    window.addEventListener("resize", fit); setTimeout(fit, 150);
+    return true;
+  }
+  var n = 0, t = setInterval(function () { if (build() || ++n > 100) clearInterval(t); }, 100);
+})();
+</script>

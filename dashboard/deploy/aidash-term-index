@@ -1,0 +1,24 @@
+#!/bin/bash
+# Builds the terminal page with the on-screen key bar: ttyd's own page + deploy/aidash-term-keys.html before </body>.
+# Run again after a ttyd update:  aidash-term-index   (as root). aidash-term start uses the result when it exists.
+set -eu
+SNIP="${1:-/usr/local/share/aidash-term/keys.html}"
+OUT=/usr/local/share/aidash-term/index.html
+mkdir -p /usr/local/share/aidash-term
+T=$(mktemp)
+(timeout 8 ttyd -p 7690 -i lo true >/dev/null 2>&1 &)
+sleep 1.5
+curl -s http://127.0.0.1:7690/ -o "$T"
+[ -s "$T" ] || { echo "could not read ttyd's page" >&2; exit 1; }
+python3 - "$T" "$SNIP" "$OUT" <<'PY'
+import sys
+page, snip, out = sys.argv[1:4]
+s = open(page, encoding="utf-8").read()
+k = open(snip, encoding="utf-8").read()
+assert "</body>" in s and "<head>" in s
+meta = [l for l in k.splitlines() if l.startswith("<meta name=\"viewport\"")]     # a viewport tag only counts in <head>
+k = "\n".join(l for l in k.splitlines() if l not in meta)
+s = s.replace("<head>", "<head>" + "".join(meta), 1) if "name=\"viewport\"" not in s else s
+open(out, "w", encoding="utf-8").write(s.replace("</body>", k + "</body>", 1))
+PY
+rm -f "$T"; chmod 644 "$OUT"; echo "$OUT"

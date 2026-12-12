@@ -29,6 +29,7 @@ WORK_OWNER = "aided5498:aided-ws"
 CERT = "/etc/letsencrypt/live/aided.ivinfotech.com/fullchain.pem"
 KEY = "/etc/letsencrypt/live/aided.ivinfotech.com/privkey.pem"
 STATE_DIR = "/var/lib/aidash-term"
+INDEX = "/usr/local/share/aidash-term/index.html"      # ttyd's page + the phone key bar (deploy/aidash-term-index)
 TOKEN_RE = re.compile(r"^[0-9a-f]{48}$")
 SESSION_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
@@ -108,6 +109,7 @@ def cmd_start(a):
            "-E", "HOME=/root", "-E", f"CLAUDE_CONFIG_DIR={cfg}", "-E", f"PATH={path}", "-E", "TERM=xterm-256color",
            "/usr/bin/ttyd", "-p", str(PORT), "-b", f"/term/{token}", "-W", "-O", "-m", "1", "-P", "20",
            "-S", "-C", CERT, "-K", KEY,
+           *(["-I", INDEX] if os.path.isfile(INDEX) else []),
            "-t", "fontSize=15", "-t", "scrollback=20000", "-t", "titleFixed=Claude terminal (root)",
            me, "run", cwd, sid, claude]
     r = sh(*cmd)
