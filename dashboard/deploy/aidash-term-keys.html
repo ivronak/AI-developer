@@ -1,35 +1,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
-#terminal-container{height:calc(100% - 46px)!important}
-#aidash-keys{position:fixed;left:0;right:0;bottom:0;height:46px;z-index:99999;display:flex;gap:6px;padding:4px 6px;box-sizing:border-box;background:#15171c;border-top:1px solid #333;overflow-x:auto;-webkit-overflow-scrolling:touch;align-items:center}
-#aidash-keys button{flex:0 0 auto;min-width:42px;height:36px;border-radius:8px;border:1px solid #444;background:#262a33;color:#e6e6e6;font:600 13px system-ui,sans-serif;padding:0 10px;touch-action:manipulation}
+#aidash-keys{position:fixed;left:0;right:0;bottom:0;z-index:99999;display:none;flex-wrap:wrap;gap:5px;padding:7px 7px 9px;box-sizing:border-box;background:#15171c;border-top:1px solid #333;max-height:55%;overflow-y:auto}
+#aidash-keys.open{display:flex}
+#aidash-keys button,#aidash-handle{flex:0 0 auto;min-width:38px;height:34px;border-radius:8px;border:1px solid #444;background:#262a33;color:#e6e6e6;font:600 12.5px system-ui,sans-serif;padding:0 9px;touch-action:manipulation}
 #aidash-keys button:active{background:#2f6fed;border-color:#2f6fed}
-#aidash-keys i{flex:0 0 1px;height:24px;background:#444}
+#aidash-keys .brk{flex:0 0 100%;height:0}
+#aidash-keys .hide{margin-left:auto;background:#3a2226;border-color:#6b3a40}
+#aidash-handle{position:fixed;right:10px;bottom:10px;z-index:99998;opacity:.85;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+#aidash-handle.gone{display:none}
 </style>
 <script>
 (function () {
-  // On-screen keys for a phone (owner, 2026-12-12): Esc, Tab, Shift+Tab, arrows, Ctrl+C / X / O ..., 1 2 3 y n, Paste.
-  var KEYS = [["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z"], ["↑", "\x1b[A"], ["↓", "\x1b[B"], ["←", "\x1b[D"], ["→", "\x1b[C"], ["Enter", "\r"], "|",
-              ["^C", "\x03"], ["^X", "\x18"], ["o", "o"], ["^O", "\x0f"], ["^D", "\x04"], ["^L", "\x0c"], ["^R", "\x12"], "|",
-              ["1", "1"], ["2", "2"], ["3", "3"], ["y", "y"], ["n", "n"], ["/", "/"], "|", ["Paste", null]];
+  // On-screen keys for a phone, in a drawer (owner, 2026-12-12): the handle at the bottom right opens it; closed, the terminal has the whole screen.
+  var ROWS = [
+    [["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z"], ["Enter", "\r"]],
+    [["←", "\x1b[D"], ["↑", "\x1b[A"], ["↓", "\x1b[B"], ["→", "\x1b[C"]],
+    [["^C", "\x03"], ["^X", "\x18"], ["o", "o"], ["^O", "\x0f"], ["^D", "\x04"], ["^L", "\x0c"], ["^R", "\x12"]],
+    [["1", "1"], ["2", "2"], ["3", "3"], ["y", "y"], ["n", "n"], ["/", "/"], ["Paste", null]]
+  ];
+  function press(k) {
+    if (k[1] === null) { try { navigator.clipboard.readText().then(function (t) { if (t) window.term.paste(t); }); } catch (x) {} }
+    else { window.term.input(k[1], true); }
+  }
   function build() {
     if (!window.term || document.getElementById("aidash-keys")) return false;
     var bar = document.createElement("div"); bar.id = "aidash-keys";
-    KEYS.forEach(function (k) {
-      if (k === "|") { bar.appendChild(document.createElement("i")); return; }
-      var b = document.createElement("button"); b.type = "button"; b.textContent = k[0];
-      // pointerdown + preventDefault: the terminal keeps its focus, so the phone's keyboard does not close
-      b.addEventListener("pointerdown", function (e) {
-        e.preventDefault();
-        if (k[1] === null) { try { navigator.clipboard.readText().then(function (t) { if (t) window.term.paste(t); }); } catch (x) {} }
-        else { window.term.input(k[1], true); }
+    var handle = document.createElement("button"); handle.type = "button"; handle.id = "aidash-handle"; handle.textContent = "Keys ▲";
+    function layout() {
+      var c = document.getElementById("terminal-container");
+      if (c) c.style.setProperty("height", bar.classList.contains("open") ? "calc(100% - " + bar.offsetHeight + "px)" : "100%", "important");
+      try { window.term.fit(); } catch (x) {}
+    }
+    function setOpen(on) {
+      bar.classList.toggle("open", on); handle.classList.toggle("gone", on);
+      try { localStorage.setItem("aidashKeys", on ? "1" : "0"); } catch (x) {}
+      layout(); setTimeout(layout, 120);
+    }
+    ROWS.forEach(function (row, i) {
+      row.forEach(function (k) {
+        var b = document.createElement("button"); b.type = "button"; b.textContent = k[0];
+        // pointerdown + preventDefault: the terminal keeps its focus, so the phone's keyboard does not close
+        b.addEventListener("pointerdown", function (e) { e.preventDefault(); press(k); });
+        bar.appendChild(b);
       });
-      bar.appendChild(b);
     });
-    document.body.appendChild(bar);
+    var hide = document.createElement("button"); hide.type = "button"; hide.className = "hide"; hide.textContent = "Hide ▼";
+    hide.addEventListener("pointerdown", function (e) { e.preventDefault(); setOpen(false); });
+    bar.appendChild(hide);
+    handle.addEventListener("pointerdown", function (e) { e.preventDefault(); setOpen(true); });
+    document.body.appendChild(bar); document.body.appendChild(handle);
+    var saved = ""; try { saved = localStorage.getItem("aidashKeys") || ""; } catch (x) {}
+    if (saved === "1" || location.hash === "#keys") setOpen(true);
     // a tiny readout (columns x rows, font, page width, pixel ratio): so a screenshot tells what the phone really does
     var dbg = document.createElement("div"); dbg.id = "aidash-dbg";
-    dbg.style.cssText = "position:fixed;top:2px;right:6px;z-index:99999;font:10px monospace;color:#8a8f98;pointer-events:none;background:rgba(0,0,0,.55);padding:0 4px;border-radius:3px";
+    dbg.style.cssText = "position:fixed;top:2px;right:6px;z-index:99997;font:10px monospace;color:#8a8f98;pointer-events:none;background:rgba(0,0,0,.55);padding:0 4px;border-radius:3px";
     document.body.appendChild(dbg);
     setInterval(function () {
       try { var t = window.term; dbg.textContent = t.cols + "x" + t.rows + " f" + t.options.fontSize + " w" + window.innerWidth + " r" + window.devicePixelRatio; } catch (x) {}
@@ -43,7 +67,7 @@
         window.term.fit();
       } catch (x) {}
     };
-    window.addEventListener("resize", fit); window.addEventListener("orientationchange", fit);
+    window.addEventListener("resize", function () { layout(); fit(); }); window.addEventListener("orientationchange", fit);
     setTimeout(fit, 150); setInterval(function () {
       try { var want = window.innerWidth < 560 ? 11 : 15; if (window.term.options.fontSize !== want) fit(); } catch (x) {}
     }, 1000);
