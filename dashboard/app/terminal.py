@@ -1,7 +1,8 @@
 """The owner's Claude terminal (owner's decision 2026-12-12): a real `claude` in a browser terminal on this server, as root, no rules.
 
-The dashboard never holds root. Starting / stopping goes through aidash-rootd (one authenticator code per command, every command in
-/var/log/aidash-rootd.log) and the root helper /usr/local/sbin/aidash-term, which checks every argument again. One terminal at a time
+Owner's decision 2026-12-12 (second call): no authenticator code. Starting / stopping runs the root helper /usr/local/sbin/aidash-term through one
+narrow sudo rule (/etc/sudoers.d/aidash-term: only `start` and `stop`); the helper checks every argument again. What protects it: the owner's
+dashboard login, the firewall (the owner's address only, 2 hours), the secret URL, and the activity log. One terminal at a time
 (one port, one systemd unit `aidash-term`). While it is open, nothing else starts Claude on that project (jobs.busy_reason)."""
 import ipaddress
 import json
@@ -11,7 +12,6 @@ import shlex
 import subprocess
 import time
 
-from app import rootd
 from app.models.setting import get_setting, set_setting
 
 HELPER = "/usr/local/sbin/aidash-term"
@@ -84,13 +84,19 @@ def start_command(project, account, ip, token):
     return " ".join(shlex.quote(p) for p in parts)
 
 
-def start(project, user, account, code, ip):
+def run_helper(*args):
+    """(exit code, output) of `sudo -n aidash-term <args>`."""
+    try:
+        r = subprocess.run(["sudo", "-n", HELPER, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        return 1, f"{e.__class__.__name__}"
+    return r.returncode, (r.stdout or "").strip()
+
+
+def start(project, user, account, ip):
     """Open the terminal on `project`. Returns the state dict. Raises TerminalError with a message for the owner."""
     from app.auth import log
     from app.extensions import db
-    st = rootd.status()
-    if not st.get("available") or not st.get("enrolled"):
-        raise TerminalError("The root service is not ready (aidash-rootd). The terminal is started through it, with an authenticator code.")
     if state() is not None:
         raise TerminalError("A Claude terminal is already open. Close it first.")
     from app import jobs
@@ -98,19 +104,10 @@ def start(project, user, account, code, ip):
     if busy:
         raise TerminalError(busy)
     token = secrets.token_hex(24)
-    cmd = start_command(project, account, ip, token)
-    try:
-        ticket, why = rootd.authorize(code, cmd, user.name)
-    except rootd.RootdError as e:
-        raise TerminalError(f"The root service did not answer ({e}).")
-    if not ticket:
-        raise TerminalError(why)
-    try:
-        res = rootd.execute(ticket, cmd, 60)
-    except rootd.RootdError as e:
-        raise TerminalError(f"The root service stopped answering ({e}); check `systemctl status aidash-term`.")
-    if not res.get("ok") or res.get("exit") not in (0, None):
-        raise TerminalError("The terminal did not start: " + str(res.get("output") or res.get("error") or "unknown")[-300:])
+    args = shlex.split(start_command(project, account, ip, token))[1:]
+    rc, out = run_helper(*args)
+    if rc != 0:
+        raise TerminalError("The terminal did not start: " + (out or "no answer")[-300:])
     s = {"project_id": project.id, "user_id": user.id, "token": token, "ip": str(ip), "at": time.time(),
          "account_id": account.id if account is not None else None}
     set_setting(KEY, s)
@@ -119,23 +116,15 @@ def start(project, user, account, code, ip):
     return s
 
 
-def stop(user, code):
+def stop(user):
     from app.auth import log
     from app.extensions import db
     s = state()
     if s is None:
         return
-    cmd = f"{shlex.quote(HELPER)} stop"
-    try:
-        ticket, why = rootd.authorize(code, cmd, user.name)
-    except rootd.RootdError as e:
-        raise TerminalError(f"The root service did not answer ({e}).")
-    if not ticket:
-        raise TerminalError(why)
-    try:
-        rootd.execute(ticket, cmd, 60)
-    except rootd.RootdError as e:
-        raise TerminalError(f"The root service stopped answering ({e}).")
+    rc, out = run_helper("stop")
+    if rc != 0:
+        raise TerminalError("Could not close the terminal: " + (out or "no answer")[-200:])
     log("Claude terminal closed", project_id=s["project_id"], user=user, details="by the owner")
     db.session.commit()
 

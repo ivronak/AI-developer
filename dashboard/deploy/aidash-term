@@ -3,12 +3,12 @@
 
 Owner's decision 2026-12-12: a real `claude` in a browser terminal, as root, no rules, no step limits — the same freedom the owner has
 in a root shell. The walls are around it, not inside it:
-  * only the owner can start it (dashboard login + a fresh authenticator code, checked by aidash-rootd, which logs every command);
+  * only the owner can start it (dashboard login; the dashboard user may run just start and stop through sudo);
   * the terminal port is opened in the firewall for ONE address (the owner's, as the dashboard saw it) and only for 2 hours;
   * the URL holds a 192-bit secret path, one client at a time, https with the dashboard's own certificate, origin checked;
   * the service dies after 2 hours at the latest; when it ends the files Claude touched go back to their normal owner.
 
-Commands (run by aidash-rootd as root, or by the owner in a root shell):
+Commands (run through sudo by the dashboard user, or by the owner in a root shell):
   start TOKEN IP CONFIG_DIR|- CWD SESSION_ID|-      open the terminal      stop      close it       after CONFIG_DIR|- CWD   (internal)
 Every argument is checked here again — the dashboard's checks are not trusted."""
 import glob
@@ -164,7 +164,7 @@ def cmd_stop(a):
 
 def main():
     if os.geteuid() != 0:
-        die("run as root (through aidash-rootd)")
+        die("run as root (through sudo)")
     if len(sys.argv) < 2:
         die(__doc__.splitlines()[0])
     op, args = sys.argv[1], sys.argv[2:]

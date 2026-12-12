@@ -2510,34 +2510,32 @@ with app.app_context():
     ok(ActivityLog.query.filter_by(action="Sign in").count() >= 5, "sign-ins are logged")
     ok(ActivityLog.query.filter_by(action="Sign-in locked").count() == 1, "lock is logged")
 
-    # the owner's Claude terminal (2026-12-12): started only through the root service, one authenticator code each time
+    # the owner's Claude terminal (2026-12-12): owner login only (no authenticator code, owner's call), one at a time
     import json
-    from app import terminal as term_mod, rootd as rootd_mod, jobs as jobs_mod, workspace as ws_mod
+    from app import terminal as term_mod, jobs as jobs_mod, workspace as ws_mod
     tp = Project(name="Term", slug="term-test", client_name="T", tech_stack=[], host_type="vps")
     db.session.add(tp)
     db.session.commit()
-    keep_t = (rootd_mod.status, rootd_mod.authorize, rootd_mod.execute, term_mod.unit_active, term_mod.LAST_FILE)
+    keep_t = (term_mod.run_helper, term_mod.unit_active, term_mod.LAST_FILE)
     seen = {}
-    rootd_mod.status = lambda: {"available": True, "enrolled": True, "locked": False, "retry_after": 0}
-    def fake_auth(code, cmd, by):
-        seen["cmd"], seen["code"] = cmd, code
-        return ("tkt", "") if code == "123456" else ("", "That code was not accepted.")
-    rootd_mod.authorize = fake_auth
-    rootd_mod.execute = lambda ticket, cmd, timeout: {"ok": True, "exit": 0, "output": "started"}
+    def fake_helper(*args):
+        seen["args"] = args
+        return 0, "started"
+    term_mod.run_helper = fake_helper
     term_mod.unit_active = lambda: True
     term_mod.LAST_FILE = os.path.join(TMP, "term-last.json")
     ok(app.test_client().get(f"/projects/{tp.id}/terminal").status_code in (302, 401), "terminal page needs a login")
     ok(c.get(f"/projects/{tp.id}/terminal").status_code == 200, "owner sees the terminal page")
-    c.post(f"/projects/{tp.id}/terminal/start", data={"code": "000000"})
-    ok(term_mod.state() is None, "a wrong authenticator code opens no terminal")
-    c.post(f"/projects/{tp.id}/terminal/start", data={"code": "123456"}, environ_overrides={"REMOTE_ADDR": "203.0.113.9"})
+    ok(app.test_client().post(f"/projects/{tp.id}/terminal/start").status_code in (302, 400, 401), "nobody without a login can open the terminal")
+    ok(term_mod.state() is None, "no terminal is open before the owner asks")
+    c.post(f"/projects/{tp.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.9"})
     st_t = term_mod.state()
     ok(st_t is not None and st_t["project_id"] == tp.id and len(st_t["token"]) == 48, "the right code opens the terminal and remembers it")
-    ok(seen["cmd"].startswith("/usr/local/sbin/aidash-term start ") and st_t["token"] in seen["cmd"] and "203.0.113.9" in seen["cmd"]
-       and "term-test" in seen["cmd"], "rootd is asked for exactly one fixed helper command with the owner's address")
+    ok(seen["args"][0] == "start" and st_t["token"] in seen["args"] and "203.0.113.9" in seen["args"]
+       and any("term-test" in a_ for a_ in seen["args"]), "the root helper is asked to start, for the owner's address and this project's folder only")
     ok("terminal is open" in jobs_mod.busy_reason(tp.id), "while the terminal is open nothing else starts Claude on that project")
     ok(c.get(f"/projects/{tp.id}/terminal").data.count(b"/term/" + st_t["token"].encode()) >= 1, "the page shows the terminal for the open session")
-    c.post(f"/projects/{tp.id}/terminal/start", data={"code": "123456"})
+    c.post(f"/projects/{tp.id}/terminal/start", data={})
     ok(term_mod.state()["token"] == st_t["token"], "a second terminal cannot be opened on top of the first")
     sid_new = "11111111-2222-3333-4444-555555555555"
     with open(term_mod.LAST_FILE, "w") as f_:
@@ -2554,7 +2552,7 @@ with app.app_context():
     except term_mod.TerminalError:
         bad_ip = True
     ok(bad_ip and not term_mod.open_for(tp.id), "an unreadable address is refused before anything is run")
-    rootd_mod.status, rootd_mod.authorize, rootd_mod.execute, term_mod.unit_active, term_mod.LAST_FILE = keep_t
+    term_mod.run_helper, term_mod.unit_active, term_mod.LAST_FILE = keep_t
 
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
