@@ -15,7 +15,7 @@
     <div id="tup" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding:10px;border:1px dashed var(--line,#ccc);border-radius:8px" data-url="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">
       <strong>Give Claude a picture or file</strong>
       <input type="file" id="tup-file" multiple>
-      <span class="hint" id="tup-msg">Pick or drop files here. The path is copied: click in the terminal and paste it (Ctrl+V), then write what to do.</span>
+      <span class="hint" id="tup-msg">Screenshot: click here (outside the black terminal) and press Ctrl+V. Or pick / drop files. The path is copied: then click in the terminal and press Ctrl+V once more.</span>
     </div>
     <iframe src="{{ src }}" title="Claude terminal" style="width:100%;height:72vh;border:1px solid var(--line,#ddd);border-radius:8px;background:#000" allow="clipboard-read; clipboard-write"></iframe>
     <p class="hint">Chat and builds on this project are paused while the terminal is open. When it closes, the chat carries on from the terminal's session.</p>
@@ -54,6 +54,11 @@
     });
   }
   inp.addEventListener("change", function () { send(inp.files); });
+  // a screenshot pasted anywhere on this page (outside the black terminal) is uploaded at once
+  document.addEventListener("paste", function (e) {
+    var fs = e.clipboardData && e.clipboardData.files;
+    if (fs && fs.length) { e.preventDefault(); send(fs); }
+  });
   ["dragover", "drop"].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); if (ev === "drop") send(e.dataTransfer.files); }); });
 })();
 </script>{% endif %}
