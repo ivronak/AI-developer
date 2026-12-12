@@ -27,9 +27,19 @@
       bar.appendChild(b);
     });
     document.body.appendChild(bar);
-    // a phone is ~35 columns wide at the normal font: smaller letters, so lines are not cut off
-    var fit = function () { try { window.term.options.fontSize = window.innerWidth < 560 ? 11 : 15; window.term.fit(); } catch (x) {} };
-    window.addEventListener("resize", fit); setTimeout(fit, 150);
+    // a phone is ~35 columns wide at the normal font: smaller letters, so lines are not cut off. ttyd puts its own font size back
+    // when it connects (and on some browsers after that), so the size is checked every second instead of set once.
+    var fit = function () {
+      try {
+        var want = window.innerWidth < 560 ? 11 : 15;
+        if (window.term.options.fontSize !== want) window.term.options.fontSize = want;
+        window.term.fit();
+      } catch (x) {}
+    };
+    window.addEventListener("resize", fit); window.addEventListener("orientationchange", fit);
+    setTimeout(fit, 150); setInterval(function () {
+      try { var want = window.innerWidth < 560 ? 11 : 15; if (window.term.options.fontSize !== want) fit(); } catch (x) {}
+    }, 1000);
     return true;
   }
   var n = 0, t = setInterval(function () { if (build() || ++n > 100) clearInterval(t); }, 100);
