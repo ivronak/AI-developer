@@ -1948,6 +1948,12 @@ with app.app_context():
     y = mobile_mod.yaml_for([{"dir": "eye_app", "name": "eye_care_app"}])
     ok("aidash_android_eye_app:" in y and "flutter build apk --release" in y and "$BETA_HOST" in y and "The live address is still in the app" in y
        and y.index("Point the app at the beta") < y.index("flutter build apk"), "the build points the app at the beta before building, and stops if live is left")
+    ok("flutter config --jdk-dir" in y and "java: 17" in y, "the build tells Flutter to use Java 17")
+    open(f"{_ad}/eye_app/pubspec.lock", "w").write('sdks:\n  dart: ">=3.11.0-0 <4.0.0"\n')
+    mobile_mod._FLUTTER_RELEASES["rows"] = [{"channel": "stable", "version": "3.50.3", "dart_sdk_version": "3.14.3"},
+                                            {"channel": "stable", "version": "3.41.9", "dart_sdk_version": "3.11.5"}]
+    ok(mobile_mod.flutter_pin(_ad, "eye_app") == "3.41.9", "the Flutter version is pinned to the one that matches the app's Dart (not 'stable')")
+    mobile_mod._FLUTTER_RELEASES.clear()
 
     calls, cm_state = [], {"status": "building"}
 

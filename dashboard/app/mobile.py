@@ -11,6 +11,7 @@ How a test build is made:
 import os
 import re
 from datetime import timedelta
+from pathlib import Path
 
 from app import codemagic
 from app import workspace as ws
@@ -109,6 +110,8 @@ def yaml_for(apps):
                 "      - name: Build the test APK",
                 "        script: |",
                 f"          cd \"{d}\"",
+                "          flutter config --jdk-dir=\"$JAVA_HOME\"",     # Flutter picks its own (newer) Java otherwise; Gradle 8 can't run on it
+                "          java -version",
                 "          flutter pub get",
                 "          flutter build apk --release",
                 "    artifacts:",
