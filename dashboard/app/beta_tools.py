@@ -171,8 +171,8 @@ echo "USER=$(stat -c %U /home/$H)"
         note(job, f"Claude: making the website {host}", f"The beta moved to {url}. The old website is still on the server and nothing removes it: {was}")
         log("Beta moved", project_id=p.id, details=f"{was} → {url}")
     db.session.commit()
-    betas.lock(beta, job)
-    return f"Website {host} is ready (SSL on, behind the beta password). Folder {path}, Linux user {user}, PHP {php_ver}."
+    # no beta password any more (owner, 2026-12-12): the beta opens like any website. betas.lock() stays for a deliberate re-lock.
+    return f"Website {host} is ready (SSL on, open without a password). Folder {path}, Linux user {user}, PHP {php_ver}."
 
 
 def t_copy_database(job, args):

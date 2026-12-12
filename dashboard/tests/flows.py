@@ -1667,8 +1667,7 @@ with app.app_context():
     remote_mod.run, remote_mod.push_dir = setup_run, (lambda s, l, r, timeout=1800: "")
     cc_mod._spawn = lambda args, cwd, env: FakeClaudeTools(args, cwd, env)
     health_answer[0] = (True, 200)
-    deploy_mod.health_ok = lambda url, auth=None: ((True, 404) if url.endswith((".env", "/.git/config")) else
-                                                   (True, 401) if auth is None and ".beta.ivinfotech.com" in url else health_answer[0])
+    deploy_mod.health_ok = lambda url, auth=None: ((True, 404) if url.endswith((".env", "/.git/config")) else health_answer[0])
     n = betas_mod.names(newp)
     ok(n["host"] == f"{newp.slug}.beta.ivinfotech.com" and n["db"].endswith("_beta") and len(n["dbuser"]) <= 32, "beta names come from the project")
     ok(dv.post(f"/projects/{newp.id}/jobs/beta_setup").status_code in (403, 404), "developers can't make a beta")
@@ -1695,13 +1694,8 @@ with app.app_context():
        and args[args.index("--append-system-prompt") + 1] == betas_mod.TOOL_RULES and "SECRET_KEY" not in env
        and env.get("CLAUDE_CONFIG_DIR") == cl_mod.config_dir(cl_mod.default_account()) and "CLAUDE_CODE_OAUTH_TOKEN" not in env,
        "beta tool runs: the beta tools + web, the default account's login (connectors load) — no shell, no own file access, no secrets")
-    ok(any("openssl passwd -1 -stdin" in sc and "AIDASH-BETA-LOCK" in sc for sc in setup_scripts) and b.beta_password_enc
-       and setup_scripts.index(next(sc for sc in setup_scripts if "openssl passwd" in sc)) < setup_scripts.index(dbs),
-       "the beta is locked with a password before any data is copied")
-    ok(f"https://beta:{decrypt_secret(b.beta_password_enc)}@{n['host']}".encode() in c.get(f"/projects/{newp.id}").data,
-       "the beta card has an Open beta link that signs in by itself (no password popup needed)")
-    ok("Locked — show login".encode() in c.get(f"/projects/{newp.id}").data and decrypt_secret(b.beta_password_enc).encode() in c.get(f"/projects/{newp.id}").data,
-       "the project page shows the beta login")
+    ok(not any("AIDASH-BETA-LOCK" in sc for sc in setup_scripts) and not b.beta_password_enc,
+       "a new beta is made without a password (owner, 2026-12-12)")
     ok(newp.beta_recipe.splitlines() == ["composer install --no-interaction", "php artisan migrate --force", "@restart api"],
        "the steps Claude found are kept as the recipe")
     ok(Deployment.query.order_by(Deployment.id.desc()).first().note.startswith("Beta made by Claude") and j.tool_token_hash is None,
@@ -1895,7 +1889,10 @@ with app.app_context():
 
     # beta lock: a new password; a site that stops answering after the restart raises an alert
     old_pw = decrypt_secret(newp.env("beta").beta_password_enc)
+    keep_h_lock = deploy_mod.health_ok
+    deploy_mod.health_ok = lambda url, auth=None: (True, 401)          # a deliberately re-locked beta answers 401 without the password
     c.post(f"/projects/{newp.id}/jobs/beta_lock", data={"new_password": "1"})
+    deploy_mod.health_ok = keep_h_lock
     db.session.refresh(newp)
     j = Job.query.order_by(Job.id.desc()).first()
     ok(j.kind == "beta_lock" and j.state == "done" and decrypt_secret(newp.env("beta").beta_password_enc) != old_pw, "owner can renew the beta password")
@@ -2198,6 +2195,7 @@ with app.app_context():
     remote_mod.run = api_run
     beta_e = newp.env("beta")
     beta_e.managed = True
+    beta_e.beta_password_enc = ""                     # betas have no password now (owner, 2026-12-12)
     db.session.commit()
     jb = Job(project_id=newp.id, kind="beta_api", state="running", by_user_id=owner.id)
     db.session.add(jb)

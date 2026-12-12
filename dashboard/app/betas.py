@@ -381,7 +381,7 @@ rm -f "$T.out"
     restart_web(env.server, job, "letting a beta's API past its password")
     _, code_api = deploy.health_ok(env.url.rstrip("/") + "/api/")
     _, code_page = deploy.health_ok(env.url)
-    if code_page != 401:
+    if env.beta_password_enc and code_page != 401:      # a beta without a password (owner, 2026-12-12) has nothing to check here
         raise DeployError(f"After opening /api/ the beta's pages answer {code_page} without the password — check it now.")
     log("Beta lock", project_id=env.project_id, details=f"{host}: pages behind the password, /api/ via the app's own login")
     return True
