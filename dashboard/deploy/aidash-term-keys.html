@@ -27,7 +27,8 @@
       bar.appendChild(b);
     });
     document.body.appendChild(bar);
-    var fit = function () { try { window.term.fit(); } catch (x) {} };
+    // a phone is ~35 columns wide at the normal font: smaller letters, so lines are not cut off
+    var fit = function () { try { window.term.options.fontSize = window.innerWidth < 560 ? 11 : 15; window.term.fit(); } catch (x) {} };
     window.addEventListener("resize", fit); setTimeout(fit, 150);
     return true;
   }

@@ -65,6 +65,33 @@ def check_cwd(arg):
     return path
 
 
+def seed_config(path, cwd):
+    """A fresh Claude config shows the Welcome / theme / "trust this folder?" screens. Mark them done (owner's own server, owner's own folder)."""
+    try:
+        with open(path) as f:
+            d = json.load(f)
+        if not isinstance(d, dict):
+            d = {}
+    except (OSError, ValueError):
+        d = {}
+    d["hasCompletedOnboarding"] = True
+    d.setdefault("theme", "dark")
+    proj = d.setdefault("projects", {})
+    if not isinstance(proj, dict):
+        proj = d["projects"] = {}
+    entry = proj.setdefault(cwd, {})
+    if isinstance(entry, dict):
+        entry["hasTrustDialogAccepted"] = True
+    tmp = path + ".aidash.tmp"
+    with open(tmp, "w") as f:
+        json.dump(d, f)
+    os.chmod(tmp, 0o600)
+    import pwd
+    u = pwd.getpwnam(RUNNER)
+    os.chown(tmp, u.pw_uid, u.pw_gid)
+    os.replace(tmp, path)
+
+
 def find_claude():
     for pattern in ("/root/.nvm/versions/node/*/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude"):
         hits = sorted(glob.glob(pattern))
@@ -89,6 +116,7 @@ def cmd_start(a):
         die("bad address")
     if addr.is_loopback is False and (addr.is_unspecified or addr.is_multicast):
         die("bad address")
+    default = cfg == "-"
     cfg, cwd = check_config_dir(cfg), check_cwd(cwd)
     if sid != "-" and not SESSION_RE.match(sid):
         die("bad session id")
@@ -101,12 +129,14 @@ def cmd_start(a):
     r = sh("firewall-cmd", f"--add-rich-rule={rule}", f"--timeout={MAX_SECONDS}")
     if r.returncode != 0:
         die("could not open the firewall for your address: " + r.stdout.strip()[:200])
+    seed_config(os.path.join(runner_home(), ".claude.json") if default else os.path.join(cfg, ".claude.json"), cwd)
     me = os.path.abspath(sys.argv[0])
     path = os.path.dirname(claude) + ":/usr/local/bin:/usr/bin:/bin"
     cmd = ["systemd-run", f"--unit={UNIT}", "--collect", "--quiet",
            "-p", f"RuntimeMaxSec={MAX_SECONDS}", "-p", "KillMode=control-group",
            "-p", f"ExecStopPost={me} after {'-' if cfg.endswith('/.claude') else cfg} {cwd}",
-           "-E", "HOME=/root", "-E", f"CLAUDE_CONFIG_DIR={cfg}", "-E", f"PATH={path}", "-E", "TERM=xterm-256color",
+           *(["-E", f"HOME={runner_home()}"] if default else ["-E", "HOME=/root", "-E", f"CLAUDE_CONFIG_DIR={cfg}"]),
+           "-E", f"PATH={path}", "-E", "TERM=xterm-256color",
            "/usr/bin/ttyd", "-p", str(PORT), "-b", f"/term/{token}", "-W", "-O", "-m", "1", "-P", "20",
            "-S", "-C", CERT, "-K", KEY,
            *(["-I", INDEX] if os.path.isfile(INDEX) else []),
@@ -123,7 +153,8 @@ def cmd_start(a):
 def newest_session(cwd):
     """The session the terminal (or the chat) used last in this folder — a reconnect carries on from it, not from the first one."""
     best, newest = "", 0
-    for f in glob.glob(os.path.join(os.environ.get("CLAUDE_CONFIG_DIR", ""), "projects", encoded(cwd), "*.jsonl")):
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.environ.get("HOME", "/root"), ".claude")
+    for f in glob.glob(os.path.join(base, "projects", encoded(cwd), "*.jsonl")):
         m = os.path.getmtime(f)
         if m >= newest and SESSION_RE.match(os.path.basename(f)[:-6]):
             newest, best = m, os.path.basename(f)[:-6]
@@ -150,6 +181,8 @@ def cmd_after(a):
     sh("chown", "-R", WORK_OWNER, cwd)
     sh("chmod", "-R", "g+rwX", cwd)
     sh("chown", "-R", f"{RUNNER}:{RUNNER}", cfg)
+    if cfg.endswith("/.claude"):
+        sh("chown", f"{RUNNER}:{RUNNER}", os.path.join(runner_home(), ".claude.json"))
     sid = ""
     newest = 0
     for f in glob.glob(os.path.join(cfg, "projects", encoded(cwd), "*.jsonl")):
