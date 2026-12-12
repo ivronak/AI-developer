@@ -26,6 +26,12 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn btn-sm" type="submit">Close</button>
       </form>
+      <form method="post" action="{{ url_for('terminal.switch', project_id=p.id) }}" class="inline-form" style="display:flex;gap:6px;align-items:center">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="hint" for="sw-acc" style="margin:0">Account{% if cur %}: <b>{{ cur.name }}</b>{% endif %}</label>
+        <select name="account" id="sw-acc">{% for a in accounts %}<option value="{{ a.id }}" {% if cur and a.id == cur.id %}selected{% endif %}>{{ a.name }}{% if a.status != 'ok' %} ({{ a.status }}){% endif %}</option>{% endfor %}</select>
+        <button class="btn btn-sm" type="submit" title="Closes the terminal and opens it again with this account. The same chat carries on.">Switch</button>
+      </form>
     </div>
     <iframe src="{{ src }}" title="Claude terminal" style="width:100%;height:72vh;border:1px solid var(--line,#ddd);border-radius:8px;background:#000" allow="clipboard-read; clipboard-write"></iframe>
     <div class="tcomp" id="tcomp" data-url="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">

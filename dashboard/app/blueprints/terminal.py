@@ -20,7 +20,10 @@ def page(project_id):
     p = project_or_404(project_id)
     s = terminal.open_for(p.id)
     other = terminal.state() if s is None else None
-    return render_template("projects/terminal.html", page="projects", crumb=f"{p.name} · Claude terminal", p=p, s=s,
+    from app.extensions import db
+    from app.models import ClaudeAccount
+    cur = db.session.get(ClaudeAccount, s.get("account_id")) if s and s.get("account_id") else None
+    return render_template("projects/terminal.html", page="projects", crumb=f"{p.name} · Claude terminal", p=p, s=s, cur=cur,
                            src=terminal.url(s, request.host) if s else "", other=other,
                            accounts=cc_logins.accounts(), port=terminal.PORT)
 
@@ -64,3 +67,17 @@ def upload(project_id):
     except terminal.TerminalError as e:
         return jsonify(error=str(e)), 400
     return jsonify(path=path, name=f.filename[:120])
+
+
+@bp.post("/projects/<int:project_id>/terminal/switch")
+@login_required
+@owner_required
+def switch(project_id):
+    p = project_or_404(project_id)
+    acc = cc_logins.pick(request.form.get("account", type=int))
+    try:
+        terminal.switch(p, current_user, acc, request.remote_addr or "")
+        flash("Opened again with the other account. Same chat.", "ok")
+    except terminal.TerminalError as e:
+        flash(str(e), "bad")
+    return _back(p)

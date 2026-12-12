@@ -2542,6 +2542,20 @@ with app.app_context():
        "nobody without a login can upload to the terminal")
     c.post(f"/projects/{tp.id}/terminal/start", data={})
     ok(term_mod.state()["token"] == st_t["token"], "a second terminal cannot be opened on top of the first")
+    # switching the Claude account: closes the terminal, opens it again (new token), the chat's session is kept
+    flag_t = [True]
+    def fake_helper2(*args):
+        seen.setdefault("calls", []).append(args[0])
+        flag_t[0] = args[0] == "start"
+        return 0, "ok"
+    term_mod.run_helper, term_mod.unit_active = fake_helper2, (lambda: flag_t[0])
+    seen["calls"] = []
+    c.post(f"/projects/{tp.id}/terminal/switch", data={})
+    st_sw = term_mod.state()
+    ok(seen["calls"] == ["stop", "start"] and st_sw is not None and st_sw["token"] != st_t["token"] and st_sw["project_id"] == tp.id,
+       "switching the Claude account closes the terminal and opens it again for the same project")
+    st_t = st_sw
+    term_mod.run_helper, term_mod.unit_active = fake_helper, (lambda: True)
     sid_new = "11111111-2222-3333-4444-555555555555"
     with open(term_mod.LAST_FILE, "w") as f_:
         json.dump({"cwd": str(ws_mod.root_for(tp)), "sid": sid_new, "at": int(time.time()) + 5}, f_)

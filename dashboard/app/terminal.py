@@ -158,3 +158,25 @@ def save_upload(project, fobj):
         raise TerminalError("That file is bigger than 100 MB.")
     os.chmod(dest, 0o640)
     return str(dest)
+
+
+def switch(project, user, account, ip):
+    """Close the open terminal and open it again with another Claude account: the same chat carries on (sessions are shared)."""
+    from app.auth import log
+    from app.extensions import db
+    s = open_for(project.id)
+    if s is None:
+        raise TerminalError("No terminal is open on this project.")
+    rc, out = run_helper("stop")
+    if rc != 0:
+        raise TerminalError("Could not close the terminal: " + (out or "no answer")[-200:])
+    for _ in range(30):                      # the root helper puts the files back and writes down the session id when it ends
+        if not unit_active():
+            break
+        time.sleep(0.5)
+    else:
+        raise TerminalError("The old terminal did not close in time. Try again in a moment.")
+    finish(s)
+    log("Claude terminal account switched", project_id=project.id, user=user, details=f"to {account.name if account else 'server default'}")
+    db.session.commit()
+    return start(project, user, account, ip)
