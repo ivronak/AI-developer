@@ -502,3 +502,4 @@ Big picture lives in `TRACKER.md` (status, decisions) and `CHANGES.md` (the "zer
 - 2026-12-14 · IV CRM backend Publish/Undo works with a gunicorn HUP (no restart, no downtime); schema / requirements changes not tried yet. Next: remove the other betas.
 - 2026-12-14 · Betas removed batch 1 (Test Site, Aided, Wire Soldering, Ikonevents). Next: Eye, VPS 2 betas, Vparking.
 - 2026-12-14 · Eye beta removed too (batch 2, +3.5 GB free on IV Live VPS). Left: VPS 2 betas (Pawcount ×2, Skilllinc, Zobpot) and Vparking.
+- 2026-12-14 · Betas removed batch 3 (VPS 2: Pawcount ×2, Skilllinc, Zobpot). Only Vparking beta left (vparking server, folder BetaVersion inside live public_html + DB vpar_beta). Pawcount test APK's beta API is gone.
