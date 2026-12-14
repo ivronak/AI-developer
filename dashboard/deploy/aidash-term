@@ -152,13 +152,26 @@ def cmd_start(a):
     print("started")
 
 
-def newest_session(cwd):
-    """The session the terminal (or the chat) used last in this folder — a reconnect carries on from it, not from the first one."""
+OLD_CHAT_MARK = b"You work for the AI Project Dashboard on ONE client project"
+
+
+def old_chat_session(path):
+    """True for a session that was started by the dashboard's old chat (it carries that chat's RULES: never deploy, no servers...).
+    Owner's decision 2026-12-14: the terminal never carries on from those; it keeps its own sessions only."""
+    try:
+        with open(path, "rb") as f:
+            return OLD_CHAT_MARK in f.read(400000)
+    except OSError:
+        return False
+
+
+def newest_session(cwd, base=None):
+    """The newest session the terminal itself started in this folder (never an old dashboard-chat one) — a reconnect carries on from it."""
     best, newest = "", 0
-    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.environ.get("HOME", "/root"), ".claude")
+    base = base or os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.environ.get("HOME", "/root"), ".claude")
     for f in glob.glob(os.path.join(base, "projects", encoded(cwd), "*.jsonl")):
         m = os.path.getmtime(f)
-        if m >= newest and SESSION_RE.match(os.path.basename(f)[:-6]):
+        if m >= newest and SESSION_RE.match(os.path.basename(f)[:-6]) and not old_chat_session(f):
             newest, best = m, os.path.basename(f)[:-6]
     return best
 
@@ -180,7 +193,7 @@ def cmd_run(a):
     """Inside the terminal: go to the project folder and open Claude where it stopped (also after a dropped connection)."""
     cwd, sid, claude = a
     os.chdir(cwd)
-    sid = newest_session(cwd) or ("" if sid == "-" else sid)
+    sid = newest_session(cwd)           # none yet = a fresh Claude session (the old chat's sessions are never resumed)
     os.execv(claude, [claude, "--append-system-prompt", OWNER_NOTE] + (["--resume", sid] if sid else []))
 
 
@@ -198,12 +211,7 @@ def cmd_after(a):
     sh("chown", "-R", f"{RUNNER}:{RUNNER}", cfg)
     if cfg.endswith("/.claude"):
         sh("chown", f"{RUNNER}:{RUNNER}", os.path.join(runner_home(), ".claude.json"))
-    sid = ""
-    newest = 0
-    for f in glob.glob(os.path.join(cfg, "projects", encoded(cwd), "*.jsonl")):
-        m = os.path.getmtime(f)
-        if m >= newest:
-            newest, sid = m, os.path.basename(f)[:-6]
+    sid = newest_session(cwd, cfg)
     os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
     tmp = os.path.join(STATE_DIR, "last.json.tmp")
     with open(tmp, "w") as f:
