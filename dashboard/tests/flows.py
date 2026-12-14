@@ -2535,6 +2535,27 @@ with app.app_context():
        "nobody without a login can upload to the terminal")
     c.post(f"/projects/{tp.id}/terminal/start", data={})
     ok(term_mod.state()["token"] == st_t["token"], "a second terminal cannot be opened on top of the first")
+    # opening it on ANOTHER project: refused, unless the owner says "close it and open here"
+    tp2 = Project(name="Term two", slug="term-test-2", client_name="T", tech_stack=[], host_type="vps")
+    db.session.add(tp2)
+    db.session.commit()
+    page2 = c.get(f"/projects/{tp2.id}").data
+    ok(b"Close it and open here" in page2 and b"Term</b>" in page2, "the other project's Claude tab offers to move the terminal here")
+    c.post(f"/projects/{tp2.id}/terminal/start", data={})
+    ok(term_mod.state()["project_id"] == tp.id, "without the owner's say-so the terminal stays where it is")
+    flag_m = [True]
+    def fake_helper_m(*args):
+        flag_m[0] = args[0] == "start"
+        seen.setdefault("moves", []).append(args[0])
+        return 0, "ok"
+    keep_m = (term_mod.run_helper, term_mod.unit_active)
+    term_mod.run_helper, term_mod.unit_active = fake_helper_m, (lambda: flag_m[0])
+    c.post(f"/projects/{tp2.id}/terminal/start", data={"replace": "1"})
+    ok(seen["moves"][:2] == ["stop", "start"] and term_mod.state()["project_id"] == tp2.id, "'Close it and open here' moves the terminal to the other project")
+    c.post(f"/projects/{tp.id}/terminal/start", data={"replace": "1"})
+    ok(term_mod.state()["project_id"] == tp.id, "and back again")
+    term_mod.run_helper, term_mod.unit_active = keep_m
+    st_t = term_mod.state()
     # switching the Claude account: closes the terminal, opens it again (new token), the chat's session is kept
     flag_t = [True]
     def fake_helper2(*args):

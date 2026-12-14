@@ -12,7 +12,7 @@ from app import health
 from app.auth import log, owner_required, project_or_404
 from app.extensions import db
 from app import logos
-from app.models import Backup, Change, ChangeAttachment, ChangeMessage, Deployment, Environment, User
+from app.models import Backup, Change, ChangeAttachment, ChangeMessage, Deployment, Environment, Project, User
 from app.models.project import MESSAGE_MODES, PAYMENT_MODES
 from app.models.setting import get_setting
 
@@ -76,8 +76,14 @@ def detail(project_id):
         from app import cc_logins, terminal
         from app.models import ClaudeAccount
         ts = terminal.open_for(p.id)
+        other_name = ""
+        oth = terminal.state() if ts is None else None
+        if oth:
+            op = db.session.get(Project, int(oth["project_id"]))
+            other_name = op.name if op else "another project"
         term = {"s": ts, "src": terminal.url(ts, request.host) if ts else "", "other": terminal.state() if ts is None else None,
                 "cur": db.session.get(ClaudeAccount, ts["account_id"]) if ts and ts.get("account_id") else None,
+                "other_name": other_name,
                 "accounts": cc_logins.accounts(), "port": terminal.PORT}
     return render_template("projects/detail.html", page="projects", crumb=p.name, title=p.name, p=p, r=r, term=term,
                            app_builds=app_builds, qr=mobile.qr_svg,

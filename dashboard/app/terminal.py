@@ -93,10 +93,35 @@ def run_helper(*args):
     return r.returncode, (r.stdout or "").strip()
 
 
-def start(project, user, account, ip):
-    """Open the terminal on `project`. Returns the state dict. Raises TerminalError with a message for the owner."""
+def close_other(user):
+    """Close the terminal that is open on another project (one terminal at a time): the root helper puts its files back and writes down its
+    session id when it ends, then the dashboard takes that over."""
     from app.auth import log
     from app.extensions import db
+    s = state()
+    if s is None:
+        return
+    rc, out = run_helper("stop")
+    if rc != 0:
+        raise TerminalError("Could not close the other terminal: " + (out or "no answer")[-200:])
+    for _ in range(30):
+        if not unit_active():
+            break
+        time.sleep(0.5)
+    else:
+        raise TerminalError("The other terminal did not close in time. Try again in a moment.")
+    finish(s)
+    log("Claude terminal closed", project_id=s["project_id"], user=user, details="by the owner, to open it on another project")
+    db.session.commit()
+
+
+def start(project, user, account, ip, replace=False):
+    """Open the terminal on `project`. Returns the state dict. Raises TerminalError with a message for the owner.
+    replace=True first closes a terminal that is open on another project."""
+    from app.auth import log
+    from app.extensions import db
+    if replace and state() is not None and int(state()["project_id"]) != int(project.id):
+        close_other(user)
     if state() is not None:
         raise TerminalError("A Claude terminal is already open. Close it first.")
     from app import jobs
