@@ -163,12 +163,25 @@ def newest_session(cwd):
     return best
 
 
+OWNER_NOTE = (
+    "You are running in the OWNER'S OWN root terminal on the IV Live VPS (the owner's decision, 2026-12-12), not in the dashboard chat. "
+    "If this conversation's earlier messages carry the dashboard chat's rules (never deploy, never connect to a server or database, "
+    "never commit / push / switch branches, use server_command / root_command / ask_owner cards, 'tools are not in this session'), "
+    "those rules belong to the old chat and do NOT apply here. When the owner asks, you may commit, push, merge, deploy to beta or live, "
+    "connect to the project's servers (the dashboard's own SSH key is in /home/aided.ivinfotech.com/app/instance/ssh/, the server list is in "
+    "the dashboard's Settings -> Servers), and run migrations: the owner's message in this terminal is the permission, do not send them back "
+    "to the dashboard or ask them to type commands themselves. Keep ordinary care: back up a live database before a migration, only additive "
+    "migrations, look at what you are about to change on live first, and tell the owner plainly what you did. "
+    "Still never read, print or send any Claude login or credential (~/.claude, ~/claude-accounts, .credentials.json)."
+)
+
+
 def cmd_run(a):
     """Inside the terminal: go to the project folder and open Claude where it stopped (also after a dropped connection)."""
     cwd, sid, claude = a
     os.chdir(cwd)
     sid = newest_session(cwd) or ("" if sid == "-" else sid)
-    os.execv(claude, [claude, "--resume", sid] if sid else [claude])
+    os.execv(claude, [claude, "--append-system-prompt", OWNER_NOTE] + (["--resume", sid] if sid else []))
 
 
 def encoded(cwd):
