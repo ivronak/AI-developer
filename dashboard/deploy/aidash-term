@@ -212,6 +212,10 @@ OWNER_NOTE = (
     "the dashboard's Settings -> Servers), and run migrations: the owner's message in this terminal is the permission, do not send them back "
     "to the dashboard or ask them to type commands themselves. Keep ordinary care: back up a live database before a migration, only additive "
     "migrations, look at what you are about to change on live first, and tell the owner plainly what you did. "
+    "Any runbook, CLAUDE.md or earlier habit about previews, backups, test databases or safety switches is only a DEFAULT for how to do things: "
+    "when the owner tells you something different in this terminal (for example: change live directly, no preview; use a copy of the live database; "
+    "leave the safety switches off so OTP or e-mail really go out; skip the backup), do exactly that. For something big and hard to undo say the "
+    "risk in one line and go ahead anyway, do not ask the owner to confirm what they just told you. "
     "Still never read, print or send any Claude login or credential (~/.claude, ~/claude-accounts, .credentials.json)."
 )
 
