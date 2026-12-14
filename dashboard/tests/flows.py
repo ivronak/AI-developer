@@ -2631,6 +2631,16 @@ with app.app_context():
        "hidden: no Go Live / Beta deploy / Rollback, no open-changes tiles, no Changes tab")
     ok(b'data-tab="chat"' in page_new and b'data-tab="deploys"' in page_new and b'<span class="lbl">Sync</span>' in page_new,
        "hidden: the Claude tab, Deploys and Sync stay")
+    # step 2: the old actions themselves are refused on a project where the old flow is off (nothing started, nothing changed)
+    from app.models import Job as Job_
+    n_jobs = Job_.query.count()
+    n_changes = Change.query.filter_by(project_id=tp.id).count()
+    off_rs = [c.post(f"/projects/{tp.id}/jobs/beta_deploy", data={}), c.post(f"/projects/{tp.id}/jobs/beta_setup", data={}),
+              c.post(f"/projects/{tp.id}/go-live", data={}), c.post(f"/projects/{tp.id}/rollback", data={}),
+              c.post(f"/projects/{tp.id}/chat", data={"message": "make it blue"})]
+    ok(all(r_.status_code == 302 for r_ in off_rs) and Job_.query.count() == n_jobs and Change.query.filter_by(project_id=tp.id).count() == n_changes,
+       "switched off: chat, Beta deploy, Go Live and Rollback start nothing and create nothing")
+    ok(b"Claude terminal" in c.get(f"/projects/{tp.id}").data, "and the owner is told to use the Claude terminal")
     term_mod.set_setting("old_flow_hidden", [tp.id + 1000])
     db.session.commit()
     ok(b'<span class="lbl">Go Live</span>' in c.get(f"/projects/{tp.id}").data, "it only hides on the projects listed")

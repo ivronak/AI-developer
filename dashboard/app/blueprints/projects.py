@@ -39,6 +39,15 @@ def old_flow_hidden(p):
     return v == "all" or (isinstance(v, list) and p.id in [int(x) for x in v if str(x).isdigit()])
 
 
+OLD_FLOW_OFF = "The old chat / Beta deploy / Go Live is switched off on this project. Use the Claude terminal."
+
+
+def old_flow_stop(p):
+    """Redirect for an old-flow action on a project where it is switched off (same setting that hides the buttons)."""
+    flash(OLD_FLOW_OFF, "bad")
+    return redirect(url_for("projects.detail", project_id=p.id))
+
+
 @bp.get("/projects/<int:project_id>")
 @login_required
 def detail(project_id):
@@ -336,6 +345,8 @@ def reopen_change(project_id, change_id):
     c = db.session.get(Change, change_id)
     if c is None or c.project_id != p.id:
         abort(404)
+    if old_flow_hidden(p):
+        return old_flow_stop(p)
     if c.status == "cancelled":
         c.status = "beta" if c.tests_total is not None and not c.tests_ok else "passed"
         log("Change reopened", project_id=p.id, details=f"#{c.id} {c.title[:80]}")
@@ -350,6 +361,8 @@ def chat(project_id):
     """New change or a follow-up on an open one: save the message (+ screenshots), then start Claude on it."""
     from app import agent
     p = project_or_404(project_id)
+    if old_flow_hidden(p):
+        return old_flow_stop(p)
     if setup_steps(p)["locked"]:
         flash("Finish the setup steps at the top of the project first.", "bad")
         return redirect(url_for("projects.detail", project_id=p.id))
@@ -743,6 +756,8 @@ def start_job(project_id, kind):
         abort(404)
     if kind in ("beta_setup", "beta_lock") and not current_user.is_owner:
         abort(403)
+    if kind != "sync" and old_flow_hidden(p):
+        return old_flow_stop(p)
     busy = jobs.busy_reason(p.id)
     if busy:
         flash(busy, "bad")
@@ -794,6 +809,8 @@ def go_live(project_id):
     from app import golive, jobs
     from app.models import Job
     p = project_or_404(project_id)
+    if old_flow_hidden(p):
+        return old_flow_stop(p)
     back = redirect(url_for("projects.detail", project_id=p.id))
     approved = [c.id for c in Change.query.filter_by(project_id=p.id, status="approved").all()]
     others = [c.id for c in Change.query.filter(Change.project_id == p.id, Change.status.in_(("passed", "client", "changes"))).all()]
@@ -831,6 +848,8 @@ def rollback(project_id):
     from app import golive, jobs
     from app.models import Job
     p = project_or_404(project_id)
+    if old_flow_hidden(p):
+        return old_flow_stop(p)
     back = redirect(url_for("projects.detail", project_id=p.id))
     cur, target = golive.rollback_target(p)
     if cur is None or cur.id != request.form.get("deployment", type=int):
@@ -975,6 +994,8 @@ def continue_change(change_id):
     from app.models import ChangeMessage
     c = db.session.get(Change, change_id) or abort(404)
     p = project_or_404(c.project_id)
+    if old_flow_hidden(p):
+        return old_flow_stop(p)
     back = redirect(url_for("projects.detail", project_id=p.id, change=c.id) + "#chat")
     if p.ai_engine != "claude_code" or not agent.stopped_by_limit(c) or c.status in ("approved", "live"):
         flash("There is nothing to continue on this change.", "bad")
