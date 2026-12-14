@@ -16,24 +16,26 @@
       <p class="phead-sub"><span>{{ p.client_name }}{% if not p.is_active %} · Dormant{% endif %}</span>
         <span class="repo">{{ icon('github') }}<span>{{ p.github_repo or "No repo yet" }}</span></span>
         {% for t in p.tech_stack %}<span class="tech" style="--h:{{ tech_hue(t) }}">{{ t }}</span>{% endfor %}
-        <span class="phead-stat">{{ r.open }} open · {{ r.waiting }} waiting approval</span></p>
+        {% if not hide_old %}<span class="phead-stat">{{ r.open }} open · {{ r.waiting }} waiting approval</span>{% endif %}</p>
     </div>
     <div class="phead-acts" aria-label="Project actions">
       <button class="btn btn-sm" type="button" title="Copy live data to beta" {% if why %}data-soon="{{ why }}"{% else %}data-open="dlg-sync"{% endif %}>{{ icon('sync') }}<span class="lbl">Sync</span></button>
+      {% if not hide_old %}
       <form method="post" action="{{ url_for('projects.start_job', project_id=p.id, kind='beta_deploy') }}" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn btn-sm" {% if why %}type="button" data-soon="{{ why }}"{% else %}type="submit"{% endif %}>{{ icon('upload') }}<span class="lbl">Beta deploy</span></button>
       </form>
       <button class="btn btn-sm" type="button" {% if not owner %}disabled title="Owner only"{% elif lwhy %}data-soon="{{ lwhy }}"{% elif not rb_cur %}data-soon="There is no earlier live version to go back to."{% else %}data-open="dlg-rollback"{% endif %}>{{ icon('undo') }}<span class="lbl">Rollback</span></button>
       <button class="btn btn-sm btn-primary" type="button" {% if not owner %}disabled title="Owner only"{% elif lwhy %}data-soon="{{ lwhy }}"{% else %}data-open="dlg-golive"{% endif %}>{{ icon('rocket') }}<span class="lbl">Go Live</span></button>
+      {% endif %}
     </div>
     <dl class="facts phead-facts">
       <div><dt>Live site</dt><dd class="fx-{{ r.level }}">{{ r.label }}<small>{{ live.url.replace("https://", "") if live and live.url else "No live address yet" }}</small></dd></div>
       <div><dt>Last deploy</dt><dd>{{ r.last_deploy.created_at|ago if r.last_deploy else "Never" }}</dd></div>
       <div><dt>Live commit</dt><dd class="mono">{{ live.current_commit if live and live.current_commit else "—" }}</dd></div>
       <div><dt>Response</dt><dd>{% if live and live.last_response_ms %}{{ live.last_response_ms }} ms{% else %}—{% endif %}</dd></div>
-      <div><dt>Open changes</dt><dd class="{{ 'fx-open' if r.open }}">{{ r.open }}</dd></div>
-      <div><dt>Waiting approval</dt><dd class="{{ 'fx-wait' if r.waiting }}">{{ r.waiting }}</dd></div>
+      {% if not hide_old %}<div><dt>Open changes</dt><dd class="{{ 'fx-open' if r.open }}">{{ r.open }}</dd></div>
+      <div><dt>Waiting approval</dt><dd class="{{ 'fx-wait' if r.waiting }}">{{ r.waiting }}</dd></div>{% endif %}
     </dl>
   </section>
   {% if setup.first %}
@@ -161,7 +163,7 @@
 
   <nav class="tabs" role="tablist" aria-label="Project sections" id="tabs">
     {% for key, label in [("chat", "Claude"), ("changes", "Changes"), ("apps", "Apps"), ("deploys", "Deploys"), ("settings", "Settings")] %}
-      {% if key != "apps" or p.github_repo %}<button type="button" role="tab" data-tab="{{ key }}" aria-selected="{{ 'true' if key == 'chat' else 'false' }}">{{ label }}{% if key == "apps" and app_todo %} <span class="tab-dot" aria-label="needs a build"></span>{% endif %}</button>{% endif %}
+      {% if (key != "apps" or p.github_repo) and not (key == "changes" and hide_old) %}<button type="button" role="tab" data-tab="{{ key }}" aria-selected="{{ 'true' if key == 'chat' else 'false' }}">{{ label }}{% if key == "apps" and app_todo %} <span class="tab-dot" aria-label="needs a build"></span>{% endif %}</button>{% endif %}
     {% endfor %}
   </nav>
 
@@ -517,7 +519,7 @@
     {% endif %}
   </section>
   {% endif %}
-    {% if open_changes %}
+    {% if open_changes and not hide_old %}
     <section class="rail-card" aria-label="Open changes">
       <div class="rc-head"><h3>Open changes</h3><span class="rc-n">{{ open_changes|length }}</span></div>
       <ul>

@@ -31,6 +31,14 @@ def status_info(c):
             "cancelled": ("Cancelled", "")}.get(c.status, ("Live", ""))
 
 
+def old_flow_hidden(p):
+    """The old chat / beta / Go Live buttons are hidden on the projects listed in the setting `old_flow_hidden` (a list of project ids), or on all of
+    them when it holds "all". Hiding only — the routes and the code are still there (owner, 2026-12-14: retiring the old flow step by step)."""
+    from app.models.setting import get_setting
+    v = get_setting("old_flow_hidden")
+    return v == "all" or (isinstance(v, list) and p.id in [int(x) for x in v if str(x).isdigit()])
+
+
 @bp.get("/projects/<int:project_id>")
 @login_required
 def detail(project_id):
@@ -80,6 +88,7 @@ def detail(project_id):
                 "cur": db.session.get(ClaudeAccount, ts["account_id"]) if ts and ts.get("account_id") else None,
                 "accounts": cc_logins.accounts(), "port": terminal.PORT}
     return render_template("projects/detail.html", page="projects", crumb=p.name, title=p.name, p=p, r=r, term=term,
+                           hide_old=old_flow_hidden(p),
                            app_builds=app_builds, qr=mobile.qr_svg,
                            open_questions=open_questions, app_todo=mobile.needs_build(p, current),
                            short_dl=lambda b: (current_app.config.get("PUBLIC_URL") or request.url_root).rstrip("/")

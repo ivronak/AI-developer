@@ -2619,6 +2619,24 @@ with app.app_context():
     ok(bad_ip and not term_mod.open_for(tp.id), "an unreadable address is refused before anything is run")
     term_mod.run_helper, term_mod.unit_active, term_mod.LAST_TMPL = keep_t
 
+    # retiring the old flow (owner 2026-12-14): the old buttons / tiles / tab can be hidden per project with one setting, and shown again
+    page_old = c.get(f"/projects/{tp.id}").data
+    ok(b'<span class="lbl">Go Live</span>' in page_old and b'data-tab="changes"' in page_old and b"Waiting approval" in page_old,
+       "by default the old flow's buttons, tiles and Changes tab are still on the project page")
+    term_mod.set_setting("old_flow_hidden", [tp.id])
+    db.session.commit()
+    page_new = c.get(f"/projects/{tp.id}").data
+    ok(b'<span class="lbl">Go Live</span>' not in page_new and b'<span class="lbl">Beta deploy</span>' not in page_new
+       and b'<span class="lbl">Rollback</span>' not in page_new and b"Waiting approval" not in page_new and b'data-tab="changes"' not in page_new,
+       "hidden: no Go Live / Beta deploy / Rollback, no open-changes tiles, no Changes tab")
+    ok(b'data-tab="chat"' in page_new and b'data-tab="deploys"' in page_new and b'<span class="lbl">Sync</span>' in page_new,
+       "hidden: the Claude tab, Deploys and Sync stay")
+    term_mod.set_setting("old_flow_hidden", [tp.id + 1000])
+    db.session.commit()
+    ok(b'<span class="lbl">Go Live</span>' in c.get(f"/projects/{tp.id}").data, "it only hides on the projects listed")
+    term_mod.set_setting("old_flow_hidden", None)
+    db.session.commit()
+
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
     ok(app.test_client().post("/login", data={"login": "x", "password": "y"}).status_code == 400, "POST without CSRF token is refused")

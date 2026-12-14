@@ -192,7 +192,7 @@
         tg.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
         heads[hi].appendChild(tg);
       }
-      if (on) { var cur = document.querySelector('[data-tab][aria-selected="true"]'); if (cur && cur.getAttribute("data-tab") === "chat") { var t = document.querySelector('[data-tab="changes"]'); if (t) t.click(); } }
+      if (on) { var cur = document.querySelector('[data-tab][aria-selected="true"]'); if (cur && cur.getAttribute("data-tab") === "chat") { var t = document.querySelector('[data-tab="changes"]') || document.querySelector('[data-tab="apps"]') || document.querySelector('[data-tab="deploys"]'); if (t) t.click(); } }
     }
     bar.addEventListener("click", function (e) {
       var b = e.target.closest("[data-dock-act]"); if (!b) return; var act = b.getAttribute("data-dock-act");
