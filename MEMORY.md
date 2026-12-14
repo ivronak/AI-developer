@@ -501,3 +501,4 @@ Big picture lives in `TRACKER.md` (status, decisions) and `CHANGES.md` (the "zer
 - 2026-12-14 · IV CRM Publish/Undo path tried on live (frontend-only): works, reproducible build; copy MUST use rsync -rt --chown=root:root --chmod=D755,F644 (an -a copy from workspace files made sw.js/manifests 403 for ~2 min). Next: backend Publish (restart iv-crm-backend), then remove the other betas.
 - 2026-12-14 · IV CRM backend Publish/Undo works with a gunicorn HUP (no restart, no downtime); schema / requirements changes not tried yet. Next: remove the other betas.
 - 2026-12-14 · Betas removed batch 1 (Test Site, Aided, Wire Soldering, Ikonevents). Next: Eye, VPS 2 betas, Vparking.
+- 2026-12-14 · Eye beta removed too (batch 2, +3.5 GB free on IV Live VPS). Left: VPS 2 betas (Pawcount ×2, Skilllinc, Zobpot) and Vparking.
