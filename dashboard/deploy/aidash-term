@@ -11,7 +11,7 @@ in a root shell. The walls are around it, not inside it:
 Commands (run through sudo by the dashboard user, or by the owner in a root shell):
   start TOKEN IP CONFIG_DIR|- CWD SESSION_ID|- [PORT]   open a terminal (up to 4 at once, ports 7681-7684, one per project)
   stop [PORT]   close that terminal
-  allow IP      the owner's address changed: open the port for the new address instead of the old one (only while a terminal is open)
+  allow IP [IP [IP]]   the owner's address changed / another device: open every open terminal's port for exactly these addresses
   after CONFIG_DIR|- CWD [PORT]   (internal)
 Every argument is checked here again — the dashboard's checks are not trusted."""
 import glob
@@ -256,16 +256,19 @@ def cmd_after(a):
 
 
 def cmd_allow(a):
-    """The owner's network changed while terminals are open: allow the new address on every open terminal's port (for the time that is
-    left on it) and close those ports for the old address."""
-    if len(a) != 1:
-        die("allow IP")
-    try:
-        addr = ipaddress.ip_address(a[0])
-    except ValueError:
-        die("bad address")
-    if addr.is_loopback or addr.is_unspecified or addr.is_multicast:
-        die("bad address")
+    """The owner's network changed (or a second device is used) while terminals are open: allow these addresses (1 to 3: the owner's recent
+    ones, newest first) on every open terminal's port, for the time that is left on it, and close those ports for every other address."""
+    if not 1 <= len(a) <= 3:
+        die("allow IP [IP [IP]]")
+    addrs = []
+    for x in a:
+        try:
+            addr = ipaddress.ip_address(x)
+        except ValueError:
+            die("bad address")
+        if addr.is_loopback or addr.is_unspecified or addr.is_multicast:
+            die("bad address")
+        addrs.append(addr)
     ports = [p for p in PORTS if unit_active(p)]
     if not ports:
         die("no terminal is open")
@@ -277,11 +280,12 @@ def cmd_allow(a):
         except (OSError, ValueError, KeyError, TypeError):
             left = MAX_SECONDS
         left = max(60, min(MAX_SECONDS, left))
-        r = sh("firewall-cmd", f"--add-rich-rule={rich_rule(addr, port)}", f"--timeout={left}")
-        if r.returncode != 0:
-            die("could not open the firewall for your address: " + r.stdout.strip()[:200])
+        for addr in addrs:
+            r = sh("firewall-cmd", f"--add-rich-rule={rich_rule(addr, port)}", f"--timeout={left}")
+            if r.returncode != 0:
+                die("could not open the firewall for your address: " + r.stdout.strip()[:200])
         for line in rules:
-            if line.startswith("rule family=") and f'port port="{port}"' in line and f'source address="{addr}"' not in line:
+            if line.startswith("rule family=") and f'port port="{port}"' in line and not any(f'source address="{ad}"' in line for ad in addrs):
                 sh("firewall-cmd", f"--remove-rich-rule={line}")
     print("allowed")
 

@@ -2595,8 +2595,11 @@ with app.app_context():
     r_same = c.post(f"/projects/{tp.id}/terminal/ping", data={}, environ_overrides={"REMOTE_ADDR": old_ip}).get_json()
     ok(r_same["ok"] and r_same["changed"] is False and seen["calls"] == [], "the ping from the same address changes nothing")
     r_new = c.post(f"/projects/{tp.id}/terminal/ping", data={}, environ_overrides={"REMOTE_ADDR": "198.51.100.7"}).get_json()
-    ok(r_new["changed"] is True and seen["calls"] == [("allow", "198.51.100.7")] and term_mod.state()["ip"] == "198.51.100.7"
+    ok(r_new["changed"] is True and seen["calls"] == [("allow", "198.51.100.7", old_ip)] and term_mod.state()["ip"] == "198.51.100.7"
        and term_mod.state()["token"] == st_t["token"], "a new address is let through the firewall and the same terminal carries on")
+    seen["calls"] = []
+    r_back = c.post(f"/projects/{tp.id}/terminal/ping", data={}, environ_overrides={"REMOTE_ADDR": old_ip}).get_json()
+    ok(r_back["changed"] is False and seen["calls"] == [], "the first device is still allowed when a second one is used (no ping-pong between two devices)")
     ok(app.test_client().post(f"/projects/{tp.id}/terminal/ping").status_code in (302, 400, 401), "nobody without a login can ping the terminal")
     term_mod.run_helper = fake_helper
     sid_new = "11111111-2222-3333-4444-555555555555"

@@ -17,6 +17,7 @@ from app.models.setting import get_setting, set_setting
 HELPER = "/usr/local/sbin/aidash-term"
 PORT = 7681                      # first terminal; more terminals use the next ports (several projects at once, owner 2026-12-14)
 MAX_TERMINALS = 4
+MAX_ADDRESSES = 3                # the owner's recent addresses that stay allowed (two devices, a changed network)
 PORTS = list(range(PORT, PORT + MAX_TERMINALS))
 KEY = "terminal_sessions"        # {project_id: record}
 OLD_KEY = "terminal_session"     # the one-terminal record of before 2026-12-14 (its unit is the first terminal's)
@@ -166,7 +167,7 @@ def start(project, user, account, ip):
     rc, out = run_helper(*args)
     if rc != 0:
         raise TerminalError("The terminal did not start: " + (out or "no answer")[-300:])
-    s = {"project_id": project.id, "user_id": user.id, "token": token, "ip": str(ip), "at": time.time(), "port": port,
+    s = {"project_id": project.id, "user_id": user.id, "token": token, "ip": str(ip), "ips": [str(ip)], "at": time.time(), "port": port,
          "account_id": account.id if account is not None else None}
     d = _records()
     d[str(project.id)] = s
@@ -177,8 +178,9 @@ def start(project, user, account, ip):
 
 
 def refresh_address(project_id, user, ip):
-    """The owner's network changed (Wi-Fi to mobile data, a new address from the provider): let every open terminal's port in for the address
-    the dashboard sees now, and close them for the old one. The sessions themselves carry on. Returns True when the address was changed."""
+    """The owner's network changed (Wi-Fi to mobile data, a new address from the provider) or another device is used: let every open terminal's
+    port in for the address the dashboard sees now. The owner's 3 most recent addresses stay allowed (so two devices don't take the door from each
+    other); older ones are closed. The sessions carry on. Returns True when this address was new."""
     from app.auth import log
     from app.extensions import db
     s = open_for(project_id)
@@ -188,17 +190,18 @@ def refresh_address(project_id, user, ip):
         addr = str(ipaddress.ip_address(ip))
     except ValueError:
         return False
-    if addr == s.get("ip"):
+    known = [x for x in (s.get("ips") or [s.get("ip")]) if x]
+    if addr in known:
         return False
-    rc, out = run_helper("allow", addr)
+    new = [addr] + known[:MAX_ADDRESSES - 1]
+    rc, out = run_helper("allow", *new)
     if rc != 0:
         raise TerminalError("Could not allow your new address: " + (out or "no answer")[-200:])
-    old = s.get("ip")
     recs = sessions()
     for r in recs:
-        r["ip"] = addr
+        r["ip"], r["ips"] = addr, new
     _save(recs)
-    log("Claude terminal address changed", project_id=project_id, user=user, details=f"from {old} to {addr}")
+    log("Claude terminal address added", project_id=project_id, user=user, details=f"{addr} (allowed now: {', '.join(new)})")
     db.session.commit()
     return True
 
