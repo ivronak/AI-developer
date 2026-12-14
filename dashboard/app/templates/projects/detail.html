@@ -19,7 +19,9 @@
         {% if not hide_old %}<span class="phead-stat">{{ r.open }} open · {{ r.waiting }} waiting approval</span>{% endif %}</p>
     </div>
     <div class="phead-acts" aria-label="Project actions">
+      {% if not hide_old %}
       <button class="btn btn-sm" type="button" title="Copy live data to beta" {% if why %}data-soon="{{ why }}"{% else %}data-open="dlg-sync"{% endif %}>{{ icon('sync') }}<span class="lbl">Sync</span></button>
+      {% endif %}
       {% if not hide_old %}
       <form method="post" action="{{ url_for('projects.start_job', project_id=p.id, kind='beta_deploy') }}" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -467,7 +469,7 @@
   </div>
   <aside class="p-rail" aria-label="Environments and live status">
   <section class="envs" aria-label="Environments">
-    {% if beta %}
+    {% if beta and not hide_old %}
     <article class="env">
       <div class="env-top"><span class="env-name"><span class="h-ic" style="--h:215">{{ icon('sync') }}</span>Beta</span>
         <a class="env-url mono" href="{{ beta.url }}" target="_blank" rel="noopener">{{ beta.url.replace("https://", "") }}</a>

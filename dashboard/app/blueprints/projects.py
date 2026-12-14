@@ -756,7 +756,7 @@ def start_job(project_id, kind):
         abort(404)
     if kind in ("beta_setup", "beta_lock") and not current_user.is_owner:
         abort(403)
-    if kind != "sync" and old_flow_hidden(p):
+    if old_flow_hidden(p):
         return old_flow_stop(p)
     busy = jobs.busy_reason(p.id)
     if busy:

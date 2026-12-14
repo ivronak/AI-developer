@@ -2629,8 +2629,8 @@ with app.app_context():
     ok(b'<span class="lbl">Go Live</span>' not in page_new and b'<span class="lbl">Beta deploy</span>' not in page_new
        and b'<span class="lbl">Rollback</span>' not in page_new and b"Waiting approval" not in page_new and b'data-tab="changes"' not in page_new,
        "hidden: no Go Live / Beta deploy / Rollback, no open-changes tiles, no Changes tab")
-    ok(b'data-tab="chat"' in page_new and b'data-tab="deploys"' in page_new and b'<span class="lbl">Sync</span>' in page_new,
-       "hidden: the Claude tab, Deploys and Sync stay")
+    ok(b'data-tab="chat"' in page_new and b'data-tab="deploys"' in page_new and b'<span class="lbl">Sync</span>' not in page_new and b'aria-label="Environments"' in page_new,
+       "hidden: the Claude tab, Deploys and the Environments rail stay; Sync (it feeds a beta) goes too")
     # step 2: the old actions themselves are refused on a project where the old flow is off (nothing started, nothing changed)
     from app.models import Job as Job_
     n_jobs = Job_.query.count()
