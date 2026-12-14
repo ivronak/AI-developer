@@ -504,3 +504,4 @@ Big picture lives in `TRACKER.md` (status, decisions) and `CHANGES.md` (the "zer
 - 2026-12-14 · Eye beta removed too (batch 2, +3.5 GB free on IV Live VPS). Left: VPS 2 betas (Pawcount ×2, Skilllinc, Zobpot) and Vparking.
 - 2026-12-14 · Betas removed batch 3 (VPS 2: Pawcount ×2, Skilllinc, Zobpot). Only Vparking beta left (vparking server, folder BetaVersion inside live public_html + DB vpar_beta). Pawcount test APK's beta API is gone.
 - 2026-12-14 · Vparking beta kept on purpose (owner: manual beta). Betas removal done otherwise.
+- 2026-12-14 · IV CRM backend-preview dry run + discard OK; runbook v2 in the project's CLAUDE.md (uncommitted). Owner's own end-to-end test (ask Claude in the terminal for a small visible change → preview → publish → undo) is next.
