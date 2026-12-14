@@ -5,7 +5,7 @@ Owner's decision 2026-12-12: a real `claude` in a browser terminal, as root, no 
 in a root shell. The walls are around it, not inside it:
   * only the owner can start it (dashboard login; the dashboard user may run just start and stop through sudo);
   * the terminal port is opened in the firewall for ONE address (the owner's, as the dashboard saw it) and only for 2 hours;
-  * the URL holds a 192-bit secret path, one client at a time (a dropped connection can come back), https with the dashboard's own certificate, origin checked;
+  * the URL holds a 192-bit secret path, one client at a time (a dropped connection can come back), https with the dashboard's own certificate; no origin check (owner's OK 2026-12-14: over HTTP/2 it refused every connection from some browsers, e.g. on a Mac; the secret path + the address-only firewall stay);
   * the service dies after 2 hours at the latest; when it ends the files Claude touched go back to their normal owner.
 
 Commands (run through sudo by the dashboard user, or by the owner in a root shell):
@@ -164,7 +164,7 @@ def cmd_start(a):
            "-p", f"ExecStopPost={me} after {'-' if cfg.endswith('/.claude') else cfg} {cwd} {port}",
            *(["-E", f"HOME={runner_home()}"] if default else ["-E", "HOME=/root", "-E", f"CLAUDE_CONFIG_DIR={cfg}"]),
            "-E", f"PATH={path}", "-E", "TERM=xterm-256color",
-           "/usr/bin/ttyd", "-p", str(port), "-b", f"/term/{token}", "-W", "-O", "-m", "1", "-P", "20",
+           "/usr/bin/ttyd", "-p", str(port), "-b", f"/term/{token}", "-W", "-m", "1", "-P", "20",
            "-S", "-C", CERT, "-K", KEY,
            *(["-I", INDEX] if os.path.isfile(INDEX) else []),
            "-t", "fontSize=15", "-t", "rendererType=dom", "-t", "scrollback=20000", "-t", "titleFixed=Claude terminal (root)",
