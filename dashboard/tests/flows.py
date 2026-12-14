@@ -2644,6 +2644,9 @@ with app.app_context():
     term_mod.set_setting("old_flow_hidden", [tp.id + 1000])
     db.session.commit()
     ok(b'<span class="lbl">Go Live</span>' in c.get(f"/projects/{tp.id}").data, "it only hides on the projects listed")
+    term_mod.set_setting("old_flow_hidden", "all")
+    db.session.commit()
+    ok(b'<span class="lbl">Go Live</span>' not in c.get(f"/projects/{tp.id}").data, 'the setting "all" hides the old flow on every project')
     term_mod.set_setting("old_flow_hidden", None)
     db.session.commit()
 
