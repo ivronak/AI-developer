@@ -9,9 +9,10 @@ in a root shell. The walls are around it, not inside it:
   * the service dies after 2 hours at the latest; when it ends the files Claude touched go back to their normal owner.
 
 Commands (run through sudo by the dashboard user, or by the owner in a root shell):
-  start TOKEN IP CONFIG_DIR|- CWD SESSION_ID|-      open the terminal      stop      close it
+  start TOKEN IP CONFIG_DIR|- CWD SESSION_ID|- [PORT]   open a terminal (up to 4 at once, ports 7681-7684, one per project)
+  stop [PORT]   close that terminal
   allow IP      the owner's address changed: open the port for the new address instead of the old one (only while a terminal is open)
-  after CONFIG_DIR|- CWD   (internal)
+  after CONFIG_DIR|- CWD [PORT]   (internal)
 Every argument is checked here again — the dashboard's checks are not trusted."""
 import glob
 import ipaddress
@@ -22,8 +23,9 @@ import subprocess
 import sys
 import time
 
-PORT = 7681
-UNIT = "aidash-term"
+PORT = 7681                      # the first terminal's port; more terminals use the next ports (owner, 2026-12-14: several projects at once)
+MAX_TERMINALS = 4
+PORTS = range(PORT, PORT + MAX_TERMINALS)
 MAX_SECONDS = 7200
 WORK_ROOT = "/srv/ai-dashboard/workspaces"
 RUNNER = "aided-runner"
@@ -36,6 +38,26 @@ TOKEN_RE = re.compile(r"^[0-9a-f]{48}$")
 SESSION_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
 ACCOUNT_RE = re.compile(r"^a[0-9]+$")
+
+
+def unit_for(port):
+    """The first terminal keeps the old unit name, the others are aidash-term-<port>."""
+    return "aidash-term" if port == PORT else f"aidash-term-{port}"
+
+
+def check_port(arg):
+    if not re.fullmatch(r"[0-9]{4}", str(arg)) or int(arg) not in PORTS:
+        die("bad port")
+    return int(arg)
+
+
+def unit_active(port):
+    return sh("systemctl", "is-active", "--quiet", unit_for(port)).returncode == 0
+
+
+def rich_rule(addr, port):
+    family = "ipv6" if addr.version == 6 else "ipv4"
+    return f'rule family="{family}" source address="{addr}" port port="{port}" protocol="tcp" accept'
 
 
 def die(msg):
@@ -107,9 +129,10 @@ def sh(*args, check=False):
 
 
 def cmd_start(a):
-    if len(a) != 5:
-        die("start TOKEN IP CONFIG_DIR|- CWD SESSION_ID|-")
-    token, ip, cfg, cwd, sid = a
+    if len(a) not in (5, 6):
+        die("start TOKEN IP CONFIG_DIR|- CWD SESSION_ID|- [PORT]")
+    token, ip, cfg, cwd, sid = a[:5]
+    port = check_port(a[5]) if len(a) == 6 else PORT
     if not TOKEN_RE.match(token):
         die("bad token")
     try:
@@ -122,24 +145,26 @@ def cmd_start(a):
     cfg, cwd = check_config_dir(cfg), check_cwd(cwd)
     if sid != "-" and not SESSION_RE.match(sid):
         die("bad session id")
-    if sh("systemctl", "is-active", "--quiet", UNIT).returncode == 0:
-        die("a terminal is already open — close it first")
+    if unit_active(port):
+        die("that terminal port is already in use — close it first")
+    for other in PORTS:                       # one terminal per project folder
+        if other != port and unit_active(other) and os.path.exists(os.path.join(STATE_DIR, f"cwd-{other}")) \
+                and open(os.path.join(STATE_DIR, f"cwd-{other}")).read().strip() == cwd:
+            die("a terminal is already open on that project")
     claude = find_claude()
     os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
-    family = "ipv6" if addr.version == 6 else "ipv4"
-    rule = f'rule family="{family}" source address="{addr}" port port="{PORT}" protocol="tcp" accept'
-    r = sh("firewall-cmd", f"--add-rich-rule={rule}", f"--timeout={MAX_SECONDS}")
+    r = sh("firewall-cmd", f"--add-rich-rule={rich_rule(addr, port)}", f"--timeout={MAX_SECONDS}")
     if r.returncode != 0:
         die("could not open the firewall for your address: " + r.stdout.strip()[:200])
     seed_config(os.path.join(runner_home(), ".claude.json") if default else os.path.join(cfg, ".claude.json"), cwd)
     me = os.path.abspath(sys.argv[0])
     path = os.path.dirname(claude) + ":/usr/local/bin:/usr/bin:/bin"
-    cmd = ["systemd-run", f"--unit={UNIT}", "--collect", "--quiet",
+    cmd = ["systemd-run", f"--unit={unit_for(port)}", "--collect", "--quiet",
            "-p", f"RuntimeMaxSec={MAX_SECONDS}", "-p", "KillMode=control-group",
-           "-p", f"ExecStopPost={me} after {'-' if cfg.endswith('/.claude') else cfg} {cwd}",
+           "-p", f"ExecStopPost={me} after {'-' if cfg.endswith('/.claude') else cfg} {cwd} {port}",
            *(["-E", f"HOME={runner_home()}"] if default else ["-E", "HOME=/root", "-E", f"CLAUDE_CONFIG_DIR={cfg}"]),
            "-E", f"PATH={path}", "-E", "TERM=xterm-256color",
-           "/usr/bin/ttyd", "-p", str(PORT), "-b", f"/term/{token}", "-W", "-O", "-m", "1", "-P", "20",
+           "/usr/bin/ttyd", "-p", str(port), "-b", f"/term/{token}", "-W", "-O", "-m", "1", "-P", "20",
            "-S", "-C", CERT, "-K", KEY,
            *(["-I", INDEX] if os.path.isfile(INDEX) else []),
            "-t", "fontSize=15", "-t", "rendererType=dom", "-t", "scrollback=20000", "-t", "titleFixed=Claude terminal (root)",
@@ -147,8 +172,10 @@ def cmd_start(a):
     r = sh(*cmd)
     if r.returncode != 0:
         die("could not start the terminal: " + r.stdout.strip()[:300])
-    with open(os.path.join(STATE_DIR, "started.json"), "w") as f:
+    with open(os.path.join(STATE_DIR, f"started-{port}.json"), "w") as f:
         json.dump({"cwd": cwd, "cfg": cfg, "at": int(time.time()), "sid_before": sid}, f)
+    with open(os.path.join(STATE_DIR, f"cwd-{port}"), "w") as f:
+        f.write(cwd)
     print("started")
 
 
@@ -203,7 +230,10 @@ def encoded(cwd):
 
 def cmd_after(a):
     """When the terminal ends: files go back to their normal owner and the newest session id is written down for the dashboard."""
-    cfg, cwd = a
+    if len(a) not in (2, 3):
+        die("after CONFIG_DIR|- CWD [PORT]")
+    cfg, cwd = a[:2]
+    port = check_port(a[2]) if len(a) == 3 else PORT
     cfg = check_config_dir(cfg)
     cwd = check_cwd(cwd)
     sh("chown", "-R", WORK_OWNER, cwd)
@@ -213,15 +243,21 @@ def cmd_after(a):
         sh("chown", f"{RUNNER}:{RUNNER}", os.path.join(runner_home(), ".claude.json"))
     sid = newest_session(cwd, cfg)
     os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
-    tmp = os.path.join(STATE_DIR, "last.json.tmp")
+    slug = os.path.basename(cwd)
+    tmp = os.path.join(STATE_DIR, f"last-{slug}.json.tmp")
     with open(tmp, "w") as f:
         json.dump({"cwd": cwd, "sid": sid, "at": int(time.time())}, f)
     os.chmod(tmp, 0o644)
-    os.replace(tmp, os.path.join(STATE_DIR, "last.json"))
+    os.replace(tmp, os.path.join(STATE_DIR, f"last-{slug}.json"))
+    try:
+        os.unlink(os.path.join(STATE_DIR, f"cwd-{port}"))
+    except OSError:
+        pass
 
 
 def cmd_allow(a):
-    """The owner's network changed while the terminal is open: allow the new address (for the time that is left) and close the old one."""
+    """The owner's network changed while terminals are open: allow the new address on every open terminal's port (for the time that is
+    left on it) and close those ports for the old address."""
     if len(a) != 1:
         die("allow IP")
     try:
@@ -230,38 +266,38 @@ def cmd_allow(a):
         die("bad address")
     if addr.is_loopback or addr.is_unspecified or addr.is_multicast:
         die("bad address")
-    if sh("systemctl", "is-active", "--quiet", UNIT).returncode != 0:
+    ports = [p for p in PORTS if unit_active(p)]
+    if not ports:
         die("no terminal is open")
-    try:
-        with open(os.path.join(STATE_DIR, "started.json")) as f:
-            left = MAX_SECONDS - (int(time.time()) - int(json.load(f)["at"]))
-    except (OSError, ValueError, KeyError, TypeError):
-        left = MAX_SECONDS
-    left = max(60, min(MAX_SECONDS, left))
-    family = "ipv6" if addr.version == 6 else "ipv4"
-    rule = f'rule family="{family}" source address="{addr}" port port="{PORT}" protocol="tcp" accept'
-    r = sh("firewall-cmd", f"--add-rich-rule={rule}", f"--timeout={left}")
-    if r.returncode != 0:
-        die("could not open the firewall for your address: " + r.stdout.strip()[:200])
-    old = sh("firewall-cmd", "--list-rich-rules").stdout.splitlines()
-    for line in old:
-        line = line.strip()
-        if f'port port="{PORT}"' in line and f'source address="{addr}"' not in line and line.startswith("rule family="):
-            sh("firewall-cmd", f"--remove-rich-rule={line}")
+    rules = [l.strip() for l in sh("firewall-cmd", "--list-rich-rules").stdout.splitlines()]
+    for port in ports:
+        try:
+            with open(os.path.join(STATE_DIR, f"started-{port}.json")) as f:
+                left = MAX_SECONDS - (int(time.time()) - int(json.load(f)["at"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            left = MAX_SECONDS
+        left = max(60, min(MAX_SECONDS, left))
+        r = sh("firewall-cmd", f"--add-rich-rule={rich_rule(addr, port)}", f"--timeout={left}")
+        if r.returncode != 0:
+            die("could not open the firewall for your address: " + r.stdout.strip()[:200])
+        for line in rules:
+            if line.startswith("rule family=") and f'port port="{port}"' in line and f'source address="{addr}"' not in line:
+                sh("firewall-cmd", f"--remove-rich-rule={line}")
     print("allowed")
 
 
-def close_port():
-    """No terminal, no open port: take every rule for the terminal's port out (they would only time out after 2 hours)."""
+def close_port(port):
+    """That terminal is gone: take its firewall rules out (they would only time out after 2 hours)."""
     for line in sh("firewall-cmd", "--list-rich-rules").stdout.splitlines():
         line = line.strip()
-        if line.startswith("rule family=") and f'port port="{PORT}"' in line:
+        if line.startswith("rule family=") and f'port port="{port}"' in line:
             sh("firewall-cmd", f"--remove-rich-rule={line}")
 
 
 def cmd_stop(a):
-    sh("systemctl", "stop", UNIT)
-    close_port()
+    port = check_port(a[0]) if a else PORT
+    sh("systemctl", "stop", unit_for(port))
+    close_port(port)
     print("stopped")
 
 

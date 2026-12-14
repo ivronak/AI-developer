@@ -15,10 +15,12 @@ import time
 from app.models.setting import get_setting, set_setting
 
 HELPER = "/usr/local/sbin/aidash-term"
-UNIT = "aidash-term"
-PORT = 7681
-KEY = "terminal_session"
-LAST_FILE = "/var/lib/aidash-term/last.json"
+PORT = 7681                      # first terminal; more terminals use the next ports (several projects at once, owner 2026-12-14)
+MAX_TERMINALS = 4
+PORTS = list(range(PORT, PORT + MAX_TERMINALS))
+KEY = "terminal_sessions"        # {project_id: record}
+OLD_KEY = "terminal_session"     # the one-terminal record of before 2026-12-14 (its unit is the first terminal's)
+LAST_TMPL = "/var/lib/aidash-term/last-{slug}.json"
 SESSION_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -26,61 +28,100 @@ class TerminalError(Exception):
     pass
 
 
-def unit_active():
+def unit_for(port):
+    return "aidash-term" if port == PORT else f"aidash-term-{port}"
+
+
+def unit_active(port=PORT):
     try:
-        return subprocess.run(["systemctl", "is-active", "--quiet", UNIT], timeout=5).returncode == 0
+        return subprocess.run(["systemctl", "is-active", "--quiet", unit_for(port)], timeout=5).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
 
+def _records():
+    d = get_setting(KEY)
+    d = dict(d) if isinstance(d, dict) else {}
+    old = get_setting(OLD_KEY)
+    if isinstance(old, dict) and old.get("project_id"):
+        old.setdefault("port", PORT)
+        d.setdefault(str(old["project_id"]), old)
+        set_setting(OLD_KEY, None)
+        set_setting(KEY, d)
+    return d
+
+
+def sessions():
+    """Every open terminal's record. A record whose unit has ended is closed here (and its session id taken over)."""
+    out = []
+    changed = False
+    for pid, s in list(_records().items()):
+        if not isinstance(s, dict) or not s.get("project_id"):
+            continue
+        if unit_active(int(s.get("port") or PORT)) or time.time() - float(s.get("at") or 0) < 20:   # just started: systemd may not show it yet
+            out.append(s)
+        else:
+            finish(s)
+            changed = True
+    return out
+
+
+def _save(recs):
+    set_setting(KEY, {str(r["project_id"]): r for r in recs})
+
+
 def state():
-    """The open terminal's record, or None. A record whose unit has ended is closed here (and the session id taken over)."""
-    s = get_setting(KEY)
-    if not isinstance(s, dict) or not s.get("project_id"):
-        return None
-    if unit_active():
-        return s
-    if time.time() - float(s.get("at") or 0) < 20:       # just started: systemd may not show it yet
-        return s
-    finish(s)
-    return None
+    """Kept for callers that only ask "is any terminal open": the newest record, or None."""
+    ss = sessions()
+    return ss[-1] if ss else None
 
 
 def finish(s):
     """The terminal ended: forget it and let the project's chat carry on from where the terminal left the session."""
     from app.extensions import db
     from app.models import Project
-    set_setting(KEY, None)
+    d = _records()
+    d.pop(str(s["project_id"]), None)
+    set_setting(KEY, d)
     try:
-        with open(LAST_FILE) as f:
-            last = json.load(f)
         p = db.session.get(Project, int(s["project_id"]))
         from app import workspace
+        with open(LAST_TMPL.format(slug=workspace.root_for(p).name)) as f:
+            last = json.load(f)
         if p is not None and SESSION_RE.match(str(last.get("sid") or "")) and str(last.get("cwd")) == str(workspace.root_for(p)) \
                 and int(last.get("at") or 0) >= int(s.get("at") or 0):
             p.cc_session_id = last["sid"]
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
     db.session.commit()
 
 
 def open_for(project_id):
-    s = state()
-    return s if s and int(s["project_id"]) == int(project_id) else None
+    for s in sessions():
+        if int(s["project_id"]) == int(project_id):
+            return s
+    return None
 
 
-def start_command(project, account, ip, token):
+def others():
+    """Terminals open on other projects (names), for the project page."""
+    return sessions()
+
+
+def start_command(project, account, ip, token, port=PORT):
     """The exact command rootd runs. Everything in it was built here from checked values."""
     from app import cc_logins, workspace
     if not re.fullmatch(r"[0-9a-f]{48}", token):
         raise TerminalError("bad token")
+    if port not in PORTS:
+        raise TerminalError("bad port")
     try:
         addr = ipaddress.ip_address(ip)
     except ValueError:
         raise TerminalError("Your address could not be read, so the firewall can't be opened for it.")
     cfg = cc_logins.config_dir(account) if account is not None else None
     sid = project.cc_session_id if project.cc_session_id and SESSION_RE.match(project.cc_session_id) else "-"
-    parts = [HELPER, "start", token, str(addr), cfg or "-", str(workspace.root_for(project)), sid]
+    parts = [HELPER, "start", token, str(addr), cfg or "-", str(workspace.root_for(project)), sid, str(port)]
     return " ".join(shlex.quote(p) for p in parts)
 
 
@@ -93,57 +134,51 @@ def run_helper(*args):
     return r.returncode, (r.stdout or "").strip()
 
 
-def close_other(user):
-    """Close the terminal that is open on another project (one terminal at a time): the root helper puts its files back and writes down its
-    session id when it ends, then the dashboard takes that over."""
-    from app.auth import log
-    from app.extensions import db
-    s = state()
-    if s is None:
-        return
-    rc, out = run_helper("stop")
-    if rc != 0:
-        raise TerminalError("Could not close the other terminal: " + (out or "no answer")[-200:])
-    for _ in range(30):
-        if not unit_active():
-            break
-        time.sleep(0.5)
-    else:
-        raise TerminalError("The other terminal did not close in time. Try again in a moment.")
-    finish(s)
-    log("Claude terminal closed", project_id=s["project_id"], user=user, details="by the owner, to open it on another project")
-    db.session.commit()
+def free_port(taken):
+    for port in PORTS:
+        if port not in taken and not unit_active(port):
+            return port
+    return None
 
 
-def start(project, user, account, ip, replace=False):
-    """Open the terminal on `project`. Returns the state dict. Raises TerminalError with a message for the owner.
-    replace=True first closes a terminal that is open on another project."""
+def start(project, user, account, ip):
+    """Open a terminal on `project` (several projects can have one at the same time, each on its own port).
+    Returns the record. Raises TerminalError with a message for the owner."""
     from app.auth import log
     from app.extensions import db
-    if replace and state() is not None and int(state()["project_id"]) != int(project.id):
-        close_other(user)
-    if state() is not None:
-        raise TerminalError("A Claude terminal is already open. Close it first.")
+    from app.models import Project
+    if open_for(project.id) is not None:
+        raise TerminalError("A Claude terminal is already open on this project.")
     from app import jobs
     busy = jobs.busy_reason(project.id)
     if busy:
         raise TerminalError(busy)
+    open_now = sessions()
+    port = free_port({int(x.get("port") or PORT) for x in open_now})
+    if port is None:
+        names = []
+        for x in open_now:
+            op = db.session.get(Project, int(x["project_id"]))
+            names.append(op.name if op else "?")
+        raise TerminalError(f"{MAX_TERMINALS} terminals are already open ({', '.join(names)}). Close one first.")
     token = secrets.token_hex(24)
-    args = shlex.split(start_command(project, account, ip, token))[1:]
+    args = shlex.split(start_command(project, account, ip, token, port))[1:]
     rc, out = run_helper(*args)
     if rc != 0:
         raise TerminalError("The terminal did not start: " + (out or "no answer")[-300:])
-    s = {"project_id": project.id, "user_id": user.id, "token": token, "ip": str(ip), "at": time.time(),
+    s = {"project_id": project.id, "user_id": user.id, "token": token, "ip": str(ip), "at": time.time(), "port": port,
          "account_id": account.id if account is not None else None}
-    set_setting(KEY, s)
-    log("Claude terminal opened", project_id=project.id, user=user, details=f"root · from {ip} · account {account.name if account else 'server default'}")
+    d = _records()
+    d[str(project.id)] = s
+    set_setting(KEY, d)
+    log("Claude terminal opened", project_id=project.id, user=user, details=f"root · from {ip} · port {port} · account {account.name if account else 'server default'}")
     db.session.commit()
     return s
 
 
 def refresh_address(project_id, user, ip):
-    """The owner's network changed (Wi-Fi to mobile data, a new address from the provider): let the terminal's port in for the address the
-    dashboard sees now, and close it for the old one. The session itself carries on. Returns True when the address was changed."""
+    """The owner's network changed (Wi-Fi to mobile data, a new address from the provider): let every open terminal's port in for the address
+    the dashboard sees now, and close them for the old one. The sessions themselves carry on. Returns True when the address was changed."""
     from app.auth import log
     from app.extensions import db
     s = open_for(project_id)
@@ -159,28 +194,43 @@ def refresh_address(project_id, user, ip):
     if rc != 0:
         raise TerminalError("Could not allow your new address: " + (out or "no answer")[-200:])
     old = s.get("ip")
-    s["ip"] = addr
-    set_setting(KEY, s)
+    recs = sessions()
+    for r in recs:
+        r["ip"] = addr
+    _save(recs)
     log("Claude terminal address changed", project_id=project_id, user=user, details=f"from {old} to {addr}")
     db.session.commit()
     return True
 
 
-def stop(user):
-    from app.auth import log
-    from app.extensions import db
-    s = state()
-    if s is None:
-        return
-    rc, out = run_helper("stop")
+def _stop_unit(s):
+    """Stop that terminal's unit, wait until it has ended (the root helper puts the files back and writes down the session id), forget the record."""
+    port = int(s.get("port") or PORT)
+    rc, out = run_helper("stop", str(port))
     if rc != 0:
         raise TerminalError("Could not close the terminal: " + (out or "no answer")[-200:])
+    for _ in range(30):
+        if not unit_active(port):
+            break
+        time.sleep(0.5)
+    else:
+        raise TerminalError("The terminal did not close in time. Try again in a moment.")
+    finish(s)
+
+
+def stop(user, project_id):
+    from app.auth import log
+    from app.extensions import db
+    s = open_for(project_id)
+    if s is None:
+        return
+    _stop_unit(s)
     log("Claude terminal closed", project_id=s["project_id"], user=user, details="by the owner")
     db.session.commit()
 
 
 def url(s, host):
-    return f"https://{host.split(':')[0]}:{PORT}/term/{s['token']}/"
+    return f"https://{host.split(':')[0]}:{int(s.get('port') or PORT)}/term/{s['token']}/"
 
 
 MAX_UPLOAD = 100 * 1024 * 1024
@@ -196,7 +246,7 @@ def save_upload(project, fobj):
     the file is only stored, never run."""
     import os
     from werkzeug.utils import secure_filename
-    if state() is None or int(state()["project_id"]) != int(project.id):
+    if open_for(project.id) is None:
         raise TerminalError("Open the terminal on this project first.")
     name = secure_filename(fobj.filename or "") or "file"
     d = upload_dir(project)
@@ -211,22 +261,13 @@ def save_upload(project, fobj):
 
 
 def switch(project, user, account, ip):
-    """Close the open terminal and open it again with another Claude account: the same chat carries on (sessions are shared)."""
+    """Close this project's terminal and open it again with another Claude account: the same chat carries on (sessions are shared)."""
     from app.auth import log
     from app.extensions import db
     s = open_for(project.id)
     if s is None:
         raise TerminalError("No terminal is open on this project.")
-    rc, out = run_helper("stop")
-    if rc != 0:
-        raise TerminalError("Could not close the terminal: " + (out or "no answer")[-200:])
-    for _ in range(30):                      # the root helper puts the files back and writes down the session id when it ends
-        if not unit_active():
-            break
-        time.sleep(0.5)
-    else:
-        raise TerminalError("The old terminal did not close in time. Try again in a moment.")
-    finish(s)
+    _stop_unit(s)
     log("Claude terminal account switched", project_id=project.id, user=user, details=f"to {account.name if account else 'server default'}")
     db.session.commit()
     return start(project, user, account, ip)

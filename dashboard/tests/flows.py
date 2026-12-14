@@ -2506,14 +2506,21 @@ with app.app_context():
     tp = Project(name="Term", slug="term-test", client_name="T", tech_stack=[], host_type="vps")
     db.session.add(tp)
     db.session.commit()
-    keep_t = (term_mod.run_helper, term_mod.unit_active, term_mod.LAST_FILE)
+    keep_t = (term_mod.run_helper, term_mod.unit_active, term_mod.LAST_TMPL)
     seen = {}
+    live_ports = set()
+    seen["all"] = []
     def fake_helper(*args):
         seen["args"] = args
+        seen["all"].append(args)
+        if args[0] == "start":
+            live_ports.add(int(args[-1]))
+        elif args[0] == "stop":
+            live_ports.discard(int(args[1]))
         return 0, "started"
     term_mod.run_helper = fake_helper
-    term_mod.unit_active = lambda: True
-    term_mod.LAST_FILE = os.path.join(TMP, "term-last.json")
+    term_mod.unit_active = lambda port=7681: port in live_ports
+    term_mod.LAST_TMPL = os.path.join(TMP, "term-last-{slug}.json")
     ok(app.test_client().get(f"/projects/{tp.id}/terminal").status_code in (302, 401), "terminal page needs a login")
     ok(c.get(f"/projects/{tp.id}/terminal").status_code == 302 and b"Claude" in c.get(f"/projects/{tp.id}").data
        and b'id="composer"' not in c.get(f"/projects/{tp.id}").data, "the project page has the Claude terminal tab and no dashboard chat")
@@ -2535,41 +2542,49 @@ with app.app_context():
        "nobody without a login can upload to the terminal")
     c.post(f"/projects/{tp.id}/terminal/start", data={})
     ok(term_mod.state()["token"] == st_t["token"], "a second terminal cannot be opened on top of the first")
-    # opening it on ANOTHER project: refused, unless the owner says "close it and open here"
+    # several projects can have a terminal at the same time, each on its own port (owner 2026-12-14)
     tp2 = Project(name="Term two", slug="term-test-2", client_name="T", tech_stack=[], host_type="vps")
     db.session.add(tp2)
     db.session.commit()
-    page2 = c.get(f"/projects/{tp2.id}").data
-    ok(b"Close it and open here" in page2 and b"Term</b>" in page2, "the other project's Claude tab offers to move the terminal here")
     c.post(f"/projects/{tp2.id}/terminal/start", data={})
-    ok(term_mod.state()["project_id"] == tp.id, "without the owner's say-so the terminal stays where it is")
-    flag_m = [True]
-    def fake_helper_m(*args):
-        flag_m[0] = args[0] == "start"
-        seen.setdefault("moves", []).append(args[0])
-        return 0, "ok"
-    keep_m = (term_mod.run_helper, term_mod.unit_active)
-    term_mod.run_helper, term_mod.unit_active = fake_helper_m, (lambda: flag_m[0])
-    c.post(f"/projects/{tp2.id}/terminal/start", data={"replace": "1"})
-    ok(seen["moves"][:2] == ["stop", "start"] and term_mod.state()["project_id"] == tp2.id, "'Close it and open here' moves the terminal to the other project")
-    c.post(f"/projects/{tp.id}/terminal/start", data={"replace": "1"})
-    ok(term_mod.state()["project_id"] == tp.id, "and back again")
-    term_mod.run_helper, term_mod.unit_active = keep_m
-    st_t = term_mod.state()
+    st2 = term_mod.open_for(tp2.id)
+    ok(st2 is not None and st2["port"] == st_t["port"] + 1 and term_mod.open_for(tp.id)["token"] == st_t["token"]
+       and seen["all"][-1][-1] == str(st2["port"]), "a second project gets its own terminal on the next port; the first one stays")
+    ok(f":{st2['port']}/term/{st2['token']}/".encode() in c.get(f"/projects/{tp2.id}").data and
+       f":{st_t['port']}/term/{st_t['token']}/".encode() in c.get(f"/projects/{tp.id}").data, "each project's tab shows its own terminal")
+    c.post(f"/projects/{tp2.id}/terminal/stop", data={})
+    ok(seen["all"][-1] == ("stop", str(st2["port"])), "closing one terminal stops only that one's port")
+    ok(term_mod.open_for(tp2.id) is None and term_mod.open_for(tp.id) is not None, "and the other keeps running")
+    # at the limit: a clear message
+    extra = []
+    for n in range(4):
+        px = Project(name=f"Term x{n}", slug=f"term-test-x{n}", client_name="T", tech_stack=[], host_type="vps")
+        db.session.add(px)
+        extra.append(px)
+    db.session.commit()
+    for px in extra[:3]:
+        c.post(f"/projects/{px.id}/terminal/start", data={})
+    ok(len(term_mod.sessions()) == term_mod.MAX_TERMINALS, "up to four terminals can be open at once")
+    c.post(f"/projects/{extra[3].id}/terminal/start", data={})
+    ok(term_mod.open_for(extra[3].id) is None, "a fifth one is refused")
+    for px in [tp2] + extra:
+        rec = term_mod.open_for(px.id)
+        if rec: term_mod.finish(rec)
+    st_t = term_mod.open_for(tp.id)
     # switching the Claude account: closes the terminal, opens it again (new token), the chat's session is kept
     flag_t = [True]
     def fake_helper2(*args):
         seen.setdefault("calls", []).append(args[0])
         flag_t[0] = args[0] == "start"
         return 0, "ok"
-    term_mod.run_helper, term_mod.unit_active = fake_helper2, (lambda: flag_t[0])
+    term_mod.run_helper, term_mod.unit_active = fake_helper2, (lambda port=7681: flag_t[0] and port == 7681)
     seen["calls"] = []
     c.post(f"/projects/{tp.id}/terminal/switch", data={})
     st_sw = term_mod.state()
     ok(seen["calls"] == ["stop", "start"] and st_sw is not None and st_sw["token"] != st_t["token"] and st_sw["project_id"] == tp.id,
        "switching the Claude account closes the terminal and opens it again for the same project")
     st_t = st_sw
-    term_mod.run_helper, term_mod.unit_active = fake_helper, (lambda: True)
+    term_mod.run_helper, term_mod.unit_active = fake_helper, (lambda port=7681: True)
     # the owner's network changes while the terminal is open: the page's ping moves the firewall to the new address, the session stays
     seen["calls"] = []
     def fake_helper3(*args):
@@ -2585,12 +2600,12 @@ with app.app_context():
     ok(app.test_client().post(f"/projects/{tp.id}/terminal/ping").status_code in (302, 400, 401), "nobody without a login can ping the terminal")
     term_mod.run_helper = fake_helper
     sid_new = "11111111-2222-3333-4444-555555555555"
-    with open(term_mod.LAST_FILE, "w") as f_:
+    with open(term_mod.LAST_TMPL.format(slug=ws_mod.root_for(tp).name), "w") as f_:
         json.dump({"cwd": str(ws_mod.root_for(tp)), "sid": sid_new, "at": int(time.time()) + 5}, f_)
     st_t["at"] = time.time() - 60
-    term_mod.set_setting(term_mod.KEY, st_t)
+    term_mod.set_setting(term_mod.KEY, {str(tp.id): st_t})
     db.session.commit()
-    term_mod.unit_active = lambda: False
+    term_mod.unit_active = lambda port=7681: False
     ok(term_mod.state() is None and db.session.get(Project, tp.id).cc_session_id == sid_new,
        "when the terminal ends, the project's chat carries on from the session the terminal left")
     try:
@@ -2599,7 +2614,7 @@ with app.app_context():
     except term_mod.TerminalError:
         bad_ip = True
     ok(bad_ip and not term_mod.open_for(tp.id), "an unreadable address is refused before anything is run")
-    term_mod.run_helper, term_mod.unit_active, term_mod.LAST_FILE = keep_t
+    term_mod.run_helper, term_mod.unit_active, term_mod.LAST_TMPL = keep_t
 
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True

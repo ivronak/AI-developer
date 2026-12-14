@@ -73,17 +73,6 @@
     </div>
   </div>
 </div>
-{% elif other %}
-<div class="tstart">
-  <h2>Claude terminal</h2>
-  <p>The Claude terminal is open on <b>{{ other_name }}</b> (one terminal at a time). Open it here instead: that one is closed, and its chat is kept, so it carries on from there when you open it again.</p>
-  <form method="post" action="{{ url_for('terminal.start', project_id=p.id) }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="replace" value="1">
-    <label class="tacc" style="height:34px;padding-left:12px"><span>Account</span><select name="account" style="max-width:200px;height:32px">{% for a in accounts %}<option value="{{ a.id }}" {% if a.is_default %}selected{% endif %}>{{ a.name }}</option>{% endfor %}</select></label>
-    <button class="btn btn-primary" type="submit" onclick="return confirm('Close the terminal on {{ other_name|e }} and open it here?')">Close it and open here</button>
-  </form>
-</div>
 {% else %}
 <div class="tstart">
   <h2>Claude terminal</h2>
@@ -94,7 +83,7 @@
     <button class="btn btn-primary" type="submit">Open terminal</button>
   </form>
   <div class="tpills"><span>Only you</span><span>Your address only</span><span>Closes after 2 h</span></div>
-  <p style="font-size:12px">If the page stays empty afterwards, your network may block port {{ port }}.</p>
+  <p style="font-size:12px">If the page stays empty afterwards, your network may block port {{ port }} (each project's terminal has its own port, {{ port }} to {{ port + 3 }}).</p>
 </div>
 {% endif %}
 {% if s %}<script>

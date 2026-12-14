@@ -27,7 +27,7 @@ def start(project_id):
     p = project_or_404(project_id)
     acc = cc_logins.pick(request.form.get("account", type=int))
     try:
-        terminal.start(p, current_user, acc, request.remote_addr or "", replace=request.form.get("replace") == "1")
+        terminal.start(p, current_user, acc, request.remote_addr or "")
     except terminal.TerminalError as e:
         flash(str(e), "bad")
     return _back(p)
@@ -39,7 +39,7 @@ def start(project_id):
 def stop(project_id):
     p = project_or_404(project_id)
     try:
-        terminal.stop(current_user)
+        terminal.stop(current_user, p.id)
         flash("Closing the terminal.", "ok")
     except terminal.TerminalError as e:
         flash(str(e), "bad")
