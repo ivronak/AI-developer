@@ -73,3 +73,16 @@ def switch(project_id):
     except terminal.TerminalError as e:
         flash(str(e), "bad")
     return _back(p)
+
+
+@bp.post("/projects/<int:project_id>/terminal/ping")
+@login_required
+@owner_required
+def ping(project_id):
+    """The open Claude tab calls this now and then: if the owner's address changed, the firewall follows (no need to close and open)."""
+    p = project_or_404(project_id)
+    try:
+        changed = terminal.refresh_address(p.id, current_user, request.remote_addr or "")
+    except terminal.TerminalError as e:
+        return jsonify(ok=False, error=str(e)), 500
+    return jsonify(ok=True, changed=changed, open=terminal.open_for(p.id) is not None)

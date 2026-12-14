@@ -9,7 +9,9 @@ in a root shell. The walls are around it, not inside it:
   * the service dies after 2 hours at the latest; when it ends the files Claude touched go back to their normal owner.
 
 Commands (run through sudo by the dashboard user, or by the owner in a root shell):
-  start TOKEN IP CONFIG_DIR|- CWD SESSION_ID|-      open the terminal      stop      close it       after CONFIG_DIR|- CWD   (internal)
+  start TOKEN IP CONFIG_DIR|- CWD SESSION_ID|-      open the terminal      stop      close it
+  allow IP      the owner's address changed: open the port for the new address instead of the old one (only while a terminal is open)
+  after CONFIG_DIR|- CWD   (internal)
 Every argument is checked here again — the dashboard's checks are not trusted."""
 import glob
 import ipaddress
@@ -197,8 +199,48 @@ def cmd_after(a):
     os.replace(tmp, os.path.join(STATE_DIR, "last.json"))
 
 
+def cmd_allow(a):
+    """The owner's network changed while the terminal is open: allow the new address (for the time that is left) and close the old one."""
+    if len(a) != 1:
+        die("allow IP")
+    try:
+        addr = ipaddress.ip_address(a[0])
+    except ValueError:
+        die("bad address")
+    if addr.is_loopback or addr.is_unspecified or addr.is_multicast:
+        die("bad address")
+    if sh("systemctl", "is-active", "--quiet", UNIT).returncode != 0:
+        die("no terminal is open")
+    try:
+        with open(os.path.join(STATE_DIR, "started.json")) as f:
+            left = MAX_SECONDS - (int(time.time()) - int(json.load(f)["at"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        left = MAX_SECONDS
+    left = max(60, min(MAX_SECONDS, left))
+    family = "ipv6" if addr.version == 6 else "ipv4"
+    rule = f'rule family="{family}" source address="{addr}" port port="{PORT}" protocol="tcp" accept'
+    r = sh("firewall-cmd", f"--add-rich-rule={rule}", f"--timeout={left}")
+    if r.returncode != 0:
+        die("could not open the firewall for your address: " + r.stdout.strip()[:200])
+    old = sh("firewall-cmd", "--list-rich-rules").stdout.splitlines()
+    for line in old:
+        line = line.strip()
+        if f'port port="{PORT}"' in line and f'source address="{addr}"' not in line and line.startswith("rule family="):
+            sh("firewall-cmd", f"--remove-rich-rule={line}")
+    print("allowed")
+
+
+def close_port():
+    """No terminal, no open port: take every rule for the terminal's port out (they would only time out after 2 hours)."""
+    for line in sh("firewall-cmd", "--list-rich-rules").stdout.splitlines():
+        line = line.strip()
+        if line.startswith("rule family=") and f'port port="{PORT}"' in line:
+            sh("firewall-cmd", f"--remove-rich-rule={line}")
+
+
 def cmd_stop(a):
     sh("systemctl", "stop", UNIT)
+    close_port()
     print("stopped")
 
 
@@ -208,7 +250,7 @@ def main():
     if len(sys.argv) < 2:
         die(__doc__.splitlines()[0])
     op, args = sys.argv[1], sys.argv[2:]
-    {"start": cmd_start, "stop": cmd_stop, "after": cmd_after, "run": cmd_run}.get(op, lambda _a: die("unknown command"))(args)
+    {"start": cmd_start, "allow": cmd_allow, "stop": cmd_stop, "after": cmd_after, "run": cmd_run}.get(op, lambda _a: die("unknown command"))(args)
 
 
 if __name__ == "__main__":

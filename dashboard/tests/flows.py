@@ -2549,6 +2549,20 @@ with app.app_context():
        "switching the Claude account closes the terminal and opens it again for the same project")
     st_t = st_sw
     term_mod.run_helper, term_mod.unit_active = fake_helper, (lambda: True)
+    # the owner's network changes while the terminal is open: the page's ping moves the firewall to the new address, the session stays
+    seen["calls"] = []
+    def fake_helper3(*args):
+        seen["calls"].append(args)
+        return 0, "allowed"
+    term_mod.run_helper = fake_helper3
+    old_ip = term_mod.state()["ip"]
+    r_same = c.post(f"/projects/{tp.id}/terminal/ping", data={}, environ_overrides={"REMOTE_ADDR": old_ip}).get_json()
+    ok(r_same["ok"] and r_same["changed"] is False and seen["calls"] == [], "the ping from the same address changes nothing")
+    r_new = c.post(f"/projects/{tp.id}/terminal/ping", data={}, environ_overrides={"REMOTE_ADDR": "198.51.100.7"}).get_json()
+    ok(r_new["changed"] is True and seen["calls"] == [("allow", "198.51.100.7")] and term_mod.state()["ip"] == "198.51.100.7"
+       and term_mod.state()["token"] == st_t["token"], "a new address is let through the firewall and the same terminal carries on")
+    ok(app.test_client().post(f"/projects/{tp.id}/terminal/ping").status_code in (302, 400, 401), "nobody without a login can ping the terminal")
+    term_mod.run_helper = fake_helper
     sid_new = "11111111-2222-3333-4444-555555555555"
     with open(term_mod.LAST_FILE, "w") as f_:
         json.dump({"cwd": str(ws_mod.root_for(tp)), "sid": sid_new, "at": int(time.time()) + 5}, f_)

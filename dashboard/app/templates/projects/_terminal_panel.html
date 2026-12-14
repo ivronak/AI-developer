@@ -63,7 +63,7 @@
     <div class="tload" id="tload"><div class="tspin"></div><span id="tloadtxt">Loading terminal…</span></div>
     <iframe id="tframe" src="{{ src }}" title="Claude terminal" allow="clipboard-read; clipboard-write"></iframe>
   </div>
-  <div class="tcomp" id="tcomp" data-url="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">
+  <div class="tcomp" id="tcomp" data-url="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}" data-ping="{{ url_for('terminal.ping', project_id=p.id) }}">
     <div class="ttiles" id="ttiles"></div>
     <div class="trow">
       <button type="button" class="tb" id="tplus" title="Add pictures or files (or drop / Ctrl+V a screenshot)" aria-label="Add pictures or files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">Attach</span></button>
@@ -135,6 +135,23 @@
   ["dragleave", "drop"].forEach(function (ev) { box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.remove("drag"); if (ev === "drop") add(e.dataTransfer.files); }); });
   // the terminal page (same host, other port) types the path itself when it answers; an older terminal page does not, then the path is copied
   window.addEventListener("message", function (e) { if (e.data && e.data.aidashAck && e.source === frame.contentWindow) acked = true; });
+  // The firewall lets in ONE address. When your network changes (Wi-Fi to mobile data, a new address from the provider) the terminal can't
+  // reconnect and stays on "Reconnecting…". So the page tells the dashboard now and then where you are; the dashboard moves the firewall
+  // to the new address and the terminal is loaded again (the same Claude session carries on).
+  var pinging = false;
+  function ping() {
+    if (pinging || document.hidden || !navigator.onLine) return;
+    pinging = true;
+    var fd = new FormData(); fd.append("csrf_token", box.dataset.csrf);
+    fetch(box.dataset.ping, {method: "POST", body: fd, credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.ok && j.changed) { tell("Your network changed. Reconnecting…", "ok"); frame.src = frame.src; }
+      else if (j && j.ok && j.open === false) { location.reload(); }
+    }).catch(function () {}).then(function () { pinging = false; });
+  }
+  setInterval(ping, 20000);
+  ["online", "focus", "visibilitychange"].forEach(function (ev) { window.addEventListener(ev, ping); });
+  if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener("change", ping);
+  setTimeout(ping, 2000);
   send.onclick = function () {
     var items = staged.slice(), paths = [], left = items.length; if (!left) return;
     send.disabled = true; tell("Uploading…");

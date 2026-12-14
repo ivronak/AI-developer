@@ -116,6 +116,31 @@ def start(project, user, account, ip):
     return s
 
 
+def refresh_address(project_id, user, ip):
+    """The owner's network changed (Wi-Fi to mobile data, a new address from the provider): let the terminal's port in for the address the
+    dashboard sees now, and close it for the old one. The session itself carries on. Returns True when the address was changed."""
+    from app.auth import log
+    from app.extensions import db
+    s = open_for(project_id)
+    if s is None:
+        return False
+    try:
+        addr = str(ipaddress.ip_address(ip))
+    except ValueError:
+        return False
+    if addr == s.get("ip"):
+        return False
+    rc, out = run_helper("allow", addr)
+    if rc != 0:
+        raise TerminalError("Could not allow your new address: " + (out or "no answer")[-200:])
+    old = s.get("ip")
+    s["ip"] = addr
+    set_setting(KEY, s)
+    log("Claude terminal address changed", project_id=project_id, user=user, details=f"from {old} to {addr}")
+    db.session.commit()
+    return True
+
+
 def stop(user):
     from app.auth import log
     from app.extensions import db
