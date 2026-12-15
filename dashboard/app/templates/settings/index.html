@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block head_late %}<link rel="stylesheet" href="{{ url_for('static', filename='css/st.css', v=1) }}">{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/passkey.js', v=2) }}" defer></script>{% endblock %}
 {% block content %}
   <div class="page-head">

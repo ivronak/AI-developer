@@ -1,0 +1,53 @@
+/* Settings (Clay Studio, 2026-12-15): one shared layer for all 9 tabs. Loaded after v3.css. Tokens only, no gradients.
+   Rail = sand card, active item = clay soft pill + clay bar; icon tiles all one calm colour (the old per-item rainbow is gone);
+   panel = serif title, underline sub-tabs, soft inner boxes, short fade-up when a tab opens. */
+.page:has(> .set-shell) > * { max-width: 1120px; }
+.set-shell { grid-template-columns: 264px minmax(0, 1fr); gap: 22px; }
+.set-rail { background: var(--surface); border-radius: 14px; padding: 12px; box-shadow: var(--shadow-card); gap: 14px; top: 20px; }
+.rail-lbl { padding: 2px 10px 4px; font-size: 11px; letter-spacing: .08em; color: var(--faint); }
+.rail-item { position: relative; min-height: 40px; padding: 5px 10px; border-radius: 10px; color: var(--fg); font-size: 13.5px; transition: background .16s var(--ease), color .16s, transform .16s var(--ease); }
+.rail-item:hover { background: var(--surface-2); transform: translateX(2px); }
+.rail-item.is-on { background: var(--brand-soft); color: var(--brand-ink); border-color: transparent; box-shadow: none; font-weight: 600; transform: none; }
+.rail-item.is-on::before { content: ""; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--brand); }
+.ri-pill { font: 600 11px/18px var(--font-ui); padding: 0 8px; border-radius: 99px; }
+.ri-ok { color: var(--ok-ink); } .ri-warn { color: var(--warn-ink); } .ri-bad { color: var(--bad-ink); }
+.rail-item.is-on .ri-pill { background: var(--surface); }
+
+/* one calm icon colour instead of a hue per item */
+.set-shell .h-ic, .set-shell .row-ic { background: var(--surface-2); color: var(--support); border: 1px solid var(--line); }
+.rail-item.is-on .h-ic { background: var(--brand); color: var(--brand-fg); border-color: var(--brand); }
+.set-panel-head .h-ic { background: var(--brand-soft); color: var(--brand-ink); border-color: transparent; }
+:root[data-theme="dark"] .set-shell .h-ic, :root[data-theme="dark"] .set-shell .row-ic { background: var(--surface-2); color: var(--support); border-color: var(--line); }
+:root[data-theme="dark"] .rail-item.is-on .h-ic { background: var(--brand); color: var(--brand-fg); border-color: var(--brand); }
+:root[data-theme="dark"] .set-panel-head .h-ic { background: var(--brand-soft); color: var(--brand-ink); border-color: transparent; }
+
+.set-panel { border-radius: 14px; box-shadow: var(--shadow-card); animation: fx-up .35s var(--ease) backwards; }
+.set-panel-head { padding: 20px 24px; background: var(--surface); }
+.set-panel-head h2 { font: 600 22px/1.2 var(--font-display); font-variation-settings: "SOFT" 50; letter-spacing: -.01em; }
+.set-panel-head p { font-size: 13.5px; margin-top: 4px; }
+.set-panel > .set-body { padding: 20px 24px 24px; }
+
+/* sub-tabs: underline, not a boxed blue pill */
+.set-panel .set-tabs { display: flex; width: 100%; box-sizing: border-box; gap: 4px; padding: 0; margin: 0 0 18px; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; overflow-x: auto; scrollbar-width: none; }
+.set-panel .set-tabs::-webkit-scrollbar { display: none; }
+.set-panel .set-tabs button { position: relative; padding: 10px 14px; border: 0; border-radius: 8px 8px 0 0; background: none; box-shadow: none; color: var(--muted); font: 500 14px var(--font-ui); white-space: nowrap; transition: color .15s, background .15s; }
+.set-panel .set-tabs button:hover { color: var(--fg); background: var(--surface-2); }
+.set-panel .set-tabs button[aria-selected="true"] { color: var(--fg); font-weight: 600; background: none; box-shadow: none; }
+.set-panel .set-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--brand); }
+.set-panel .set-tabs button:focus-visible { outline: none; box-shadow: var(--focus); }
+.set-panel .set-pane { animation: fx-up .3s var(--ease) backwards; }
+
+/* inner boxes and cards */
+.set-pane .card, .set-body .card, .set-pane .box, .set-body .box { border-radius: 12px; box-shadow: none; }
+.set-pane h3, .set-body h3 { font: 600 17px var(--font-display); font-variation-settings: "SOFT" 50; }
+.set-panel .field label, .set-panel label.lbl { font-weight: 600; }
+.set-panel .btn-primary { box-shadow: none; }
+
+@media (max-width: 820px) {
+  .set-shell { grid-template-columns: minmax(0, 1fr); }
+  .rail-item.is-on::before { display: none; }
+  .rail-item.is-on { background: var(--brand); color: var(--brand-fg); }
+  .rail-item.is-on .h-ic { background: var(--brand-fg); color: var(--brand); border-color: transparent; }
+  .set-panel-head, .set-panel > .set-body { padding-inline: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .set-panel, .set-pane, .rail-item { animation: none !important; transition: none !important; } .rail-item:hover { transform: none; } }
