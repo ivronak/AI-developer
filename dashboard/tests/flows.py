@@ -212,7 +212,7 @@ with app.app_context():
     # ---------- Step 4: projects overview + project page ----------
     from app.models import Change, Environment
     r = c.get("/projects")
-    ok(r.status_code == 200 and r.data.count(b'class="pcard ov-pcard') == 12, "owner sees all 12 project cards")
+    ok(r.status_code == 200 and r.data.count(b'class="pl-row ') == 12, "owner sees all 12 project cards")
     ok(b"Parking Manager" in r.data and b"Live site down for 12 min" in r.data, "red project shows its incident")
     ok(b"Last backup is" not in r.data and b"No backup yet" not in r.data, "backup warnings are hidden for now")
     ok(b"Pending 4" in r.data, "4 approvals pending")
@@ -227,7 +227,7 @@ with app.app_context():
     devu = User.query.filter_by(email="dev@demo.test").one()
     dv.post("/login/setup", data={"code": code_for(devu)})
     r = dv.get("/projects")
-    ok(r.data.count(b'class="pcard ov-pcard') == 3, "developer sees only their 3 projects")
+    ok(r.data.count(b'class="pl-row ') == 3, "developer sees only their 3 projects")
     ok(dv.get("/projects/1").status_code == 404, "developer can't open an unassigned project")
     ok(dv.get("/projects/2").status_code == 200, "developer opens an assigned project")
     ok(dv.post("/changes/8/answer", data={"decision": "approved", "note": "x"}).status_code == 403, "developer can't record a client answer")

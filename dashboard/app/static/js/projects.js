@@ -12,7 +12,8 @@ document.addEventListener("DOMContentLoaded", function () {
     warn: function (el) { return el.getAttribute("data-level") === "warn"; },
     approval: function (el) { return Number(el.getAttribute("data-waiting")) > 0; },
     open: function (el) { return Number(el.getAttribute("data-open")) > 0; },
-    active: function (el) { return el.getAttribute("data-active") === "1"; }
+    active: function (el) { return el.getAttribute("data-active") === "1"; },
+    ok: function (el) { return el.getAttribute("data-level") === "ok"; }
   };
 
   function renderPager(total, totalPages) {
@@ -77,12 +78,13 @@ document.addEventListener("DOMContentLoaded", function () {
     if (pg && !pg.disabled) {
       page = Number(pg.getAttribute("data-page")) || 1;
       render();
-      var bar = document.querySelector(".ov-clean-bar");
+      var bar = document.querySelector(".pl-tools");
       if (bar) bar.scrollIntoView({ behavior: "smooth", block: "nearest" });
       return;
     }
+    if (e.target.closest("[data-clear]")) { filter = "all"; $("q").value = ""; page = 1; render(); return; }
     var f = e.target.closest("[data-filter]");
-    if (f) { filter = f.getAttribute("data-filter"); page = 1; render(); return; }
+    if (f) { var nf = f.getAttribute("data-filter"); filter = (filter === nf && nf !== "all") ? "all" : nf; page = 1; render(); return; }
     var v = e.target.closest("[data-view]");
     if (v) { view = v.getAttribute("data-view"); try { localStorage.setItem("apd.view", view); } catch (err) {} render(); return; }
     var t = e.target.closest("[data-appr]");
