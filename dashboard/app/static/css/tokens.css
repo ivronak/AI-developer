@@ -110,21 +110,22 @@
   color-scheme: dark;
 }
 
-/* ---- Theme "Dusk Violet" (2026-12-15; candidate 1 from the UI skills session; premium-SaaS violet, hue 250) ----
-   Brand = the ONE accent (primary actions, active state, links, focus). Never a status colour (green 142 / amber 26 / red 0 / info 221).
+/* ---- Theme "Ink on Bone" (2026-12-15; candidate 3 from the UI skills session; warm bone neutrals, ink as the one accent) ----
+   Brand = the ONE accent (primary actions, active state, links, focus). No hue, so it can never collide with a status colour.
+   The accent has no colour: "selected" is carried by --brand-soft, a 2 px ink marker and weight, and links must be underlined.
    Added next to the old --accent (ink) so pages can move over one at a time: login uses --brand first.
-   Earlier trials: Indigo #5b5bd6 (dark hover failed 4.5:1), Teal Ledger #0b7285 / dark #2aa5b8 (soft #e3f2f4 / #12292f, ink #0a6272 / #6fd0df). */
+   Earlier trials: Indigo #5b5bd6; Teal Ledger #0b7285 / #2aa5b8; Dusk Violet #5b45c7 / dark #6b55d9 (soft #efecfb / #241f3f, ink #4b37b0 / #b4a8f5, hover #4b37b0 / #5e49cf, dark label #f6f4ff). */
 :root {
-  --brand: #5b45c7; --brand-hover: #4b37b0; --brand-fg: #ffffff;
-  --brand-soft: #efecfb; --brand-ink: #4b37b0; --brand-ring: rgba(91, 69, 199, .45);
+  --brand: #26231f; --brand-hover: #3a3630; --brand-fg: #faf7f2;
+  --brand-soft: #ebe7df; --brand-ink: #26231f; --brand-ring: rgba(38, 35, 31, .45);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --brand: #6b55d9; --brand-hover: #5e49cf; --brand-fg: #f6f4ff;
-    --brand-soft: #241f3f; --brand-ink: #b4a8f5; --brand-ring: rgba(154, 136, 238, .5);
+    --brand: #e8e2d6; --brand-hover: #f4efe6; --brand-fg: #1a1814;
+    --brand-soft: #2a2721; --brand-ink: #e8e2d6; --brand-ring: rgba(232, 226, 214, .5);
   }
 }
 :root[data-theme="dark"] {
-  --brand: #6b55d9; --brand-hover: #5e49cf; --brand-fg: #f6f4ff;
-  --brand-soft: #241f3f; --brand-ink: #b4a8f5; --brand-ring: rgba(154, 136, 238, .5);
+  --brand: #e8e2d6; --brand-hover: #f4efe6; --brand-fg: #1a1814;
+  --brand-soft: #2a2721; --brand-ink: #e8e2d6; --brand-ring: rgba(232, 226, 214, .5);
 }

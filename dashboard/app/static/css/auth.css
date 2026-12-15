@@ -1,12 +1,12 @@
-/* Sign-in (redesign 2026-12-15) — theme Dusk Violet (violet-tinted neutrals + deep violet), skills aidash-design + modern-ui-ux.
+/* Sign-in (redesign 2026-12-15) — theme Ink on Bone (warm bone neutrals + ink accent), skills aidash-design + modern-ui-ux.
    Two columns on wide screens (form | showcase with the Lottie animation), one column on phones.
    Only tokens; the soft-dark neutrals below are scoped to this page until the whole app moves over. */
-.lg { --lg-r: 12px; --bg: #f5f4f7; --surface: #ffffff; --surface-2: #f7f6fa; --line: #e6e3ec; --line-strong: #d3cfdc; --fg: #1b1a22; --muted: #55525f; --faint: #6c6977;
+.lg { --lg-r: 12px; --bg: #f1eee8; --surface: #fbf9f5; --surface-2: #f5f2ec; --line: #e3ded5; --line-strong: #cfc8bc; --fg: #1f1d1a; --muted: #57534c; --faint: #6e6a62;
   background: var(--bg); color: var(--fg); margin: 0; font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .lg { --bg: #110f16; --surface: #181620; --surface-2: #201d2a; --line: #2e2a3a; --line-strong: #403b50; --fg: #e9e7f0; --muted: #aeaabb; --faint: #8d899b; }
+  :root:not([data-theme="light"]) .lg { --bg: #12110f; --surface: #181714; --surface-2: #201e1a; --line: #2f2c27; --line-strong: #403c35; --fg: #ece8e0; --muted: #b0aa9f; --faint: #8f897e; }
 }
-:root[data-theme="dark"] .lg { --bg: #110f16; --surface: #181620; --surface-2: #201d2a; --line: #2e2a3a; --line-strong: #403b50; --fg: #e9e7f0; --muted: #aeaabb; --faint: #8d899b; }
+:root[data-theme="dark"] .lg { --bg: #12110f; --surface: #181714; --surface-2: #201e1a; --line: #2f2c27; --line-strong: #403c35; --fg: #ece8e0; --muted: #b0aa9f; --faint: #8f897e; }
 
 .lg-skip { position: absolute; left: 12px; top: -48px; z-index: 10; padding: 8px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line-strong); color: var(--fg); font-size: 13px; text-decoration: none; }
 .lg-skip:focus { top: 12px; box-shadow: 0 0 0 3px var(--brand-ring); outline: none; }
@@ -75,7 +75,8 @@
 
 .lg-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13.5px; }
 .lg-link { background: none; border: 0; padding: 4px 0; font: 500 13.5px var(--font-ui); color: var(--brand-ink); text-decoration: none; cursor: pointer; border-radius: 6px; }
-.lg-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lg-link { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+.lg-link:hover { text-decoration-color: currentColor; }
 .lg-link:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
 
 .lg-msg { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; border-radius: var(--lg-r); font-size: 13.5px; line-height: 1.5; border: 1px solid transparent; }
