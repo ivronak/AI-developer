@@ -57,6 +57,10 @@
           <dd>{% if commit %}<code class="po-code">{{ commit }}</code><button class="po-copy" type="button" data-copy-v="{{ commit }}" data-copy-msg="Commit copied." title="Copy the commit" aria-label="Copy the commit">{{ icon('copy') }}</button>{% else %}<span class="po-none">—</span>{% endif %}</dd></div>
         <div><dt>Last deploy</dt><dd>{{ r.last_deploy.created_at|ago if r.last_deploy else "Never from here" }}</dd></div>
         <div><dt>Checked</dt><dd>{% if not p.monitor_enabled %}Not watched{% elif live.last_check_at %}{{ live.last_check_at|ago }}{% else %}Waiting{% endif %}</dd></div>
+        {% if owner and p.monitor_enabled %}
+        <div><dt>Page text</dt><dd>{% if text_off %}Not compared{% else %}Compared{% endif %}
+          <form method="post" action="{{ url_for('projects.page_watch', project_id=p.id) }}" class="po-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="watch" value="{{ '1' if text_off else '0' }}"><button class="po-link-b" type="submit" title="{{ 'Compare the home page text again' if text_off else 'For a site whose home page changes by itself (a job list, news). Up / down watching stays on.' }}">{{ "Turn on" if text_off else "Stop" }}</button></form></dd></div>
+        {% endif %}
       </dl>
       {% else %}
       <div class="po-empty"><strong>No live address yet</strong><span>Add it in Settings to watch the site.</span>

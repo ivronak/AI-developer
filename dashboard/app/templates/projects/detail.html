@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=8) }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/project.js') }}" defer></script>{% endblock %}
 {% macro pill(c) %}{% set si = status_info(c) %}<span class="pill{% if si[1] %} pill-{{ si[1] }}{% endif %}">{{ si[0] }}</span>{% endmacro %}
 {% block content %}
@@ -36,6 +36,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <span class="hint">Was this change expected (e.g. the client edited the page)?</span>
         <button class="btn btn-sm" type="submit">This change is OK</button>
+        <button class="btn btn-sm" type="submit" formaction="{{ url_for('projects.page_watch', project_id=p.id) }}" name="watch" value="0" title="For a site whose home page changes by itself (a job list, news). Up / down watching stays on.">Stop watching the page text</button>
         {% if live %}<a class="btn btn-sm" href="{{ live.url }}" target="_blank" rel="noopener">{{ icon('ext') }}Look at the live site</a>{% endif %}
       </form>
     {% endif %}

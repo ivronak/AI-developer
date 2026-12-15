@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/pl.css', v=5) }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/pl.css', v=7) }}">{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='vendor/lottie/lottie_light.min.js') }}" defer></script><script src="{{ url_for('static', filename='js/projects.js', v=3) }}" defer></script>{% endblock %}
 {% macro ago_of(dt) %}{{ dt|ago if dt else "Never" }}{% endmacro %}
 {% block content %}
@@ -27,7 +27,7 @@
 
   <section class="pl-bento" aria-label="Fleet health">
     <article class="pl-tile pl-hero s-{{ overall }}">
-      <div class="pl-bot" id="pl-bot" data-src="{{ url_for('static', filename='anim/fleet-bot.json', v=1) }}" aria-hidden="true"></div>
+      <div class="pl-bot" id="pl-bot" data-src="{{ url_for('static', filename='anim/fleet-bot.json', v=3) }}" aria-hidden="true"></div>
       <div class="pl-hero-top"><span class="pl-badge s-{{ overall }}">{{ icon('check' if overall == 'ok' else 'alert') }}</span><span class="pl-eyebrow">Fleet health</span></div>
       <div class="pl-hero-t">{% if n_bad %}{{ n_bad }} site{{ "s" if n_bad != 1 }} down{% elif n_warn %}{{ n_warn }} need{{ "" if n_warn != 1 else "s" }} attention{% else %}All systems healthy{% endif %}</div>
       <p class="pl-hero-s">{{ n_ok }} of {{ n_all }} projects are healthy{% if n_bad or n_warn %}. Pick a tile or a bar to see which.{% endif %}</p>

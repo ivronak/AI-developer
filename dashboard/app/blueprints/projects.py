@@ -101,6 +101,7 @@ def detail(project_id):
                 "cur": db.session.get(ClaudeAccount, ts["account_id"]) if ts and ts.get("account_id") else None,
                 "accounts": cc_logins.accounts(), "port": terminal.PORT}
     return render_template("projects/detail.html", page="projects", crumb=p.name, title=p.name, p=p, r=r, term=term, recent_activity=recent_activity,
+                           text_off=__import__("app.monitor", fromlist=["x"]).text_watch_off(p),
                            hide_old=old_flow_hidden(p),
                            app_builds=app_builds, qr=mobile.qr_svg,
                            open_questions=open_questions, app_todo=mobile.needs_build(p, current),
@@ -283,6 +284,21 @@ def save_details(project_id):
         return redirect(url_for("projects.detail", project_id=p.id) + "#deploys")
     flash("Project details saved.", "ok")
     return redirect(url_for("projects.detail", project_id=p.id) + "#settings")
+
+
+@bp.post("/projects/<int:project_id>/page-watch")
+@login_required
+@owner_required
+def page_watch(project_id):
+    """Stop / start comparing the home page text (up / down watching stays on). For a site whose home page changes by itself."""
+    from app import monitor
+    p = project_or_404(project_id)
+    off = request.form.get("watch") == "0"
+    monitor.set_text_watch(p, off)
+    log("Monitor", project_id=p.id, details="Home page text is no longer compared" if off else "Home page text is compared again")
+    db.session.commit()
+    flash("The home page text is no longer watched; up / down watching goes on." if off else "The home page text is watched again.", "ok")
+    return redirect(url_for("projects.detail", project_id=p.id))
 
 
 @bp.post("/projects/<int:project_id>/accept-page")

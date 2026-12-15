@@ -216,15 +216,20 @@ a.pl-card:focus-visible { outline: none; box-shadow: var(--focus); }
 .pl-bot svg { display: block; width: 100%; height: 100%; }
 .pl-hero-top, .pl-hero-t, .pl-hero-s, .pl-hero .pl-h-bar { position: relative; z-index: 1; }
 .pl-bot .lt-shadow path { fill: color-mix(in srgb, var(--support) 12%, transparent); }
-.pl-bot .lt-bot path { fill: var(--support); }
+.pl-bot .lt-bot path, .pl-bot .lt-arm path { fill: var(--brand); }
+.pl-bot .lt-leg path { fill: color-mix(in srgb, var(--brand) 78%, #000); }
+.pl-bot .lt-ant path, .pl-bot .lt-eye path { fill: var(--support); }
 .pl-bot .lt-face path { fill: var(--surface); }
-.pl-bot .lt-eye path { fill: var(--support); }
+.pl-bot .lt-cheek path { fill: color-mix(in srgb, var(--brand) 22%, var(--surface)); }
 .pl-bot [class*="lt-m-"] path { stroke: var(--support); }
-.pl-bot .lt-m-warn, .pl-bot .lt-m-bad { display: none !important; }
+.pl-bot .lt-m-warn, .pl-bot .lt-m-bad, .pl-bot .lt-drop { display: none !important; }
 .pl-hero.s-warn .pl-bot .lt-m-ok, .pl-hero.s-bad .pl-bot .lt-m-ok { display: none !important; }
-.pl-hero.s-warn .pl-bot .lt-m-warn { display: inline !important; }
+.pl-hero.s-warn .pl-bot .lt-m-warn, .pl-hero.s-warn .pl-bot .lt-drop { display: inline !important; }
 .pl-hero.s-bad .pl-bot .lt-m-bad { display: inline !important; }
 .pl-bot .lt-lamp path { fill: var(--ok); }
+.pl-hero.s-warn .pl-bot .lt-lamp path { fill: var(--warn); }
+.pl-hero.s-bad .pl-bot .lt-lamp path { fill: var(--bad); }
+.pl-bot .lt-drop path { fill: var(--warn); }
 .pl-hero.s-warn .pl-bot .lt-lamp path { fill: var(--warn); }
 .pl-hero.s-bad .pl-bot .lt-lamp path { fill: var(--bad); }
 @container pl (max-width: 760px) { .pl-bot { display: none; } }

@@ -379,6 +379,26 @@ with app.app_context():
     ok(not pw.incident, "accepting the change clears the red")
     answers += [(200, 100, page_hacked)]
     ok(mon.check(pw) == "ok", "the accepted page is now normal")
+    # a site whose home page changes by itself (a job list): the owner stops the text comparison, up / down watching stays
+    page_b = "<html><title>CRM</title><body>Another page entirely, new jobs today</body></html>"
+    page_c = "<html><title>CRM</title><body>Yet another page, other jobs now</body></html>"
+    c.post(f"/projects/{pw.id}/page-watch", data={"watch": "0"})
+    db.session.refresh(pw)
+    ok(mon.text_watch_off(pw) and b"Not compared" in c.get(f"/projects/{pw.id}").data, "the owner can stop comparing the home page text; the Live site card says so")
+    answers += [(200, 100, page_b), (200, 100, page_c), (200, 100, page_b)]
+    n_pc = len(sent_msgs)
+    r3 = [mon.check(pw), mon.check(pw), mon.check(pw)]
+    ok(r3 == ["ok", "ok", "ok"] and not pw.incident and len(sent_msgs) == n_pc and pw.env("live").page_hash is None, "text watch off: a page that keeps changing never raises 'changed'")
+    answers += [(503, 300, ""), (503, 300, "")]
+    mon.check(pw)
+    ok(mon.check(pw) == "down", "text watch off: a down site is still caught")
+    answers += [(200, 100, page_b)]
+    mon.check(pw)
+    ok(dv.post(f"/projects/{pw.id}/page-watch", data={"watch": "1"}).status_code in (302, 403, 404) and mon.text_watch_off(pw), "a developer cannot switch the text watch")
+    c.post(f"/projects/{pw.id}/page-watch", data={"watch": "1"})
+    db.session.refresh(pw)
+    answers += [(200, 100, page_b)]
+    ok(not mon.text_watch_off(pw) and mon.check(pw) == "ok" and pw.env("live").page_hash, "text watch on again: the next look becomes the normal page")
     ok(Project.query.filter_by(monitor_enabled=True).count() == 1, "demo projects (made-up addresses) are not watched")
     answers += [(200, 90, page_hacked)]
     res = mon.run_all()

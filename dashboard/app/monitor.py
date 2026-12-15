@@ -1,7 +1,7 @@
 """Uptime + page-change monitor (F15). Every 5 minutes (`flask monitor`, a timer on the server) each watched project's
 live site is opened once:
 - no answer / 5xx twice in a row → incident "Live site down" (red) + alert; when it answers again → cleared + alert
-- the home page's visible text differs from the last good fingerprint twice in a row → "Home page changed unexpectedly"
+- (unless the owner turned the text comparison off for that project: `monitor_text_off`, for sites whose home page changes by itself) the home page's visible text differs from the last good fingerprint twice in a row → "Home page changed unexpectedly"
   (red) + alert. A Go Live, or the owner's "This change is OK" button, takes a new fingerprint.
 The checker never changes anything on the client's server — it only reads the home page."""
 import hashlib
@@ -44,6 +44,32 @@ def fingerprint(html):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+TEXT_OFF_KEY = "monitor_text_off"          # setting: ids of projects whose home page text is NOT compared (a job list, a news feed: it changes by itself)
+
+
+def text_watch_off(project):
+    from app.models.setting import get_setting
+    ids = get_setting(TEXT_OFF_KEY)
+    return isinstance(ids, list) and project.id in ids
+
+
+def set_text_watch(project, off):
+    """Turn the home-page-text comparison off / on for one project. Up / down watching is not touched. Turning it off clears a red 'changed' state."""
+    from app.models.setting import get_setting, set_setting
+    ids = [i for i in (get_setting(TEXT_OFF_KEY) or []) if isinstance(i, int)]
+    if off and project.id not in ids:
+        ids.append(project.id)
+    if not off:
+        ids = [i for i in ids if i != project.id]
+    set_setting(TEXT_OFF_KEY, ids)
+    live = project.env("live")
+    if live is not None:
+        live.page_hash, live.page_change_count = None, 0        # on again = the next look is the new good version
+    if off and project.incident == CHANGE_TEXT:
+        project.incident, project.incident_at = "", None
+    db.session.commit()
+
+
 def _minutes(since):
     return max(1, int((now() - since).total_seconds() // 60)) if since else 0
 
@@ -80,6 +106,10 @@ def check(project):
         db.session.commit()
         raise_alert("back_up", f"{project.name}: live site is back up", project)
 
+    if text_watch_off(project):
+        live.page_hash, live.page_change_count = None, 0
+        db.session.commit()
+        return "ok"
     fp = fingerprint(html)
     if not live.page_hash:
         live.page_hash = fp                                  # first look: this is the good version
