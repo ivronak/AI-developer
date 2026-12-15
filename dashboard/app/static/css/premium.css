@@ -1,7 +1,7 @@
 /* Premium layer (2026-12-15), now in the Clay Studio identity: solid surfaces, warm layered shadows, hover lift, motion. No gradients, no blur.
    Tokens come from tokens.css; everything off under prefers-reduced-motion. */
 /* ---- panel: solid surface with a violet edge and a soft layered shadow (no gradients, no blur) ---- */
-main.page { position: relative; background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-card); animation: fx-page .38s var(--ease) both; }
+main.page { position: relative; background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-card); animation: fx-page .38s var(--ease) backwards; }
 
 /* ---- shell: glass search, gradient active pill, branded avatar ---- */
 .side-search { background: var(--surface); border-color: var(--line); transition: border-color .15s, box-shadow .15s; }
@@ -23,7 +23,7 @@ a.pl-card:hover, .po-card:hover { transform: translateY(-2px); box-shadow: var(-
 a.pl-card:hover, .po-card:hover, .pl-stat:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); border-color: color-mix(in srgb, var(--brand) 38%, var(--line)); }
 .pl-tile { transition: transform .22s var(--ease), box-shadow .22s var(--ease), border-color .22s; box-shadow: var(--shadow-card); }
 .pl-h-dot, .po-live .po-hero, .po-sync .po-headline { position: relative; }
-.pl-seg { transform-origin: left; animation: fx-grow .9s var(--ease) .3s both; }
+.pl-seg { transform-origin: left; animation: fx-grow .9s var(--ease) .3s backwards; }
 
 /* ---- buttons / chips ---- */
 .btn-primary, .pl-chip[aria-pressed="true"], .ov-pg-btn.is-on { background: var(--brand); border-color: var(--brand); color: var(--brand-fg);
@@ -39,18 +39,18 @@ a.pl-row:hover { background: color-mix(in srgb, var(--brand) 6%, var(--surface))
 .pl-row .pav, .pl-card .pav, .po-av { box-shadow: 0 4px 10px -6px rgba(35, 29, 24, .4); }
 
 /* ---- motion (first paint stagger; filters replay it quickly) ---- */
-@keyframes fx-page { from { opacity: 0; transform: translateY(6px); } }
+@keyframes fx-page { from { opacity: 0; } }
 @keyframes fx-up { from { opacity: 0; transform: translateY(14px); } }
 @keyframes fx-grow { from { transform: scaleX(0); } }
 @keyframes fx-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 40%, transparent); } 70%, 100% { box-shadow: 0 0 0 9px transparent; } }
-.pl-head { animation: fx-up .5s var(--ease) both; }
-.pl-tile { animation: fx-up .55s var(--ease) both; }
+.pl-head { animation: fx-up .5s var(--ease) backwards; }
+.pl-tile { animation: fx-up .55s var(--ease) backwards; }
 .pl-bento > .pl-tile:nth-child(1) { animation-delay: .04s; } .pl-bento > .pl-tile:nth-child(2) { animation-delay: .10s; } .pl-bento > .pl-tile:nth-child(3) { animation-delay: .16s; } .pl-bento > .pl-tile:nth-child(4) { animation-delay: .22s; } .pl-bento > .pl-tile:nth-child(5) { animation-delay: .28s; }
-.pl-body { animation: fx-up .55s var(--ease) .3s both; }
-.po-head { animation: fx-up .5s var(--ease) both; }
-.po-card { animation: fx-up .55s var(--ease) both; }
+.pl-body { animation: fx-up .55s var(--ease) .3s backwards; }
+.po-head { animation: fx-up .5s var(--ease) backwards; }
+.po-card { animation: fx-up .55s var(--ease) backwards; }
 .po-grid > .po-card:nth-child(1) { animation-delay: .08s; } .po-grid > .po-card:nth-child(2) { animation-delay: .16s; } .po-grid > .po-card:nth-child(3) { animation-delay: .24s; }
-.pl-row, .pl-card { animation: fx-up .42s var(--ease) both; animation-delay: calc(var(--i, 0) * 26ms + 180ms); }
+.pl-row, .pl-card { animation: fx-up .42s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 26ms + 180ms); }
 .pl-row:nth-child(2), .pl-card:nth-child(1) { --i: 0; }
 .pl-row:nth-child(3), .pl-card:nth-child(2) { --i: 1; }
 .pl-row:nth-child(4), .pl-card:nth-child(3) { --i: 2; }
@@ -65,7 +65,7 @@ a.pl-row:hover { background: color-mix(in srgb, var(--brand) 6%, var(--surface))
 .pl-row:nth-child(13), .pl-card:nth-child(12) { --i: 11; }
 .pl-row:nth-child(14), .pl-card:nth-child(13) { --i: 12; }
 .pl-row:nth-child(15), .pl-card:nth-child(14) { --i: 13; }
-.pl-side .pl-panel:nth-child(2) { animation: fx-up .55s var(--ease) .26s both; }
+.pl-side .pl-panel:nth-child(2) { animation: fx-up .55s var(--ease) .26s backwards; }
 @media (prefers-reduced-motion: reduce) {
   main.page, .pl-head, .pl-tile, .pl-body, .po-head, .po-card, .pl-row, .pl-card, .pl-seg, .pl-side .pl-panel { animation: none !important; }
   a.pl-card:hover, .po-card:hover, .pl-stat:hover, .pl-chip:hover, .pl-btn:hover, .btn-primary:hover, .inav:hover { transform: none; }
