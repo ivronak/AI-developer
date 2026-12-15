@@ -1,12 +1,7 @@
-/* Sign-in (redesign 2026-12-15) — theme Dusk Violet (violet-tinted neutrals + deep violet), skills aidash-design + modern-ui-ux.
+/* Sign-in (redesign 2026-12-15) — identity Clay Studio (terracotta + sand), skills aidash-design + modern-ui-ux.
    Two columns on wide screens (form | showcase with the Lottie animation), one column on phones.
    Only tokens; the soft-dark neutrals below are scoped to this page until the whole app moves over. */
-.lg { --lg-r: 12px; --bg: #f5f4f7; --surface: #ffffff; --surface-2: #f7f6fa; --line: #e6e3ec; --line-strong: #d3cfdc; --fg: #1b1a22; --muted: #55525f; --faint: #6c6977;
-  background: var(--bg); color: var(--fg); margin: 0; font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .lg { --bg: #110f16; --surface: #181620; --surface-2: #201d2a; --line: #2e2a3a; --line-strong: #403b50; --fg: #e9e7f0; --muted: #aeaabb; --faint: #8d899b; }
-}
-:root[data-theme="dark"] .lg { --bg: #110f16; --surface: #181620; --surface-2: #201d2a; --line: #2e2a3a; --line-strong: #403b50; --fg: #e9e7f0; --muted: #aeaabb; --faint: #8d899b; }
+.lg { --lg-r: 10px; background: var(--bg); color: var(--fg); margin: 0; font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
 
 .lg-skip { position: absolute; left: 12px; top: -48px; z-index: 10; padding: 8px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line-strong); color: var(--fg); font-size: 13px; text-decoration: none; }
 .lg-skip:focus { top: 12px; box-shadow: 0 0 0 3px var(--brand-ring); outline: none; }
@@ -99,14 +94,10 @@
 
 .lg-foot { max-width: 420px; width: 100%; text-align: center; font-size: 12.5px; line-height: 1.5; color: var(--faint); }
 
-/* ---- showcase side: the illustration panel (art style: deep violet, layered white cards with soft shadows, quiet dot pattern) ---- */
-.lg-show { --art-a: #34278f; --art-b: #5b45c7; order: -1; margin: 12px 12px 0; padding: 14px; border-radius: 22px; background: var(--art-a); color: #fff;
+/* ---- showcase side (Clay Studio): sand panel, a clay sun, the lock animation in the identity's colours ---- */
+.lg-show { order: -1; margin: 12px 12px 0; padding: 14px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--line); color: var(--fg);
   display: grid; place-items: center; overflow: hidden; position: relative; isolation: isolate; }
-:root[data-theme="dark"] .lg-show { --art-a: #231c5c; --art-b: #3d3194; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lg-show { --art-a: #231c5c; --art-b: #3d3194; } }
-.lg-show::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: radial-gradient(rgba(255, 255, 255, .16) 1px, transparent 1.3px); background-size: 24px 24px;
-  -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 20%, transparent 78%); mask-image: radial-gradient(ellipse at 50% 45%, #000 20%, transparent 78%); }
-.lg-show::after { content: ""; position: absolute; z-index: -1; width: 560px; height: 560px; right: -190px; top: -210px; border-radius: 50%; background: rgba(255, 255, 255, .07); }
+.lg-show::after { content: ""; position: absolute; z-index: -1; width: 420px; height: 420px; right: -150px; top: -170px; border-radius: 50%; background: var(--brand-soft); }
 .lg-anim { width: 100%; max-width: 172px; aspect-ratio: 1; }
 .lg-anim svg { display: block; width: 100%; height: 100%; }
 .lg-copy { display: none; }
@@ -114,23 +105,21 @@
   .lg-show { order: 0; margin: 12px 12px 12px 0; padding: 40px; align-content: center; gap: 26px; min-height: calc(100dvh - 24px); }
   .lg-anim { max-width: 420px; }
   .lg-copy { display: grid; gap: 16px; max-width: 420px; }
-  .lg-copy h2 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -.02em; color: #fff; }
+  .lg-copy h2 { margin: 0; font-size: 30px; line-height: 1.15; color: var(--fg); }
   .lg-copy ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 11px; }
-  .lg-copy li { display: flex; gap: 11px; align-items: flex-start; font-size: 14.5px; line-height: 1.5; color: rgba(255, 255, 255, .84); }
-  .lg-copy li svg { width: 18px; height: 18px; flex: none; margin-top: 2px; color: #c9bfff; }
+  .lg-copy li { display: flex; gap: 11px; align-items: flex-start; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+  .lg-copy li svg { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--brand-ink); }
   .lg-side { padding: 32px 40px; }
 }
-/* animation colours: fixed art palette (the panel is dark violet in both modes); layers carry these classes, see static/anim/login-lock.json */
-.lg-anim .lt-disc path { fill: rgba(255, 255, 255, .09); }
-.lg-anim .lt-ring path { stroke: rgba(255, 255, 255, .5); }
-.lg-anim .lt-surface { filter: drop-shadow(0 14px 22px rgba(14, 8, 52, .38)); }
-.lg-anim .lt-surface path { fill: #ffffff; }
-.lg-anim .lt-line path { fill: #d8d2f2; }
-.lg-anim .lt-line-stroke path { stroke: #e4dff7; }
-.lg-anim .lt-brand path { fill: #5b45c7; }
-.lg-anim .lt-brand-stroke path { stroke: #5b45c7; }
-.lg-anim .lt-orb path { fill: #c9bfff; }
-.lg-anim .lt-ok path { fill: #22c55e; }
+.lg-anim .lt-disc path { fill: color-mix(in srgb, var(--support) 7%, transparent); }
+.lg-anim .lt-ring path { stroke: color-mix(in srgb, var(--support) 40%, transparent); }
+.lg-anim .lt-surface path { fill: var(--surface); }
+.lg-anim .lt-line path { fill: var(--line-strong); }
+.lg-anim .lt-line-stroke path { stroke: var(--line-strong); }
+.lg-anim .lt-brand path { fill: var(--brand); }
+.lg-anim .lt-brand-stroke path { stroke: var(--brand); }
+.lg-anim .lt-orb path { fill: var(--support); }
+.lg-anim .lt-ok path { fill: var(--ok); }
 .lg-anim .lt-on path { stroke: #fff; }
 
 @media (prefers-reduced-motion: reduce) { .lg-card { animation: none; } .lg *, .lg *::before { transition: none !important; } }

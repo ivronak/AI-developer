@@ -1,14 +1,14 @@
 /* Layout: Vercel-style console — fixed left sidebar on desktop (240px), main area with a 300px side column + project grid;
    phones get a top bar + bottom tab bar and one column. Monochrome UI, colour only for status. */
 :root {
-  --bg: #f5f4f7;
-  --surface: #ffffff;
-  --surface-2: #f7f6fa;
-  --line: #e6e3ec;
-  --line-strong: #d3cfdc;
-  --fg: #1b1a22;
-  --muted: #55525f;
-  --faint: #6c6977;
+  --bg: #f3ece2;
+  --surface: #fbf7f0;
+  --surface-2: #f6efe4;
+  --line: #e4d9c9;
+  --line-strong: #cfc1ab;
+  --fg: #231d18;
+  --muted: #5c5046;
+  --faint: #75685c;
 
   /* primary actions: indigo; project cards get their own hue (see colour layers below) */
   --accent: var(--brand);
@@ -18,20 +18,21 @@
 
   /* health (semantic) */
   --ok: #15803d;
-  --ok-soft: #f0fdf4;
-  --warn: #b45309;
-  --warn-soft: #fffbeb;
-  --bad: #dc2626;
-  --bad-soft: #fef2f2;
+  --ok-soft: #e7f3e6;
+  --warn: #8a6700;
+  --warn-soft: #f7efd2;
+  --bad: #be123c;
+  --bad-soft: #f9e4e6;
   --info: #2563eb;
-  --info-soft: #eff6ff;
+  --info-soft: #e6eefb;
 
-  --shadow: 0 1px 2px rgba(0, 0, 0, .04);
-  --shadow-pop: 0 8px 24px rgba(0, 0, 0, .10), 0 0 0 1px rgba(0, 0, 0, .04);
+  --shadow: 0 1px 0 rgba(35, 29, 24, .05);
+  --shadow-pop: 0 14px 32px -12px rgba(35, 29, 24, .35);
   --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--brand-ring);
 
-  --font-ui: "Geist", -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-ui: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-display: "Fraunces", Georgia, serif;
 
   --r-sm: 6px;
   --r-md: 8px;
@@ -48,28 +49,28 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #110f16;
-    --surface: #181620;
-    --surface-2: #201d2a;
-    --line: #2e2a3a;
-    --line-strong: #403b50;
-    --fg: #e9e7f0;
-    --muted: #aeaabb;
-    --faint: #8d899b;
+    --bg: #15110e;
+    --surface: #1c1713;
+    --surface-2: #251e19;
+    --line: #352c25;
+    --line-strong: #483c32;
+    --fg: #efe6da;
+    --muted: #b8aa9a;
+    --faint: #968878;
     --accent: var(--brand);
     --accent-soft: var(--brand-soft);
     --accent-fg: var(--brand-fg);
     --link: var(--brand-ink);
     --ok: #4ade80;
-    --ok-soft: #0e2a1a;
-    --warn: #fbbf24;
-    --warn-soft: #2e2008;
-    --bad: #f87171;
-    --bad-soft: #321416;
+    --ok-soft: #16281a;
+    --warn: #f2c14e;
+    --warn-soft: #2c2310;
+    --bad: #fb7185;
+    --bad-soft: #33171c;
     --info: #60a5fa;
-    --info-soft: #0f2238;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .4);
-    --shadow-pop: 0 8px 30px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .06);
+    --info-soft: #142238;
+    --shadow: none;
+    --shadow-pop: 0 0 0 1px #483c32, 0 18px 40px -14px rgba(0, 0, 0, .6);
     --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--brand-ring);
     --band-s: 8%; --band-l: 14%;
   --tint-s: 8%; --tint-l: 20%;
@@ -80,28 +81,28 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #110f16;
-  --surface: #181620;
-  --surface-2: #201d2a;
-  --line: #2e2a3a;
-  --line-strong: #403b50;
-  --fg: #e9e7f0;
-  --muted: #aeaabb;
-  --faint: #8d899b;
+  --bg: #15110e;
+  --surface: #1c1713;
+  --surface-2: #251e19;
+  --line: #352c25;
+  --line-strong: #483c32;
+  --fg: #efe6da;
+  --muted: #b8aa9a;
+  --faint: #968878;
   --accent: var(--brand);
   --accent-soft: var(--brand-soft);
   --accent-fg: var(--brand-fg);
   --link: var(--brand-ink);
   --ok: #4ade80;
-  --ok-soft: #0e2a1a;
-  --warn: #fbbf24;
-  --warn-soft: #2e2008;
-  --bad: #f87171;
-  --bad-soft: #321416;
+  --ok-soft: #16281a;
+  --warn: #f2c14e;
+  --warn-soft: #2c2310;
+  --bad: #fb7185;
+  --bad-soft: #33171c;
   --info: #60a5fa;
-  --info-soft: #0f2238;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .4);
-  --shadow-pop: 0 8px 30px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .06);
+  --info-soft: #142238;
+  --shadow: none;
+  --shadow-pop: 0 0 0 1px #483c32, 0 18px 40px -14px rgba(0, 0, 0, .6);
   --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--brand-ring);
   --band-s: 8%; --band-l: 14%;
   --tint-s: 8%; --tint-l: 20%;
@@ -110,21 +111,33 @@
   color-scheme: dark;
 }
 
-/* ---- Theme "Dusk Violet" (2026-12-15; candidate 1 from the UI skills session; premium-SaaS violet, hue 250) ----
-   Brand = the ONE accent (primary actions, active state, links, focus). Never a status colour (green 142 / amber 26 / red 0 / info 221).
-   Added next to the old --accent (ink) so pages can move over one at a time: login uses --brand first.
-   Earlier trials: Indigo #5b5bd6; Teal Ledger #0b7285 / #2aa5b8; Ink on Bone #26231f / #e8e2d6 (no hue: looked colourless to the owner). */
+/* ---- Identity "Clay Studio" (2026-12-15; owner picked #1 of 4; from the UI_skills session) ----
+   Terracotta accent + ink-brown support on warm sand/paper. Status set retuned away from clay: warn = olive-gold, bad = crimson, status is ALWAYS icon + word.
+   Clay is never used for status (pills, dots, alerts); it is for the primary button, selected marker, links, focus.
+   Display font Fraunces (headings, key numbers), UI Instrument Sans, mono JetBrains Mono. Earlier trials: Indigo, Teal Ledger, Ink on Bone, Dusk Violet. */
 :root {
-  --brand: #5b45c7; --brand-hover: #4b37b0; --brand-fg: #ffffff;
-  --brand-soft: #efecfb; --brand-ink: #4b37b0; --brand-ring: rgba(91, 69, 199, .45);
+  --brand: #b4532f; --brand-hover: #9a4424; --brand-fg: #fffaf3;
+  --brand-soft: #f6e2d6; --brand-ink: #9a4424; --brand-ring: rgba(180, 83, 47, .45);
+  --support: #2f2620; --input-border: #8c7d69;
+  --ok-ink: #166534; --warn-ink: #6b5000; --bad-ink: #9f1239; --info-ink: #1e40af;
+  --shadow-card: 0 1px 0 rgba(35, 29, 24, .05), 0 8px 18px -10px rgba(35, 29, 24, .22);
+  --shadow-hover: 0 1px 0 rgba(35, 29, 24, .06), 0 14px 26px -12px rgba(35, 29, 24, .32);
+  --edge: var(--line);
+  --ease: cubic-bezier(.22, .8, .3, 1);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --brand: #6b55d9; --brand-hover: #5e49cf; --brand-fg: #f6f4ff;
-    --brand-soft: #241f3f; --brand-ink: #b4a8f5; --brand-ring: rgba(154, 136, 238, .5);
+    --brand: #d0704a; --brand-hover: #dd8461; --brand-fg: #1c0f09;
+    --brand-soft: #35211a; --brand-ink: #eb9a7a; --brand-ring: rgba(221, 132, 97, .55);
+    --support: #efe6da; --input-border: #7a6b5b;
+    --ok-ink: #4ade80; --warn-ink: #f2c14e; --bad-ink: #fb7185; --info-ink: #60a5fa;
+    --shadow-card: none; --shadow-hover: 0 0 0 1px #483c32;
   }
 }
 :root[data-theme="dark"] {
-  --brand: #6b55d9; --brand-hover: #5e49cf; --brand-fg: #f6f4ff;
-  --brand-soft: #241f3f; --brand-ink: #b4a8f5; --brand-ring: rgba(154, 136, 238, .5);
+  --brand: #d0704a; --brand-hover: #dd8461; --brand-fg: #1c0f09;
+  --brand-soft: #35211a; --brand-ink: #eb9a7a; --brand-ring: rgba(221, 132, 97, .55);
+  --support: #efe6da; --input-border: #7a6b5b;
+  --ok-ink: #4ade80; --warn-ink: #f2c14e; --bad-ink: #fb7185; --info-ink: #60a5fa;
+  --shadow-card: none; --shadow-hover: 0 0 0 1px #483c32;
 }
