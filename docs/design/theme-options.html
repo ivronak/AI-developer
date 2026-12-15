@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>AI Dashboard theme options</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9e9ec;font:14px/1.5 "Geist",-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#18181b;padding:28px}
+h1{font-size:22px;margin:0 0 4px;letter-spacing:-.015em}
+.lead{color:#52525b;margin:0 0 22px;max-width:860px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.cell h2{font-size:13px;margin:0 0 8px;color:#52525b;font-weight:600;letter-spacing:.02em}
+.cell h2 b{color:#18181b}
+/* ---- theme tokens ---- */
+.t{--ok:#15803d;--ok-soft:#f0fdf4;--warn:#b45309;--warn-soft:#fffbeb;--bad:#dc2626;--info:#2563eb;
+   --bg:#f4f4f5;--surface:#fff;--surface-2:#f6f6f7;--line:#e4e4e7;--line-strong:#d4d4d8;--fg:#18181b;--muted:#52525b;--faint:#6b6b73;}
+.t.dark{--bg:#09090b;--surface:#111113;--surface-2:#18181b;--line:#27272a;--line-strong:#3f3f46;--fg:#fafafa;--muted:#a1a1aa;--faint:#8b8b94;
+   --ok:#4ade80;--ok-soft:#0b2314;--warn:#fbbf24;--warn-soft:#2a1d05;--bad:#f87171;--info:#60a5fa}
+.a{--accent:#18181b;--accent-fg:#fff;--accent-soft:#f4f4f5;--link:#0b64d8}
+.a.dark{--accent:#fafafa;--accent-fg:#18181b;--accent-soft:#27272a;--link:#58a6ff}
+.b{--accent:#5b5bd6;--accent-fg:#fff;--accent-soft:#eef0fd;--link:#4a4ac4}
+.b.dark{--accent:#5b5bd6;--accent-fg:#fff;--accent-soft:#1d1e3f;--link:#a5a7f7}
+.c{--accent:#0969da;--accent-fg:#fff;--accent-soft:#ddf4ff;--link:#0969da}
+.c.dark{--accent:#1f6feb;--accent-fg:#fff;--accent-soft:#0c2d6b;--link:#58a6ff}
+/* ---- a miniature of the new project overview ---- */
+.panel{background:var(--bg);border-radius:16px;padding:10px;color:var(--fg)}
+.inner{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px}
+.head{display:flex;align-items:center;gap:12px}
+.av{width:44px;height:44px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);display:grid;place-items:center;font-weight:600;color:var(--muted)}
+.name{font-size:19px;font-weight:600;letter-spacing:-.015em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 8px;border-radius:999px;font-size:12px;font-weight:500;color:var(--ok);background:var(--ok-soft);border:1px solid color-mix(in srgb,var(--ok) 26%,transparent)}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.sub{font-size:12.5px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.chip{border:1px solid var(--line);border-radius:7px;padding:1px 8px;font-size:12px;background:var(--surface)}
+.btn{margin-left:auto;height:34px;padding:0 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-fg);font:500 13px inherit;font-family:inherit;display:inline-flex;align-items:center}
+.btn2{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface);color:var(--fg);font:500 12.5px inherit;font-family:inherit;display:inline-flex;align-items:center}
+.tabs{display:flex;gap:18px;margin:14px 0 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+.tabs span{padding:8px 0}.tabs .on{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--surface)}
+.lab{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.big{display:flex;justify-content:space-between;align-items:baseline}
+.st{font-size:18px;font-weight:600;color:var(--ok);display:flex;align-items:center;gap:8px}
+.num{font-size:22px;font-weight:600;letter-spacing:-.02em}.num small{font-size:11px;color:var(--faint);font-weight:500}
+.url{font:500 12px ui-monospace,Menlo,Consolas,monospace;color:var(--link)}
+.kv{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:7px 0 0;font-size:12px;color:var(--muted)}
+.kv code{font:500 11px ui-monospace,Menlo,monospace;background:var(--surface-2);padding:2px 6px;border-radius:5px;color:var(--fg)}
+.hl{display:flex;gap:8px;align-items:center;font-weight:600;font-size:15px;color:var(--fg)}.hl i{color:var(--warn);font-style:normal}
+.txt{font-size:12px;color:var(--muted);margin:-4px 0 0}
+.bk{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:7px 0 0;font-size:12.5px}
+.bk div{display:flex;align-items:center;gap:8px}.bk small{color:var(--faint);font-size:11px}
+.seg{display:flex;gap:3px}.seg i{flex:1;height:4px;border-radius:9px;background:var(--ok)}
+.sw{display:flex;gap:6px;margin-top:8px;font-size:11.5px;color:#52525b;align-items:center}
+.sw i{width:18px;height:18px;border-radius:5px;display:inline-block;border:1px solid rgba(0,0,0,.15)}
+.dark-label{margin-top:22px}
+</style></head><body>
+<h1>AI Dashboard — theme options</h1>
+<p class="lead">Same new project overview, three colour directions. Only the <b>accent</b> changes (primary button, active tab, links, focus). Everything else (greys, status green / amber / red, spacing, type) is shared. Top row = light, bottom row = dark.</p>
+
+<div class="grid" id="g"></div>
+
+<script>
+const themes=[
+ ['a','A · Graphite','Ink accent. Calm, Vercel / Linear-like. Safest, most "premium-neutral".',['#18181b','#f4f4f5','#0b64d8']],
+ ['b','B · Indigo','Soft indigo accent. A little more brand personality (Stripe / Linear feel). Good for a product.',['#5b5bd6','#eef0fd','#4a4ac4']],
+ ['c','C · Azure','Clear blue accent. Friendly, familiar, very readable (GitHub / Cloudflare feel).',['#0969da','#ddf4ff','#0969da']]
+];
+function panel(t,dark){
+ return `<div class="t ${t} ${dark?'dark':''} panel"><div class="inner">
+ <div class="head"><div class="av">IV</div><div><div class="name">Iv Vision Crm <span class="pill"><span class="dot"></span>Healthy</span></div>
+ <div class="sub"><span>ronak patel</span><span class="chip">ivronak/iv-vision-crm</span><span class="chip">JavaScript</span></div></div><span class="btn">Visit live site ↗</span></div>
+ <div class="tabs"><span class="on">Apps</span><span>Deploys</span><span>Settings</span></div>
+ <div class="cards">
+  <div class="card"><div class="lab">Live site</div><div class="big"><span class="st"><span class="dot"></span>Healthy</span><span class="num">36<small> ms</small></span></div>
+   <span class="url">↗ crm.ivinfotech.ca</span><div class="kv"><span>Live commit</span><code>da71256</code></div><div class="kv"><span>Last deploy</span><span>2 months ago</span></div></div>
+  <div class="card"><div class="lab">Code on live</div><div class="hl"><i>⚠</i>Live differs from main</div><p class="txt">3 files changed on the live server · main has 2 newer commits.</p>
+   <div style="display:flex;gap:6px;margin-top:auto"><span class="btn2">Check live now</span><span class="btn" style="margin:0;height:30px;font-size:12.5px;padding:0 12px">Commit &amp; push</span></div></div>
+ </div>
+ <div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between"><span class="lab">Backups</span><span style="font-size:11.5px;color:var(--ok);font-weight:500">All healthy</span></div>
+  <div class="seg"><i></i><i></i></div>
+  <div class="bk"><div><span class="dot" style="color:var(--ok)"></span><span>IV CRM database <small>Daily</small></span></div><span style="color:var(--muted)">92 min ago</span></div>
+  <div class="bk"><div><span class="dot" style="color:var(--ok)"></span><span>Full project <small>Manual</small></span></div><span style="color:var(--muted)">91 days ago</span></div></div>
+ </div></div>`;
+}
+const g=document.getElementById('g');
+for(const dark of [false,true]) for(const [t,name,desc,sw] of themes){
+  g.insertAdjacentHTML('beforeend',`<div class="cell"><h2><b>${name}</b> · ${dark?'dark':'light'}</h2>${panel(t,dark)}
+  <div class="sw"><i style="background:${sw[0]}"></i>accent <i style="background:${sw[1]}"></i>soft <i style="background:${sw[2]}"></i>link</div>
+  ${dark?'':`<div class="sw" style="margin-top:2px">${desc}</div>`}</div>`);
+}
+</script></body></html>
