@@ -80,3 +80,12 @@ h1, .pl-hero-t, .pl-n, .po-num { letter-spacing: -.01em; font-weight: 600; }
 .pl-hero-t { font-size: 36px; }
 .pl-chip[aria-pressed="true"], .btn-primary { border-radius: 8px; }
 :focus-visible { outline-color: var(--brand); }
+
+/* tabs: clay underline */
+.tabs button[role="tab"] { transition: color .15s, box-shadow .15s; }
+.tabs button[aria-selected="true"], #tabs button[aria-selected="true"] { color: var(--brand-ink); }
+.tabs button[aria-selected="true"]::after, #tabs button[aria-selected="true"]::after { background: var(--brand); }
+.tabs button[role="tab"]:hover { color: var(--fg); }
+/* empty states: the arches illustration (solid, tokens) */
+.arches { width: 132px; height: auto; display: block; margin-inline: auto; }
+.pl-empty .arches, .pl-mini .arches { margin-bottom: 8px; }

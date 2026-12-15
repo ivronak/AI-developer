@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/pl.css', v=1) }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/pl.css', v=2) }}">{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/projects.js', v=2) }}" defer></script>{% endblock %}
 {% macro ago_of(dt) %}{{ dt|ago if dt else "Never" }}{% endmacro %}
 {% block content %}
@@ -115,6 +115,7 @@
       </div>
 
       <div class="pl-empty" id="empty" {% if rows %}hidden{% endif %}>
+        <svg class="arches" viewBox="0 0 160 100" aria-hidden="true"><circle cx="118" cy="30" r="13" fill="var(--brand)"/><path d="M20 100V58a26 26 0 0 1 52 0v42z" fill="var(--support)"/><path d="M62 100V68a21 21 0 0 1 42 0v32z" fill="var(--line-strong)"/><path d="M96 100V76a17 17 0 0 1 34 0v24z" fill="var(--brand-soft)" stroke="var(--support)" stroke-width="2"/><rect y="97" width="160" height="3" fill="var(--support)"/></svg>
         <strong>No projects match</strong><span>Clear the search or pick another filter.</span>
         <button type="button" class="pl-btn" data-clear>Clear filters</button>
       </div>
@@ -144,7 +145,7 @@
               </div>
             </li>
           {% else %}
-            <li class="pl-mini"><strong>All caught up</strong><small>No pending client approvals.</small></li>
+            <li class="pl-mini"><svg class="arches" viewBox="0 0 160 100" aria-hidden="true"><circle cx="118" cy="30" r="13" fill="var(--brand)"/><path d="M20 100V58a26 26 0 0 1 52 0v42z" fill="var(--support)"/><path d="M62 100V68a21 21 0 0 1 42 0v32z" fill="var(--line-strong)"/><path d="M96 100V76a17 17 0 0 1 34 0v24z" fill="var(--brand-soft)" stroke="var(--support)" stroke-width="2"/><rect y="97" width="160" height="3" fill="var(--support)"/></svg><strong>All caught up</strong><small>No pending client approvals.</small></li>
           {% endfor %}
         </ul>
         <ul class="pl-appr" data-appr-list="ready" hidden>

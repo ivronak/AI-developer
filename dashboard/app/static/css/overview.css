@@ -136,3 +136,15 @@ a.po-chip:hover { border-color: var(--line-strong); background: var(--surface-2)
 @media (prefers-reduced-motion: reduce) {
   .po *, .po *::before { animation: none !important; transition: none !important; }
 }
+
+/* ---- compact overview (Clay Studio pass): the tabs are the work, so the status cards take less height ---- */
+.po { gap: 16px; margin-bottom: 16px; }
+.po-card { padding: 16px 18px 14px; gap: 12px; }
+.po-meta > div { min-height: 34px; }
+.po-status { font-size: 20px; } .po-num { font-size: 24px; }
+.po-bklist { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); column-gap: 32px; }
+.po-bk { border-top: 0; border-bottom: 1px solid var(--line); padding: 9px 0; }
+.po-bk:first-child { padding-top: 9px; }
+.po-bk:last-child { border-bottom: 0; }
+.po-bkempty { grid-column: 1 / -1; }
+.po-skel { grid-column: auto; }
