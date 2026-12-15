@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Offline · {{ APP_NAME }}</title>
+  <script>try { var t = localStorage.getItem("apd.theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+  <style>
+    .off { min-height: 100dvh; display: grid; place-items: center; padding: 24px; text-align: center; }
+    .off-in { max-width: 340px; display: grid; gap: 14px; justify-items: center; }
+    .off-in img { width: 64px; height: 64px; border-radius: 16px; }
+    .off-in h1 { margin: 0; font-size: 20px; }
+    .off-in p { margin: 0; color: var(--muted, #666); font-size: 15px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main class="off">
+    <div class="off-in">
+      <img src="{{ url_for('static', filename='icons/icon-192.png') }}" alt="" width="64" height="64">
+      <h1>You are offline</h1>
+      <p>The dashboard needs the internet to show live project data. Check your connection and try again.</p>
+      <button class="btn btn-primary" type="button" onclick="location.reload()">Try again</button>
+    </div>
+  </main>
+  <script>window.addEventListener("online", function () { location.reload(); });</script>
+</body>
+</html>

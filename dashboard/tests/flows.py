@@ -2853,6 +2853,20 @@ with app.app_context():
     ok(b"us-tiles" in up and b"Authenticator on" in up and b"Waiting to join" in up, "Users page shows the people summary tiles")
     ok((b"has not joined yet" in up) == (User.query.filter(User.password_hash.is_(None)).count() > 0 or User.query.filter(User.password_hash == "").count() > 0),
        "Users page shows the 'has not joined yet' box exactly when someone has no password")
+    # PWA: manifest, service worker and offline page are public; pages carry the install pieces; the worker never caches pages
+    pc = app.test_client()
+    r = pc.get("/manifest.webmanifest")
+    ok(r.status_code == 200 and r.mimetype == "application/manifest+json", "PWA manifest is public, right type")
+    mf = r.get_json()
+    ok(mf["display"] == "standalone" and mf["scope"] == "/" and mf["start_url"].startswith("/"), "manifest: standalone app, whole site")
+    ok({(i["sizes"], i["purpose"]) for i in mf["icons"]} >= {("192x192", "any"), ("512x512", "any"), ("512x512", "maskable")}, "manifest: 192 / 512 / maskable icons")
+    ok(all(pc.get(i["src"]).status_code == 200 for i in mf["icons"]), "manifest icons all load")
+    r = pc.get("/sw.js")
+    ok(r.status_code == 200 and "javascript" in r.mimetype and r.headers["Service-Worker-Allowed"] == "/" and "no-cache" in r.headers["Cache-Control"], "service worker: root scope, never HTTP-cached")
+    ok(b'"/offline"' in r.data and b"navigate" in r.data, "service worker has the offline fallback")
+    ok(pc.get("/offline").status_code == 200 and b"You are offline" in pc.get("/offline").data, "offline page is public")
+    r = pc.get("/login")
+    ok(b'rel="manifest"' in r.data and b"apple-touch-icon" in r.data and b"data-install" in r.data and b"js/pwa.js" in r.data, "login page has the PWA head + install button")
 
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True

@@ -78,6 +78,7 @@ def create_app():
     from .blueprints.terminal import bp as terminal_bp
     from .blueprints.auth import bp as auth_bp
     from .blueprints.main import bp as main_bp
+    from .blueprints.pwa import bp as pwa_bp
     from .blueprints.projects import bp as projects_bp
     from .blueprints.settings import bp as settings_bp
     from .blueprints.users import bp as users_bp
@@ -89,6 +90,7 @@ def create_app():
     csrf.exempt("app.blueprints.approve.answer")   # client link /a/<token>: the unguessable link is the key; no session/cookie (WhatsApp in-app browsers lose it -> 400)
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
+    app.register_blueprint(pwa_bp)
     app.register_blueprint(projects_bp)
     app.register_blueprint(settings_bp)
     app.register_blueprint(users_bp)

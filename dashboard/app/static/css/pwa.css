@@ -1,0 +1,31 @@
+/* PWA: install button + banner, and the "running as an app" feel. */
+.install-btn[hidden] { display: none; }
+.theme-corner { display: flex; gap: 2px; }
+.is-standalone [data-install], .is-standalone .pwa-banner { display: none !important; }
+
+.pwa-banner {
+  position: fixed; z-index: 45; left: 12px; right: 12px;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));          /* above the phone tab bar */
+  display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: var(--r-md, 12px);
+  box-shadow: var(--shadow); max-width: 480px; margin-inline: auto;
+  animation: toast-in .25s ease-out;
+}
+.pwa-banner img { width: 40px; height: 40px; border-radius: 10px; flex: none; }
+.pwa-txt { display: grid; gap: 2px; min-width: 0; flex: 1; font-size: 13px; line-height: 1.35; }
+.pwa-txt strong { font-size: 14px; }
+.pwa-txt span { color: var(--muted); }
+.pwa-go { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 40px; }
+.pwa-go svg { width: 16px; height: 16px; }
+.pwa-x { flex: none; width: 36px; height: 36px; border: 0; background: transparent; color: var(--muted); font-size: 24px; line-height: 1; cursor: pointer; border-radius: 8px; }
+.pwa-x:hover { background: var(--surface-2); }
+@media (min-width: 900px) {
+  .pwa-banner { bottom: 20px; left: auto; right: 20px; margin: 0; width: 400px; }
+}
+.login-page ~ .pwa-banner, body:not(:has(.tabbar)) .pwa-banner { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+
+/* running as an installed app: no tap flash, no pull-to-refresh bounce, buttons / bars don't select text */
+html { -webkit-tap-highlight-color: transparent; }
+.is-standalone body { overscroll-behavior-y: none; }
+.is-standalone .topbar, .is-standalone .tabbar, .is-standalone .btn, .is-standalone .icon-btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.is-standalone .topbar { padding-top: env(safe-area-inset-top, 0px); }

@@ -84,3 +84,4 @@ A **fresh, separate project**. It has nothing to do with the Verixa CRM/website 
   s.start'
   ```
   URL: `http://localhost:5180/login.html`. Test every flow in the browser pane before saying it is done; clear demo localStorage/sessionStorage afterwards.
+- **PWA (2026-12-15):** manifest / service worker / offline page live only in `app/blueprints/pwa.py` + `static/sw.js`; the worker must never cache HTML pages or data (private, signed-in content) — only `/static/` and fonts. Bump `VERSION` in `sw.js` to force a refresh. Icons in `static/icons/` (maskable ones are full-bleed). **This workspace checkout can be far behind the live app** (`/home/aided.ivinfotech.com/app`) — `diff -rq` before any deploy; if live has files this checkout lacks, patch live additively instead of `deploy.sh`.

@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/v2.css') }}">
+  {% include "_pwa_head.html" %}
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/v3.css', v=5) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/premium.css', v=5) }}">
@@ -55,6 +56,7 @@
         <button class="icon-btn side-toggle" type="button" data-side-toggle aria-label="Collapse the sidebar" data-tip="Collapse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span class="side-l">Collapse</span></button>
         <button class="icon-btn find-btn" type="button" id="find-btn" aria-label="Find (F)" data-tip="Find · F">{{ icon('search') }}</button>
         <button class="icon-btn" type="button" id="bell" aria-label="Alerts" aria-expanded="false" aria-controls="alerts-panel" data-tip="Alerts">{{ icon('bell') }}<span class="side-l">Alerts</span>{% if unseen_alerts %}<span class="badge">{{ unseen_alerts }}</span>{% endif %}</button>
+        <button class="icon-btn install-btn" type="button" data-install hidden aria-label="Install app" data-tip="Install app">{{ icon('install') }}</button>
         <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch light / dark theme" data-tip="Theme"></button>
         <a class="me" href="{{ url_for('auth.account') }}" title="My account">
           <span class="avatar">{{ current_user.initials }}</span>

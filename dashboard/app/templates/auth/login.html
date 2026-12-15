@@ -17,10 +17,12 @@
   <script src="{{ url_for('static', filename='js/passkey.js', v=2) }}" defer></script>
   <script src="{{ url_for('static', filename='vendor/lottie/lottie_light.min.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/auth.js', v=2) }}" defer></script>
+  {% include "_pwa_head.html" %}
 </head>
 <body class="lg">
   <a class="lg-skip" href="#lg-main">Skip to the sign-in form</a>
   <div class="theme-corner">
+    <button class="icon-btn install-btn" type="button" data-install hidden aria-label="Install app">{{ icon('install') }}</button>
     <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch light / dark theme"></button>
   </div>
 
