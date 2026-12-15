@@ -110,20 +110,21 @@
   color-scheme: dark;
 }
 
-/* ---- Chosen theme B "Indigo" (2026-12-15; design skills aidash-design + modern-ui-ux) ----
-   Brand = the ONE accent (primary actions, active state, links, focus). Never a status colour.
-   Added next to the old --accent (ink) so pages can move over one at a time: login uses --brand first. */
+/* ---- Theme "Teal Ledger" (2026-12-15; replaces the first pick B Indigo; candidate 2 from the UI skills session) ----
+   Brand = the ONE accent (primary actions, active state, links, focus). Never a status colour (green 142 / amber 26 / red 0 / info 221; teal is hue 189).
+   Added next to the old --accent (ink) so pages can move over one at a time: login uses --brand first.
+   Previous Indigo values: #5b5bd6 / #4f4fc4 / soft #eeeefc; dark #6161d9 / #7373e6 / soft #1f2040 / ink #a5a5f5. */
 :root {
-  --brand: #5b5bd6; --brand-hover: #4f4fc4; --brand-fg: #ffffff;
-  --brand-soft: #eeeefc; --brand-ink: #4f4fc4; --brand-ring: rgba(91, 91, 214, .45);
+  --brand: #0b7285; --brand-hover: #095b6a; --brand-fg: #ffffff;
+  --brand-soft: #e3f2f4; --brand-ink: #0a6272; --brand-ring: rgba(11, 114, 133, .45);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --brand: #6161d9; --brand-hover: #7373e6; --brand-fg: #ffffff;
-    --brand-soft: #1f2040; --brand-ink: #a5a5f5; --brand-ring: rgba(142, 142, 240, .55);
+    --brand: #2aa5b8; --brand-hover: #47b9cb; --brand-fg: #05181d;
+    --brand-soft: #12292f; --brand-ink: #6fd0df; --brand-ring: rgba(71, 185, 203, .5);
   }
 }
 :root[data-theme="dark"] {
-  --brand: #6161d9; --brand-hover: #7373e6; --brand-fg: #ffffff;
-  --brand-soft: #1f2040; --brand-ink: #a5a5f5; --brand-ring: rgba(142, 142, 240, .55);
+  --brand: #2aa5b8; --brand-hover: #47b9cb; --brand-fg: #05181d;
+  --brand-soft: #12292f; --brand-ink: #6fd0df; --brand-ring: rgba(71, 185, 203, .5);
 }

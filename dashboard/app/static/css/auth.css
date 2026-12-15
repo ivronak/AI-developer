@@ -1,11 +1,12 @@
-/* Sign-in (redesign 2026-12-15) — theme B Indigo, skills aidash-design + modern-ui-ux.
+/* Sign-in (redesign 2026-12-15) — theme Teal Ledger (warm ivory neutrals + teal), skills aidash-design + modern-ui-ux.
    Two columns on wide screens (form | showcase with the Lottie animation), one column on phones.
    Only tokens; the soft-dark neutrals below are scoped to this page until the whole app moves over. */
-.lg { --lg-r: 12px; background: var(--bg); color: var(--fg); margin: 0; font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
+.lg { --lg-r: 12px; --bg: #f3f1ed; --surface: #fdfcfa; --surface-2: #f7f4ef; --line: #e5e0d8; --line-strong: #d1cabf; --fg: #1c1f1e; --muted: #55595a; --faint: #6d706f;
+  background: var(--bg); color: var(--fg); margin: 0; font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .lg { --bg: #0f1115; --surface: #16191e; --surface-2: #1d2127; --line: #2c3038; --line-strong: #3a3f49; --fg: #e6e9ee; --muted: #aaaeb6; --faint: #8b909a; }
+  :root:not([data-theme="light"]) .lg { --bg: #0e1213; --surface: #151a1b; --surface-2: #1c2224; --line: #283033; --line-strong: #374245; --fg: #e5ebec; --muted: #a7b3b6; --faint: #879396; }
 }
-:root[data-theme="dark"] .lg { --bg: #0f1115; --surface: #16191e; --surface-2: #1d2127; --line: #2c3038; --line-strong: #3a3f49; --fg: #e6e9ee; --muted: #aaaeb6; --faint: #8b909a; }
+:root[data-theme="dark"] .lg { --bg: #0e1213; --surface: #151a1b; --surface-2: #1c2224; --line: #283033; --line-strong: #374245; --fg: #e5ebec; --muted: #a7b3b6; --faint: #879396; }
 
 .lg-skip { position: absolute; left: 12px; top: -48px; z-index: 10; padding: 8px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line-strong); color: var(--fg); font-size: 13px; text-decoration: none; }
 .lg-skip:focus { top: 12px; box-shadow: 0 0 0 3px var(--brand-ring); outline: none; }
