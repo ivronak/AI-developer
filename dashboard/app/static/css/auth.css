@@ -1,12 +1,12 @@
-/* Sign-in (redesign 2026-12-15) — theme Teal Ledger (warm ivory neutrals + teal), skills aidash-design + modern-ui-ux.
+/* Sign-in (redesign 2026-12-15) — theme Dusk Violet (violet-tinted neutrals + deep violet), skills aidash-design + modern-ui-ux.
    Two columns on wide screens (form | showcase with the Lottie animation), one column on phones.
    Only tokens; the soft-dark neutrals below are scoped to this page until the whole app moves over. */
-.lg { --lg-r: 12px; --bg: #f3f1ed; --surface: #fdfcfa; --surface-2: #f7f4ef; --line: #e5e0d8; --line-strong: #d1cabf; --fg: #1c1f1e; --muted: #55595a; --faint: #6d706f;
+.lg { --lg-r: 12px; --bg: #f5f4f7; --surface: #ffffff; --surface-2: #f7f6fa; --line: #e6e3ec; --line-strong: #d3cfdc; --fg: #1b1a22; --muted: #55525f; --faint: #6c6977;
   background: var(--bg); color: var(--fg); margin: 0; font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .lg { --bg: #0e1213; --surface: #151a1b; --surface-2: #1c2224; --line: #283033; --line-strong: #374245; --fg: #e5ebec; --muted: #a7b3b6; --faint: #879396; }
+  :root:not([data-theme="light"]) .lg { --bg: #110f16; --surface: #181620; --surface-2: #201d2a; --line: #2e2a3a; --line-strong: #403b50; --fg: #e9e7f0; --muted: #aeaabb; --faint: #8d899b; }
 }
-:root[data-theme="dark"] .lg { --bg: #0e1213; --surface: #151a1b; --surface-2: #1c2224; --line: #283033; --line-strong: #374245; --fg: #e5ebec; --muted: #a7b3b6; --faint: #879396; }
+:root[data-theme="dark"] .lg { --bg: #110f16; --surface: #181620; --surface-2: #201d2a; --line: #2e2a3a; --line-strong: #403b50; --fg: #e9e7f0; --muted: #aeaabb; --faint: #8d899b; }
 
 .lg-skip { position: absolute; left: 12px; top: -48px; z-index: 10; padding: 8px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line-strong); color: var(--fg); font-size: 13px; text-decoration: none; }
 .lg-skip:focus { top: 12px; box-shadow: 0 0 0 3px var(--brand-ring); outline: none; }
