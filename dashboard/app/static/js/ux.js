@@ -468,26 +468,100 @@
       ta.parentNode.insertBefore(b, ta.nextSibling);
     })(tas[i]);
   }
+  /* Settings: grouped left rail + sections (restored 2026-12-15 from checkpoint 1b5f2c1; a later deploy had put back the old accordion version, so the menu did nothing) */
   function initSettings() {
-    var sets = document.querySelectorAll("details.set"); if (!sets.length) return;
-    var saved = [], i;
-    try { saved = JSON.parse(sessionStorage.getItem("set-open") || "[]"); } catch (e) {}
-    function store() { var ids = []; for (var k = 0; k < sets.length; k++) if (sets[k].open) ids.push(sets[k].id); try { sessionStorage.setItem("set-open", JSON.stringify(ids)); } catch (e) {} }
-    for (i = 0; i < sets.length; i++) (function (d) {
-      if (saved.indexOf(d.id) > -1) d.open = true;
-      tabsFor(d); filterLists(d); copyButtons(d);
-      d.addEventListener("toggle", function () { store(); if (d.open) clampIn(d); });
-      if (d.open) clampIn(d);
-    })(sets[i]);
-    function openHash() {
-      var t = location.hash && document.getElementById(location.hash.slice(1));
-      if (t && t.tagName === "DETAILS") { t.open = true; setTimeout(function () { t.scrollIntoView({ block: "start" }); }, 60); }
+    var shell = document.querySelector("[data-set-shell]");
+    var i;
+    if (shell) {
+      var navBtns = shell.querySelectorAll("[data-set-nav]");
+      var secs = shell.querySelectorAll("[data-set-section]");
+      var secMap = {};
+      for (i = 0; i < secs.length; i++) {
+        secMap[secs[i].id] = secs[i];
+        tabsFor(secs[i]);
+        filterLists(secs[i]);
+        copyButtons(secs[i]);
+      }
+      function activate(id, pushHash) {
+        if (!secMap[id]) id = secs[0] ? secs[0].id : "";
+        if (!id) return;
+        for (var k = 0; k < navBtns.length; k++) {
+          var on = navBtns[k].getAttribute("data-set-nav") === id;
+          navBtns[k].classList.toggle("is-on", on);
+          navBtns[k].setAttribute("aria-selected", on ? "true" : "false");
+        }
+        for (var s = 0; s < secs.length; s++) {
+          var active = secs[s].id === id;
+          secs[s].hidden = !active;
+          if (active) clampIn(secs[s]);
+        }
+        try { sessionStorage.setItem("set-active", id); } catch (e) {}
+        if (pushHash && history.replaceState) {
+          try { history.replaceState(null, "", "#" + id); } catch (e) {}
+        }
+      }
+      for (i = 0; i < navBtns.length; i++) (function (b) {
+        b.addEventListener("click", function () {
+          activate(b.getAttribute("data-set-nav"), true);
+        });
+      })(navBtns[i]);
+      function resolveHash() {
+        var h = location.hash ? location.hash.slice(1) : "";
+        if (!h) return "";
+        if (secMap[h]) return h;
+        var el = document.getElementById(h);
+        var host = el && el.closest ? el.closest("[data-set-section]") : null;
+        return host ? host.id : "";
+      }
+      function applyInitial() {
+        var fromHash = resolveHash();
+        var savedId = "";
+        try { savedId = sessionStorage.getItem("set-active") || ""; } catch (e) {}
+        var target = fromHash || (secMap[savedId] ? savedId : (secs[0] ? secs[0].id : ""));
+        activate(target, false);
+        if (fromHash && location.hash) {
+          var el = document.getElementById(location.hash.slice(1));
+          if (el && el.id !== fromHash) {
+            var pane = el.closest(".set-pane");
+            if (pane && pane.hidden) {
+              var host = el.closest("[data-set-section]");
+              var panes = host ? host.querySelectorAll(".set-pane") : [];
+              var btns = host ? host.querySelectorAll(".set-tabs button") : [];
+              for (var p = 0; p < panes.length; p++) {
+                var match = panes[p] === pane;
+                panes[p].hidden = !match;
+                if (btns[p]) btns[p].setAttribute("aria-selected", match ? "true" : "false");
+              }
+            }
+            setTimeout(function () { el.scrollIntoView({ block: "nearest" }); }, 40);
+          }
+        }
+      }
+      applyInitial();
+      window.addEventListener("hashchange", applyInitial);
     }
-    document.addEventListener("click", function (e) {
-      var a = e.target.closest && e.target.closest(".jump a"); if (!a) return;
-      var t = document.getElementById((a.getAttribute("href") || "").slice(1)); if (t && t.tagName === "DETAILS") t.open = true;
-    });
-    openHash(); window.addEventListener("hashchange", openHash);
+
+    var sets = document.querySelectorAll("details.set");
+    if (sets.length) {
+      var saved = [];
+      try { saved = JSON.parse(sessionStorage.getItem("set-open") || "[]"); } catch (e) {}
+      function store() { var ids = []; for (var k = 0; k < sets.length; k++) if (sets[k].open) ids.push(sets[k].id); try { sessionStorage.setItem("set-open", JSON.stringify(ids)); } catch (e) {} }
+      for (i = 0; i < sets.length; i++) (function (d) {
+        if (saved.indexOf(d.id) > -1) d.open = true;
+        tabsFor(d); filterLists(d); copyButtons(d);
+        d.addEventListener("toggle", function () { store(); if (d.open) clampIn(d); });
+        if (d.open) clampIn(d);
+      })(sets[i]);
+      function openHash() {
+        var t = location.hash && document.getElementById(location.hash.slice(1));
+        if (t && t.tagName === "DETAILS") { t.open = true; setTimeout(function () { t.scrollIntoView({ block: "start" }); }, 60); }
+      }
+      document.addEventListener("click", function (e) {
+        var a = e.target.closest && e.target.closest(".jump a"); if (!a) return;
+        var t = document.getElementById((a.getAttribute("href") || "").slice(1)); if (t && t.tagName === "DETAILS") t.open = true;
+      });
+      openHash(); window.addEventListener("hashchange", openHash);
+    }
     var notes = document.querySelectorAll(".page > .pc-now.wrap:not(.chip-note), .note-row > .pc-now.wrap:not(.chip-note)");
     for (i = 0; i < notes.length; i++) (function (n) {
       if (!n.querySelector("small")) return; n.setAttribute("data-more", "1");
