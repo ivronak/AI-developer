@@ -180,6 +180,8 @@ def save_details(project_id):
     eb = p.env("beta")
     if eb is not None and eb.managed and eb.url:
         beta_url = eb.url                              # the dashboard's own beta stays where its website is (only Rebuild moves it)
+    elif old_flow_hidden(p):                           # the beta address field is hidden then (owner 2026-12-15): keep what is saved
+        beta_url = (eb.url if eb is not None and eb.url else "")
     if not beta_url:                                   # empty = Claude makes it at <project>.<beta domain of the live server>
         from app.betas import names
         from app.models import Server as _Server

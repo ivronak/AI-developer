@@ -306,7 +306,7 @@
       </div>
       <div class="form-row two">
         <div class="field"><label for="d-live">Live address</label><input id="d-live" name="live_url" value="{{ live.url if live else '' }}" placeholder="https://client-site.com" required></div>
-        <div class="field"><label for="d-beta">Beta (test site) address <span class="hint">(leave empty — Claude makes it)</span></label><input id="d-beta" name="beta_url" value="{{ beta.url if beta else '' }}" placeholder="{{ beta_names.host }}"></div>
+{% if not hide_old %}        <div class="field"><label for="d-beta">Beta (test site) address <span class="hint">(leave empty — Claude makes it)</span></label><input id="d-beta" name="beta_url" value="{{ beta.url if beta else '' }}" placeholder="{{ beta_names.host }}"></div>{% endif %}
       </div>
       <div class="form-row two">
         {% set cur = "cpanel" if p.host_type == "cpanel" else ("s:" ~ live.server_id if live and live.server_id else ("keep" if live and live.server_host else "")) %}

@@ -2690,6 +2690,20 @@ with app.app_context():
     betas_mod.maybe_auto_setup = real_mas
     db.session.commit()
 
+    # The beta address field of the project details (owner 2026-12-15): hidden with the old flow off, the saved address stays
+    term_mod.set_setting("old_flow_hidden", [newp.id])
+    db.session.commit()
+    db.session.refresh(newp)
+    beta_saved = newp.env("beta").url
+    ok(b'name="beta_url"' not in c.get(f"/projects/{newp.id}").data and b'name="live_url"' in c.get(f"/projects/{newp.id}").data,
+       "old flow off: no beta address field in the project details (the live address is still there)")
+    c.post(f"/projects/{newp.id}/details", data={"name": "New CRM", "client": "Client M", "live_url": "crm.example.com", "server": "keep"})
+    db.session.refresh(newp)
+    ok(newp.env("beta").url == beta_saved and beta_saved, "saving the details without that field keeps the saved beta address")
+    term_mod.set_setting("old_flow_hidden", None)
+    db.session.commit()
+    ok(b'name="beta_url"' in c.get(f"/projects/{newp.id}").data, "old flow on again: the beta address field is back")
+
     # Backup status from the IV CRM (owner 2026-12-15): linked by the CRM's id, read-only, never guessed from names
     from app import crm_backups as cb
     import requests as _rq
