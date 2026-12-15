@@ -2650,6 +2650,36 @@ with app.app_context():
     term_mod.set_setting("old_flow_hidden", None)
     db.session.commit()
 
+    # Project settings with the old flow off (owner 2026-12-15): no Beta setup on the page, beta settings untouched, no automatic beta
+    import app.betas as betas_mod
+    auto_calls = []
+    real_mas = betas_mod.maybe_auto_setup
+    betas_mod.maybe_auto_setup = lambda p_, u_: auto_calls.append(p_.id)
+    term_mod.set_setting("old_flow_hidden", [newp.id])
+    db.session.commit()
+    page = c.get(f"/projects/{newp.id}").data
+    ok(b'id="auto-beta"' not in page and b"Beta safety lines" not in page and b'name="beta_server"' not in page and b'name="beta_env_off"' not in page,
+       "old flow off: no 'Automatic beta', no beta server / safety lines in the project settings")
+    ok(b'name="live_server"' in page and b'name="live_path"' in page and b'name="db_engine"' in page, "and the live server / folder / database settings are still there")
+    ok(b'id="set-msg"' not in page and b'id="set-pay"' not in page, "and the beta messages / payments cards are gone")
+    db.session.refresh(newp)
+    beta_before = (newp.env("beta").server_id, newp.env("beta").deploy_path, newp.env("beta").db_name, newp.beta_env_off, newp.beta_env_sandbox)
+    r = c.post(f"/projects/{newp.id}/deploy-settings", data={"live_server": str(s1.id), "live_path": "/home/live/crm-two", "live_db": "crm_live", "db_engine": "mysql"},
+               follow_redirects=True)
+    db.session.refresh(newp)
+    ok(b"Servers &amp; deploy saved" in r.data and newp.env("live").deploy_path == "/home/live/crm-two", "old flow off: live settings still save")
+    ok((newp.env("beta").server_id, newp.env("beta").deploy_path, newp.env("beta").db_name, newp.beta_env_off, newp.beta_env_sandbox) == beta_before,
+       "and the beta settings are not touched (not wiped by the missing fields)")
+    ok(auto_calls == [], "and saving does not make Claude start a beta")
+    term_mod.set_setting("old_flow_hidden", None)
+    db.session.commit()
+    page = c.get(f"/projects/{newp.id}").data
+    ok(b'id="auto-beta"' in page and b"Beta safety lines" in page and b'name="beta_server"' in page, "old flow on again: the beta settings are back")
+    c.post(f"/projects/{newp.id}/deploy-settings", data=base_form, follow_redirects=True)
+    ok(auto_calls == [newp.id], "old flow on: saving asks for the automatic beta as before")
+    betas_mod.maybe_auto_setup = real_mas
+    db.session.commit()
+
     # Backup status from the IV CRM (owner 2026-12-15): linked by the CRM's id, read-only, never guessed from names
     from app import crm_backups as cb
     import requests as _rq

@@ -325,6 +325,7 @@
       <div><button class="btn btn-primary" type="submit">Save details</button></div>
     </form>
       </div></details>
+    {% if not hide_old %}
     <details class="card set" id="auto-beta">
       <summary class="set-sum"><span class="h-ic" style="--h:285">{{ icon('sync') }}</span><span class="set-t"><strong>Automatic beta</strong><small>The test site the dashboard makes and runs for you</small></span>{% if beta and beta.managed %}<span class="pill pill-ok">Dashboard-managed</span>{% elif beta %}<span class="pill pill-muted">Manual beta</span>{% else %}<span class="pill pill-warn">No beta yet</span>{% endif %}</summary>
       <div class="set-body">
@@ -348,6 +349,7 @@
         </form>
       {% else %}<p class="hint">First set the <strong>live</strong> server and folder (and its database) in “Servers &amp; deploy” below — the beta is made as a copy of live.</p>{% endif %}
     </div></details>
+    {% endif %}
     <details class="card set" id="set-memory">
       <summary class="set-sum"><span class="h-ic" style="--h:150">{{ icon('list') }}</span><span class="set-t"><strong>Project memory</strong><small>What Claude Code remembers about this project</small></span><span></span></summary>
       <div class="set-body">
@@ -398,7 +400,7 @@
 <form  id="deploy-settings" method="post" action="{{ url_for('projects.save_deploy', project_id=p.id) }}" class="form-grid">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {% if not servers %}<p class="hint">No server added yet — add one in <a href="{{ url_for('settings.index') }}#servers">Settings → Servers</a> first.</p>{% endif %}
-      {% for e, label in [(beta, "Beta (test site)"), (live, "Live")] %}
+      {% for e, label in ([(live, "Live")] if hide_old else [(beta, "Beta (test site)"), (live, "Live")]) %}
         <p><strong>{{ label }}</strong></p>
         <div class="form-row two">
           <div class="field"><label for="{{ e.kind }}-srv">Server</label><select id="{{ e.kind }}-srv" name="{{ e.kind }}_server">
@@ -414,6 +416,7 @@
         <option value="postgres"{% if p.db_engine == "postgres" %} selected{% endif %}>PostgreSQL</option>
         <option value="sqlite"{% if p.db_engine == "sqlite" %} selected{% endif %}>SQLite (a file — database name sqlite:path/in/the/folder.db)</option></select>
         <span class="hint">Live → Beta sync reads live with a dump and loads it into the beta database. The database password stays on the servers (<span class="mono">~/.my.cnf</span> / <span class="mono">~/.pgpass</span> of the SSH user) — never in the dashboard.</span></div>
+      {% if not hide_old %}
       <p><strong>Beta safety lines</strong> <span class="hint">— written into beta's <span class="mono">.env</span> on every beta deploy and after every sync, so beta never messages real users or takes real money. One <span class="mono">KEY=value</span> per line.</span></p>
       <div class="form-row two">
         <div class="field"><label for="env-off">When messages are Off</label><textarea id="env-off" name="beta_env_off" class="mono" rows="4" placeholder="{{ env_off_example or 'SMS_ENABLED=false' }}">{{ p.beta_env_off }}</textarea></div>
@@ -421,12 +424,13 @@
       </div>
       <div class="field"><label for="env-pay">When payments are sandbox</label><textarea id="env-pay" name="beta_env_sandbox" class="mono" rows="3" placeholder="RAZORPAY_KEY=rzp_test_…&#10;STRIPE_KEY=sk_test_…">{{ p.beta_env_sandbox }}</textarea>
         <span class="hint">Use test keys only here — a live key on beta moves real money.</span></div>
+      {% endif %}
       <div><button class="btn btn-primary" type="submit">Save servers &amp; deploy</button></div>
     </form>
       </div></details>
     {% endif %}
     {% endif %}
-    {% if beta %}
+    {% if beta and not hide_old %}
     <form class="set-grid" method="post" action="{{ url_for('projects.save_settings', project_id=p.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <details class="card set" id="set-msg">

@@ -230,7 +230,7 @@ def save_details(project_id):
     log("Project details", project_id=p.id, details=f"{name} · {client} · {p.host_type}")
     db.session.commit()
     from app.betas import maybe_auto_setup
-    if maybe_auto_setup(p, current_user):
+    if not old_flow_hidden(p) and maybe_auto_setup(p, current_user):
         flash("Project details saved. Claude is making the beta now — follow it on the Deploys tab.", "ok")
         return redirect(url_for("projects.detail", project_id=p.id) + "#deploys")
     flash("Project details saved.", "ok")
@@ -709,7 +709,8 @@ def save_deploy(project_id):
     p = project_or_404(project_id)
     f = request.form
     back = redirect(url_for("projects.detail", project_id=p.id) + "#settings")
-    for kind in ("beta", "live"):
+    hidden = old_flow_hidden(p)          # old beta flow off (owner 2026-12-15): only live is saved here, beta settings stay untouched
+    for kind in (("live",) if hidden else ("beta", "live")):
         e = p.env(kind)
         if e is None:
             flash("Save the project details (beta and live addresses) first.", "bad")
@@ -727,25 +728,26 @@ def save_deploy(project_id):
             return back
         e.server_id, e.deploy_path, e.db_name = sid or None, path or None, dbn or None
     beta, live = p.env("beta"), p.env("live")
-    if beta.server_id and beta.server_id == live.server_id and (
+    if not hidden and beta.server_id and beta.server_id == live.server_id and (
             (beta.db_name and beta.db_name == live.db_name) or (beta.deploy_path and beta.deploy_path == live.deploy_path)):
         flash("Beta and live can't share the same folder or database on one server — beta must be a separate copy.", "bad")
         db.session.rollback()
         return back
-    texts = {k: (f.get(k) or "").replace("\r\n", "\n").strip()[:4000] for k in ("beta_env_off", "beta_env_test", "beta_env_sandbox")}
-    try:
-        for t in texts.values():
-            deploy.parse_env_lines(t)
-    except deploy.DeployError as e:
-        flash(e.plain, "bad")
-        db.session.rollback()
-        return back
-    p.beta_env_off, p.beta_env_test, p.beta_env_sandbox = texts["beta_env_off"], texts["beta_env_test"], texts["beta_env_sandbox"]
+    if not hidden:
+        texts = {k: (f.get(k) or "").replace("\r\n", "\n").strip()[:4000] for k in ("beta_env_off", "beta_env_test", "beta_env_sandbox")}
+        try:
+            for t in texts.values():
+                deploy.parse_env_lines(t)
+        except deploy.DeployError as e:
+            flash(e.plain, "bad")
+            db.session.rollback()
+            return back
+        p.beta_env_off, p.beta_env_test, p.beta_env_sandbox = texts["beta_env_off"], texts["beta_env_test"], texts["beta_env_sandbox"]
     p.db_engine = f.get("db_engine") if f.get("db_engine") in ("mysql", "postgres", "sqlite") else "mysql"
     log("Project settings", project_id=p.id, details="Servers & deploy saved")
     db.session.commit()
     from app.betas import maybe_auto_setup
-    if maybe_auto_setup(p, current_user):
+    if not hidden and maybe_auto_setup(p, current_user):
         flash("Servers & deploy saved. Claude is making the beta now — follow it on the Deploys tab.", "ok")
         return redirect(url_for("projects.detail", project_id=p.id) + "#deploys")
     flash("Servers & deploy saved.", "ok")
