@@ -10,111 +10,117 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v=2) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css', v=1) }}">
   <script src="{{ url_for('static', filename='js/ui.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/passkey.js', v=2) }}" defer></script>
+  <script src="{{ url_for('static', filename='vendor/lottie/lottie_light.min.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/auth.js', v=1) }}" defer></script>
 </head>
-<body>
+<body class="lg">
+  <a class="lg-skip" href="#lg-main">Skip to the sign-in form</a>
   <div class="theme-corner">
     <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch light / dark theme"></button>
   </div>
 
-  <main class="login-page">
-    <div class="login-wrap">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <img src="{{ url_for('static', filename='img/logo.png', v=3) }}" alt="">
-        </div>
+  <div class="lg-shell">
+    <main class="lg-side" id="lg-main">
+      <header class="lg-brand">
+        <div class="lg-brand-mark" aria-hidden="true"><img src="{{ url_for('static', filename='img/logo.png', v=3) }}" alt=""></div>
         <div>
-          <div class="brand-name">{{ APP_NAME }}</div>
-          <div class="brand-tag">beta → approval → live</div>
+          <div class="lg-brand-name">{{ APP_NAME }}</div>
+          <div class="lg-brand-tag">beta → approval → live</div>
         </div>
-      </div>
+      </header>
 
-      <section class="login-card" aria-live="polite">
-        <div class="steps" aria-hidden="true"><span class="on"></span><span class="{% if step in ('code', 'setup') %}on{% endif %}"></span></div>
+      <section class="lg-card" aria-live="polite">
+        {% if step in ('password', 'code', 'setup') %}
+        <div class="lg-steps">
+          <div class="lg-steps-t">Step {{ 1 if step == 'password' else 2 }} of 2 · {{ 'Password' if step == 'password' else ('Verification' if step == 'code' else 'Authenticator setup') }}</div>
+          <div class="lg-steps-bar" aria-hidden="true"><span class="on"></span><span class="{% if step in ('code', 'setup') %}on{% endif %}"></span></div>
+        </div>
+        {% endif %}
 
         {% for cat, msg in get_flashed_messages(with_categories=true) %}
-          <div class="msg {% if cat == 'bad' %}msg-bad{% else %}msg-ok{% endif %}">{{ msg }}</div>
+          <div class="lg-msg {% if cat == 'bad' %}lg-msg-bad{% else %}lg-msg-ok{% endif %}" role="alert">{{ msg }}</div>
         {% endfor %}
 
         {% if step == "password" %}
         <form method="post" action="{{ url_for('auth.login', next=request.args.get('next')) }}" novalidate>
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <div class="login-head">
+          <div class="lg-head">
             <h1>Sign in</h1>
-            <p class="muted">Use your own account. Accounts are never shared.</p>
+            <p>Use your own account. Accounts are never shared.</p>
           </div>
-          {% if timed_out %}<div class="msg msg-warn">Signed out after {{ idle_mins }} min of inactivity. Unlock with Face ID / Touch ID or your password.</div>{% endif %}
-          {% if error %}<div class="msg msg-bad">{{ error }}</div>{% endif %}
+          {% if timed_out %}<div class="lg-msg lg-msg-warn" role="status">Signed out after {{ idle_mins }} min of inactivity. Unlock with Face ID / Touch ID or your password.</div>{% endif %}
+          {% if error %}<div class="lg-msg lg-msg-bad" role="alert">{{ error }}</div>{% endif %}
           {% if quick %}
           {# Trusted 30-day browser: the account is known, so only the password is asked. #}
           <input type="hidden" name="quick" value="1">
-          <div class="field">
-            <label>Account</label>
-            <div><strong>{{ quick.name }}</strong> <span class="muted">· {{ quick.email[:2] }}***{{ quick.email[quick.email.find('@'):] if '@' in quick.email else '' }}</span></div>
+          <div class="lg-field">
+            <span class="lg-label">Account</span>
+            <div><strong>{{ quick.name }}</strong> <span class="lg-hint">· {{ quick.email[:2] }}***{{ quick.email[quick.email.find('@'):] if '@' in quick.email else '' }}</span></div>
           </div>
           {% else %}
-          <div class="field">
+          <div class="lg-field">
             <label for="login-id">Email or mobile</label>
-            <input id="login-id" name="login" type="text" autocomplete="username" placeholder="you@company.com" value="{{ login or '' }}" required autofocus>
+            <input class="lg-input" id="login-id" name="login" type="text" autocomplete="username" placeholder="you@company.com" value="{{ login or '' }}" required autofocus>
           </div>
           {% endif %}
-          <div class="field">
+          <div class="lg-field">
             <label for="login-pw">Password</label>
-            <div class="pw-wrap">
-              <input id="login-pw" name="password" type="password" autocomplete="current-password" required {% if quick %}autofocus{% endif %}>
-              <button class="icon-btn" type="button" data-show-pw="login-pw" aria-label="Show password">{{ icon('eye') }}</button>
+            <div class="lg-pw">
+              <input class="lg-input" id="login-pw" name="password" type="password" autocomplete="current-password" required {% if quick %}autofocus{% endif %}>
+              <button class="lg-eye" type="button" data-show-pw="login-pw" aria-label="Show password">{{ icon('eye') }}</button>
             </div>
+            <p class="lg-caps" id="caps-hint" hidden role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 14h5v4h8v-4h5L12 3Z"/></svg>Caps Lock is on</p>
           </div>
-          <button class="btn btn-primary btn-block" type="submit">Continue</button>
+          <button class="lg-btn lg-btn-primary" type="submit">Continue</button>
           {% if passkeys_on %}
-          <button type="button" class="btn btn-block pk-login-btn" id="pk-login" hidden>
+          <div class="lg-or" id="pk-or" hidden><span>or</span></div>
+          <button type="button" class="lg-btn pk-login-btn" id="pk-login" hidden>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 4.2A7.5 7.5 0 0 1 19.5 10.5c0 2.9-.55 5.7-1.57 8.27M5.74 6.36A7.47 7.47 0 0 0 4.5 10.5a7.46 7.46 0 0 1-1.15 4M5.34 18.05A11.2 11.2 0 0 0 8.25 10.5a3.75 3.75 0 1 1 7.5 0c0 .53-.02 1.05-.06 1.57M12 10.5a14.94 14.94 0 0 1-3.6 9.75m6.63-4.6a18.67 18.67 0 0 1-2.49 5.33"/></svg>
             <span id="pk-login-lbl">Sign in with Face ID / Touch ID</span>
           </button>
-          <p class="msg msg-bad" id="pk-login-msg" hidden role="status"></p>
-          <p class="hint" id="pk-login-hint" hidden></p>
+          <p class="lg-msg lg-msg-bad" id="pk-login-msg" hidden role="status"></p>
+          <p class="lg-hint" id="pk-login-hint" hidden></p>
           {% endif %}
-          {% if quick %}<div class="otp-meta"><a class="link-btn" href="{{ url_for('auth.login', other=1, next=request.args.get('next')) }}">← Use another account</a></div>{% endif %}
+          {% if quick %}<div class="lg-meta"><a class="lg-link" href="{{ url_for('auth.login', other=1, next=request.args.get('next')) }}">← Use another account</a></div>{% endif %}
         </form>
 
         {% elif step == "code" %}
         <form method="post" action="{{ url_for('auth.login_code', next=request.args.get('next')) }}" novalidate>
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="use" value="{{ 'recovery' if recovery else 'app' }}" id="code-kind">
-          <div class="login-head">
+          <div class="lg-head">
             <h1>Enter the code</h1>
-            <p class="muted" id="code-help">{% if recovery %}Type one of your recovery codes (looks like <span class="mono">a1b2-c3d4</span>). Each works once.{% else %}Open your authenticator app and type the 6-digit code for <strong>{{ APP_NAME }}</strong>.{% endif %}</p>
+            <p id="code-help">{% if recovery %}Type one of your recovery codes (looks like <span class="mono">a1b2-c3d4</span>). Each works once.{% else %}Open your authenticator app and type the 6-digit code for <strong>{{ APP_NAME }}</strong>.{% endif %}</p>
           </div>
-          {% if error %}<div class="msg msg-bad">{{ error }}</div>{% endif %}
-          <div class="field">
+          {% if error %}<div class="lg-msg lg-msg-bad" role="alert">{{ error }}</div>{% endif %}
+          <div class="lg-field">
             <label for="code">{{ "Recovery code" if recovery else "Authenticator code" }}</label>
-            <input id="code" class="{{ '' if recovery else 'otp-input' }}" name="code" type="text" {% if not recovery %}inputmode="numeric" maxlength="6" pattern="[0-9]{6}"{% endif %} autocomplete="one-time-code" required autofocus>
+            <input id="code" class="lg-input {{ '' if recovery else 'otp-input' }}" name="code" type="text" {% if not recovery %}inputmode="numeric" maxlength="6" pattern="[0-9]{6}"{% endif %} autocomplete="one-time-code" required autofocus>
           </div>
           {% if not recovery %}
-          <div class="trust-box" id="trust-wrap">
-            <label class="trust-check">
+          <div class="lg-trust" id="trust-wrap">
+            <label class="lg-trust-check">
               <input type="checkbox" name="trust_device" value="1" id="trust-chk" {% if trust_checked %}checked{% endif %}>
               <span>Trust this device for 30 days<small>Skip the authenticator code on this browser for 30 days.</small></span>
             </label>
-            <div class="field trust-name-field" id="trust-name-wrap" {% if not trust_checked %}hidden{% endif %}>
-              <label for="trust-dev-name">Device name <span class="hint">(required to trust this device)</span></label>
-              <input id="trust-dev-name" name="device_name" type="text" maxlength="80" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Sohil's Laptop or Office Mac" {% if trust_checked %}required{% else %}disabled{% endif %}>
+            <div class="lg-field lg-trust-name" id="trust-name-wrap" {% if not trust_checked %}hidden{% endif %}>
+              <label for="trust-dev-name">Device name <span class="lg-hint">(required to trust this device)</span></label>
+              <input class="lg-input" id="trust-dev-name" name="device_name" type="text" maxlength="80" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Sohil's Laptop or Office Mac" {% if trust_checked %}required{% else %}disabled{% endif %}>
             </div>
           </div>
           {% endif %}
-          <button class="btn btn-primary btn-block" type="submit">Verify and sign in</button>
-          <div class="otp-meta">
-            <a class="link-btn" href="{{ url_for('auth.login') }}">← Use another account</a>
+          <button class="lg-btn lg-btn-primary" type="submit">Verify and sign in</button>
+          <div class="lg-meta">
+            <a class="lg-link" href="{{ url_for('auth.login') }}">← Use another account</a>
             {% if recovery %}
-              <a class="link-btn" href="{{ url_for('auth.login_code') }}">Use the app code</a>
+              <a class="lg-link" href="{{ url_for('auth.login_code') }}">Use the app code</a>
             {% else %}
-              <button class="link-btn" type="button" data-recovery>Lost your phone?</button>
+              <button class="lg-link" type="button" data-recovery>Lost your phone?</button>
             {% endif %}
           </div>
         </form>
@@ -122,48 +128,64 @@
         {% elif step == "setup" %}
         <form method="post" action="{{ url_for('auth.login_setup', next=request.args.get('next')) }}" novalidate class="setup-2fa">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <div class="login-head">
+          <div class="lg-head">
             <h1>Set up the authenticator</h1>
-            <p class="muted">Every sign-in needs a code from an authenticator app (Google Authenticator, Microsoft Authenticator…). One-time setup:</p>
+            <p>Every sign-in needs a code from an authenticator app (Google Authenticator, Microsoft Authenticator…). One-time setup:</p>
           </div>
-          <ol class="summary-list">
+          <ol class="lg-steps-list">
             <li>Open the app and tap <strong>+</strong> → <strong>Scan a QR code</strong>.</li>
             <li>Scan this code. It adds “{{ APP_NAME }}”.</li>
             <li>Type the 6-digit code the app shows.</li>
           </ol>
-          <div class="qr">{{ qr }}</div>
-          <div>
-            <p class="hint">Can't scan? Type this key in the app instead:</p>
-            <div class="secret">{{ secret }}</div>
+          <div class="lg-qr">{{ qr }}</div>
+          <div class="lg-field">
+            <span class="lg-hint">Can't scan? Type this key in the app instead:</span>
+            <div class="lg-secret">{{ secret }}</div>
           </div>
-          {% if error %}<div class="msg msg-bad">{{ error }}</div>{% endif %}
-          <div class="field">
+          {% if error %}<div class="lg-msg lg-msg-bad" role="alert">{{ error }}</div>{% endif %}
+          <div class="lg-field">
             <label for="code">Code from the app</label>
-            <input id="code" class="otp-input" name="code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" required>
+            <input id="code" class="lg-input otp-input" name="code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" required>
           </div>
-          <button class="btn btn-primary btn-block" type="submit">Turn on and sign in</button>
-          <div class="otp-meta"><a class="link-btn" href="{{ url_for('auth.login') }}">← Use another account</a></div>
+          <button class="lg-btn lg-btn-primary" type="submit">Turn on and sign in</button>
+          <div class="lg-meta"><a class="lg-link" href="{{ url_for('auth.login') }}">← Use another account</a></div>
         </form>
 
         {% elif step == "locked" %}
-        <div class="login-head">
+        <div class="lg-head">
           <h1>Sign-in locked</h1>
-          <p class="muted">Too many wrong attempts. Try again in about <strong class="mono">{{ minutes }} min</strong>. The owner has been alerted.</p>
+          <p>Too many wrong attempts. Try again in about <strong class="mono">{{ minutes }} min</strong>. The owner has been alerted.</p>
         </div>
-        <a class="btn btn-block" href="{{ url_for('auth.login') }}">Back to sign in</a>
+        <a class="lg-btn" href="{{ url_for('auth.login') }}">Back to sign in</a>
         {% endif %}
       </section>
-    </div>
-  </main>
+
+      <footer class="lg-foot">Accounts are personal and invite-only. Need access? Ask the owner to add you.</footer>
+    </main>
+
+    <aside class="lg-show" aria-label="About this dashboard">
+      <div class="lg-anim" id="lg-anim" data-src="{{ url_for('static', filename='anim/login-lock.json', v=1) }}" data-step="{{ step }}" role="img" aria-label="A padlock opens and a green check appears: a secure sign-in.">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="var(--surface)" opacity=".6"/><rect x="40" y="56" width="40" height="32" rx="8" fill="var(--brand)"/><path d="M48 56V46a12 12 0 0 1 24 0v10" fill="none" stroke="var(--brand)" stroke-width="6" stroke-linecap="round"/></svg>
+      </div>
+      <div class="lg-copy">
+        <h2>Every client project, one calm place.</h2>
+        <ul>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Live status and response time at a glance</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Code on live checked against GitHub</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Backups watched, with passkey and authenticator sign-in</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
   <script>
     document.addEventListener("click", function (e) {
       var b = e.target.closest("[data-show-pw]");
-      if (b) { var i = document.getElementById(b.getAttribute("data-show-pw")); i.type = i.type === "password" ? "text" : "password"; }
+      if (b) { var i = document.getElementById(b.getAttribute("data-show-pw")); i.type = i.type === "password" ? "text" : "password"; b.setAttribute("aria-label", i.type === "password" ? "Show password" : "Hide password"); }
       var r = e.target.closest("[data-recovery]");
       if (r) {
         document.getElementById("code-kind").value = "recovery";
         var c = document.getElementById("code");
-        c.removeAttribute("maxlength"); c.removeAttribute("pattern"); c.removeAttribute("inputmode"); c.className = ""; c.value = ""; c.focus();
+        c.removeAttribute("maxlength"); c.removeAttribute("pattern"); c.removeAttribute("inputmode"); c.className = "lg-input"; c.value = ""; c.focus();
         document.querySelector('label[for="code"]').textContent = "Recovery code";
         document.getElementById("code-help").innerHTML = 'Type one of your recovery codes (looks like <span class="mono">a1b2-c3d4</span>). Each works once.'; var tw = document.getElementById("trust-wrap"); if (tw) tw.remove();
         r.remove();
@@ -215,6 +237,7 @@
         Passkey.prepareLogin().then(function () {
           if (Passkey.loginDisabled()) return;
           b.hidden = false;
+          var od = document.getElementById("pk-or"); if (od) od.hidden = false;
           var mine = false;
           try { mine = localStorage.getItem("apd.fp") === "1"; } catch (e) {}
           if (mine && !/[?&]logout=1/.test(location.search)) go(true);
