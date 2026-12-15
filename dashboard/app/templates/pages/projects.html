@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/pl.css', v=2) }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/pl.css', v=3) }}">{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/projects.js', v=2) }}" defer></script>{% endblock %}
 {% macro ago_of(dt) %}{{ dt|ago if dt else "Never" }}{% endmacro %}
 {% block content %}
@@ -165,17 +165,19 @@
 
       <section class="pl-panel" aria-labelledby="h-act">
         <div class="pl-panel-head">
-          <h2 id="h-act">Recent activity</h2>
+          <h2 id="h-act">Recent activity</h2><span class="pl-count">{{ [activity|length, 8]|min }}</span>
         </div>
         <ul class="pl-act">
           {% for a in activity[:8] %}
-            <li class="act-row">
-              <span class="act-dot"></span>
-              <div class="act-body">
-                <div class="act-title"><strong>{{ a.project.name if a.project else "System" }}</strong> · {{ a.action }}</div>
-                {% if a.details %}<div class="act-sub">{{ a.details }}</div>{% endif %}
+            {% set k = (a.action or "")|lower %}
+            {% set ic = "activity" if "terminal" in k else ("gear" if ("setting" in k or "detail" in k) else ("rocket" if ("live" in k or "deploy" in k) else ("db" if "backup" in k else ("lock" if ("sign" in k or "login" in k or "password" in k) else ("check" if "approv" in k else ("alert" if "alert" in k else "activity")))))) %}
+            <li class="pl-ev">
+              <span class="pl-ev-ic">{{ icon(ic) }}</span>
+              <div class="pl-ev-body">
+                <div class="pl-ev-t">{{ a.action }}</div>
+                <div class="pl-ev-s"><b>{{ a.project.name if a.project else "System" }}</b>{% if a.details %}<span title="{{ a.details }}"> · {{ a.details }}</span>{% endif %}</div>
               </div>
-              <span class="act-time">{{ a.created_at|ago }}</span>
+              <time class="pl-ev-time" datetime="{{ a.created_at.isoformat() }}" title="{{ a.created_at|stamp }}">{{ a.created_at|ago }}</time>
             </li>
           {% else %}
             <li class="pl-mini"><strong>No recent activity</strong></li>
