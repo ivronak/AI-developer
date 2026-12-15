@@ -81,6 +81,32 @@ def fetch(crm_id, fresh=False):
     return out
 
 
+def projects(fresh=False):
+    """The CRM projects that have backup entries (for the link dropdown): {"projects": [{"id","name","backups"}]} or {"error": "short text"}."""
+    key = ("list",)
+    hit = _cache.get(key)
+    if hit and not fresh and time.time() - hit[0] < CACHE_SECONDS:
+        return hit[1]
+    token = decrypt_secret(get_setting(TOKEN_KEY) or "")
+    if not token:
+        return {"error": "No CRM token saved yet."}
+    try:
+        r = requests.get(f"{_base()}/api/backup-status", headers={"X-Backup-Token": token}, timeout=TIMEOUT)
+    except requests.RequestException:
+        return {"error": "The CRM did not answer."}
+    if r.status_code != 200:
+        return {"error": f"The CRM said {r.status_code}."}
+    try:
+        rows = r.json().get("projects") or []
+    except (ValueError, AttributeError):
+        return {"error": "The CRM's answer could not be read."}
+    out = {"projects": sorted(({"id": str(x.get("id")), "name": str(x.get("name") or x.get("id")), "backups": int(x.get("backups") or 0)}
+                               for x in rows if isinstance(x, dict) and x.get("id") and CRM_ID_RE.match(str(x.get("id")))),
+                              key=lambda x: x["name"].lower())}
+    _cache[key] = (time.time(), out)
+    return out
+
+
 def _ago(ms, now_ms):
     mins = max(0, int((now_ms - ms) // 60000))
     if mins < 2:

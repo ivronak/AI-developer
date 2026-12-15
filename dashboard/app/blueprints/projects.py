@@ -170,6 +170,48 @@ def crm_backup(project_id):
     return jsonify(crm_backups.view(p))
 
 
+@bp.get("/projects/<int:project_id>/crm-projects")
+@login_required
+@owner_required
+def crm_projects(project_id):
+    """The IV CRM's projects for the 'which CRM project is this?' dropdown, with the one linked now and who else uses each."""
+    p = project_or_404(project_id)
+    data = crm_backups.projects(fresh=request.args.get("fresh") == "1")
+    cur = crm_backups.crm_id_for(p.id)
+    if "error" in data:
+        return jsonify(current=cur, error=data["error"], projects=[])
+    names = {str(x.id): x.name for x in Project.query.all()}
+    used = {}
+    for pid, cid in crm_backups.links().items():
+        if str(pid) != str(p.id):
+            used.setdefault(cid, names.get(str(pid), "another project"))
+    return jsonify(current=cur, projects=[dict(x, used_by=used.get(x["id"])) for x in data["projects"]])
+
+
+@bp.post("/projects/<int:project_id>/crm-link")
+@login_required
+@owner_required
+def crm_link(project_id):
+    """Link this project to a CRM project (or remove the link). Only an id the CRM itself listed is accepted — nothing is typed or guessed."""
+    p = project_or_404(project_id)
+    want = (request.form.get("crm_id") or "").strip()
+    before = crm_backups.crm_id_for(p.id)
+    name = ""
+    if want:
+        data = crm_backups.projects(fresh=True)
+        if "error" in data:
+            return jsonify(ok=False, error="Could not read the CRM's project list: " + data["error"]), 400
+        hit = next((x for x in data["projects"] if x["id"] == want), None)
+        if not hit:
+            return jsonify(ok=False, error="The CRM has no project like that (with backups)."), 400
+        name = hit["name"]
+    crm_backups.set_link(p.id, want or None)
+    crm_backups._cache.clear()
+    log("CRM backup link", project_id=p.id, details=(f"Linked to the CRM project {name} ({want})" if want else "Link to the CRM removed") + (f" · was {before}" if before and before != want else ""))
+    db.session.commit()
+    return jsonify(ok=True, name=name)
+
+
 @bp.post("/projects/<int:project_id>/details")
 @login_required
 @owner_required

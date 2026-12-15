@@ -148,3 +148,19 @@ a.po-chip:hover { border-color: var(--line-strong); background: var(--surface-2)
 .po-bk:last-child { border-bottom: 0; }
 .po-bkempty { grid-column: 1 / -1; }
 .po-skel { grid-column: auto; }
+
+/* Backups card: which IV CRM project is this (2026-12-15) */
+.po-linkrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+.po-linkrow[hidden], .po-pick[hidden] { display: none; }
+.po-link-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-link-t b { color: var(--fg); font-weight: 600; }
+.po-link-b { flex: none; border: 0; background: none; color: var(--brand-ink); font: 600 12.5px var(--font-ui); padding: 5px 10px; border-radius: 8px; cursor: pointer; transition: background .15s; }
+.po-link-b:hover { background: var(--brand-soft); }
+.po-link-b:focus-visible { outline: none; box-shadow: var(--focus); }
+.po-pick { display: grid; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+.po-pick label { font-size: 12.5px; font-weight: 600; }
+.po-pick select { width: 100%; min-height: 38px; padding: 0 10px; border: 1px solid var(--line-strong, var(--line)); border-radius: 10px; background: var(--surface); color: var(--fg); font: 500 13.5px var(--font-ui); }
+.po-pick select:focus-visible { outline: none; box-shadow: var(--focus); }
+.po-pick-note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.po-pick-note.is-bad { color: var(--bad-ink); }
+.po-pick-acts { display: flex; gap: 8px; }

@@ -101,44 +101,101 @@
 
     {# ---- Backups (read from the IV CRM, owner only) ---- #}
     {% if owner %}
-    <article class="po-card po-backups" id="crmbk" aria-labelledby="po-bk-t" data-url="{{ url_for('projects.crm_backup', project_id=p.id) }}">
+    <article class="po-card po-backups" id="crmbk" aria-labelledby="po-bk-t" data-url="{{ url_for('projects.crm_backup', project_id=p.id) }}"
+             data-list="{{ url_for('projects.crm_projects', project_id=p.id) }}" data-link="{{ url_for('projects.crm_link', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">
       <div class="po-ch"><h2 class="po-lab" id="po-bk-t">Backups</h2><span class="po-when" id="crmbk-sum" aria-live="polite"></span></div>
       <div class="po-seg" id="crmbk-seg" aria-hidden="true"></div>
       <ul class="po-bklist" id="crmbk-list"><li class="po-skel"></li><li class="po-skel"></li></ul>
-      <p class="po-foot" id="crmbk-foot"></p>
+      <div class="po-linkrow" id="crmbk-link"></div>
+      <div class="po-pick" id="crmbk-pick" hidden>
+        <label for="crmbk-sel">Which IV CRM project is this?</label>
+        <select id="crmbk-sel" disabled></select>
+        <p class="po-pick-note" id="crmbk-pnote" aria-live="polite"></p>
+        <div class="po-pick-acts"><button class="btn btn-sm btn-primary" type="button" id="crmbk-save">Save link</button><button class="btn btn-sm" type="button" id="crmbk-cancel">Cancel</button></div>
+      </div>
     </article>
     <script>
     (function () {
       var box = document.getElementById('crmbk'); if (!box) return;
-      var list = document.getElementById('crmbk-list'), seg = document.getElementById('crmbk-seg'), sum = document.getElementById('crmbk-sum'), foot = document.getElementById('crmbk-foot');
+      var list = document.getElementById('crmbk-list'), seg = document.getElementById('crmbk-seg'), sum = document.getElementById('crmbk-sum'),
+          linkrow = document.getElementById('crmbk-link'), pick = document.getElementById('crmbk-pick'), sel = document.getElementById('crmbk-sel'),
+          pnote = document.getElementById('crmbk-pnote'), saveB = document.getElementById('crmbk-save'), cancelB = document.getElementById('crmbk-cancel');
       var LAB = {ok: 'Healthy', late: 'Late', bad: 'Failed', never: 'Never run'};
+      var state = {linked: false, name: ''};
       function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+      function opt(value, text) { var o = document.createElement('option'); o.value = value; o.textContent = text; return o; }
       function note(title, text, cls) {
         list.textContent = ''; seg.textContent = ''; sum.textContent = '';
         var li = el('li', 'po-bkempty' + (cls ? ' ' + cls : '')); li.appendChild(el('strong', '', title)); if (text) li.appendChild(el('span', '', text)); list.appendChild(li);
       }
-      fetch(box.dataset.url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
-        list.textContent = ''; seg.textContent = '';
-        if (!d.linked) { note('Not linked to the CRM', 'Backups of this project are not read from the IV CRM yet.'); return; }
-        if (d.error) { note('Status unavailable', d.error, 'is-warn'); return; }
-        if (!d.backups.length) { note('No backup set up', 'The CRM project "' + d.name + '" has no backup entry.', 'is-warn'); return; }
-        var bad = 0;
-        d.backups.forEach(function (b) {
-          if (b.level !== 'ok') bad++;
-          seg.appendChild(el('span', 'po-seg-i bk-' + b.level));
-          var li = el('li', 'po-bk'), dot = el('i', 'po-dot bk-' + b.level), body = el('div', 'po-bk-main');
-          dot.setAttribute('aria-hidden', 'true');
-          var t = el('span', 'po-bk-t', b.label); t.title = b.label;
-          body.appendChild(t); body.appendChild(el('span', 'po-bk-s', b.frequency + (b.what ? ' · ' + b.what.toLowerCase() : '')));
-          var right = el('div', 'po-bk-r bk-' + b.level), when = el('span', 'po-bk-w', b.last); right.appendChild(when);
-          if (b.level !== 'ok') right.appendChild(el('span', 'po-bk-l', LAB[b.level] || ''));
-          if (b.note) { var n = el('span', 'po-bk-n', b.note); right.appendChild(n); }
-          li.appendChild(dot); li.appendChild(body); li.appendChild(right); list.appendChild(li);
-        });
-        sum.textContent = bad ? (bad + ' need' + (bad === 1 ? 's' : '') + ' attention') : 'All healthy';
-        sum.className = 'po-when ' + (bad ? 'is-warn' : 'is-ok');
-        foot.textContent = 'From the IV CRM' + (d.name && d.name !== 'IV CRM' ? ' · ' + d.name : '');
-      }).catch(function () { note('Status unavailable', 'Could not reach the CRM.', 'is-warn'); });
+      function renderLink() {
+        linkrow.textContent = '';
+        var t = el('span', 'po-link-t');
+        if (state.linked) { t.appendChild(document.createTextNode('IV CRM project: ')); t.appendChild(el('b', '', state.name || 'not readable right now')); }
+        else t.textContent = 'Not linked to an IV CRM project';
+        var b = el('button', 'po-link-b', state.linked ? 'Change' : 'Link a project'); b.type = 'button'; b.addEventListener('click', openPick);
+        linkrow.appendChild(t); linkrow.appendChild(b);
+      }
+      function closePick() { pick.hidden = true; linkrow.hidden = false; }
+      function say(text, bad) { pnote.textContent = text; pnote.className = 'po-pick-note' + (bad ? ' is-bad' : ''); }
+      function openPick() {
+        linkrow.hidden = true; pick.hidden = false; say('Loading the CRM projects…'); sel.disabled = true; saveB.disabled = true;
+        sel.textContent = ''; sel.appendChild(opt('', 'Loading…'));
+        fetch(box.dataset.list + '?fresh=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+          sel.textContent = '';
+          if (d.error) { sel.appendChild(opt('', 'Not available')); say(d.error, true); if (d.current) { sel.textContent = ''; sel.appendChild(opt('', 'Remove the link')); sel.disabled = false; saveB.disabled = false; } return; }
+          sel.appendChild(opt('', '— Not linked —'));
+          var has = false;
+          d.projects.forEach(function (x) {
+            var o = opt(x.id, x.name + ' · ' + x.backups + ' backup' + (x.backups === 1 ? '' : 's') + (x.used_by ? ' · also used by ' + x.used_by : ''));
+            if (x.used_by) o.setAttribute('data-used', x.used_by);
+            if (x.id === d.current) { o.selected = true; has = true; }
+            sel.appendChild(o);
+          });
+          if (d.current && !has) { var o2 = opt(d.current, 'Current link (' + d.current + ') is not in the CRM list'); o2.selected = true; sel.insertBefore(o2, sel.children[1]); }
+          sel.disabled = false; saveB.disabled = false;
+          say(d.projects.length ? 'Only CRM projects that have a backup set up are listed.' : 'The CRM lists no project with a backup set up yet.');
+        }).catch(function () { sel.textContent = ''; sel.appendChild(opt('', 'Not available')); say('Could not reach the CRM.', true); });
+      }
+      cancelB.addEventListener('click', closePick);
+      saveB.addEventListener('click', function () {
+        var chosen = sel.options[sel.selectedIndex];
+        if (chosen && chosen.getAttribute('data-used') && !confirm('"' + chosen.textContent.split(' · ')[0] + '" is already used by ' + chosen.getAttribute('data-used') + '. Link it to this project too?')) return;
+        var fd = new FormData(); fd.append('crm_id', sel.value); saveB.disabled = true;
+        fetch(box.dataset.link, {method: 'POST', body: fd, credentials: 'same-origin', headers: {'X-Fetch': '1', 'X-CSRFToken': box.dataset.csrf}})
+          .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
+          .then(function (x) {
+            saveB.disabled = false;
+            if (!x.ok || !x.j.ok) { say((x.j && x.j.error) || 'Could not save the link.', true); return; }
+            closePick(); if (window.UI && window.UI.toast) window.UI.toast(x.j.name ? 'Linked to ' + x.j.name : 'Link removed'); load();
+          }).catch(function () { saveB.disabled = false; say('Could not save the link.', true); });
+      });
+      function load() {
+        list.textContent = ''; list.appendChild(el('li', 'po-skel')); list.appendChild(el('li', 'po-skel'));
+        fetch(box.dataset.url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+          list.textContent = ''; seg.textContent = '';
+          state = {linked: !!d.linked, name: d.name || ''}; renderLink();
+          if (!d.linked) { note('Not linked to the CRM', 'Pick the IV CRM project this one belongs to, to see its backups here.'); return; }
+          if (d.error) { note('Status unavailable', d.error, 'is-warn'); return; }
+          if (!d.backups.length) { note('No backup set up', 'The CRM project "' + d.name + '" has no backup entry.', 'is-warn'); return; }
+          var bad = 0;
+          d.backups.forEach(function (b) {
+            if (b.level !== 'ok') bad++;
+            seg.appendChild(el('span', 'po-seg-i bk-' + b.level));
+            var li = el('li', 'po-bk'), dot = el('i', 'po-dot bk-' + b.level), body = el('div', 'po-bk-main');
+            dot.setAttribute('aria-hidden', 'true');
+            var t = el('span', 'po-bk-t', b.label); t.title = b.label;
+            body.appendChild(t); body.appendChild(el('span', 'po-bk-s', b.frequency + (b.what ? ' · ' + b.what.toLowerCase() : '')));
+            var right = el('div', 'po-bk-r bk-' + b.level), when = el('span', 'po-bk-w', b.last); right.appendChild(when);
+            if (b.level !== 'ok') right.appendChild(el('span', 'po-bk-l', LAB[b.level] || ''));
+            if (b.note) { var n = el('span', 'po-bk-n', b.note); right.appendChild(n); }
+            li.appendChild(dot); li.appendChild(body); li.appendChild(right); list.appendChild(li);
+          });
+          sum.textContent = bad ? (bad + ' need' + (bad === 1 ? 's' : '') + ' attention') : 'All healthy';
+          sum.className = 'po-when ' + (bad ? 'is-warn' : 'is-ok');
+        }).catch(function () { renderLink(); note('Status unavailable', 'Could not reach the CRM.', 'is-warn'); });
+      }
+      renderLink(); load();
     })();
     </script>
     {% endif %}

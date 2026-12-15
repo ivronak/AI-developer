@@ -2709,6 +2709,7 @@ with app.app_context():
     db.session.commit()
     ok(b'name="beta_url"' in c.get(f"/projects/{newp.id}").data, "old flow on again: the beta address field is back")
 
+    def crm_backups_links_empty(_cb, pid): return _cb.crm_id_for(pid) is None
     # Backup status from the IV CRM (owner 2026-12-15): linked by the CRM's id, read-only, never guessed from names
     from app import crm_backups as cb
     import requests as _rq
@@ -2720,6 +2721,8 @@ with app.app_context():
     crm_calls = []
     def fake_get(url, headers=None, timeout=None):
         crm_calls.append((url, dict(headers or {}), timeout))
+        if url.endswith("/api/backup-status"): return _Resp(200, {"nowMs": 2_000_000_000_000, "projects": [
+            {"id": "p_ok", "name": "CRM Project", "backups": 4}, {"id": "p_empty", "name": "Alpha CRM", "backups": 1}, {"id": "p_other", "name": "Other", "backups": 2}]})
         if url.endswith("/p_missing"): return _Resp(404, {"error": "Project not found"})
         if url.endswith("/p_down"): raise _rq.ConnectionError("down")
         if url.endswith("/p_empty"): return _Resp(200, {"id": "p_empty", "name": "Empty", "backups": [], "nowMs": 2_000_000_000_000})
@@ -2765,6 +2768,24 @@ with app.app_context():
     ok(bad_id, "a CRM id with odd characters is refused")
     ok(app.test_client().get(f"/projects/{tp.id}/crm-backup").status_code in (302, 401), "nobody without a login can read it")
     ok(b'id="crmbk"' in c.get(f"/projects/{tp.id}").data, "the project page has the 'Backups (CRM)' card")
+    # the link dropdown: the CRM's own list, one link at a time, every change in the activity log
+    cb.set_link(tp.id, None); cb._cache.clear(); db.session.commit()
+    lp = c.get(f"/projects/{tp.id}/crm-projects").get_json()
+    ok([x["name"] for x in lp["projects"]] == ["Alpha CRM", "CRM Project", "Other"] and lp["current"] is None, "the dropdown lists the CRM's projects (with backups) by name, nothing linked yet")
+    r_bad = c.post(f"/projects/{tp.id}/crm-link", data={"crm_id": "p_nothere"})
+    ok(r_bad.status_code == 400 and crm_backups_links_empty(cb, tp.id), "an id the CRM did not list is refused, no link is made")
+    r_set = c.post(f"/projects/{tp.id}/crm-link", data={"crm_id": "p_ok"})
+    ok(r_set.get_json() == {"ok": True, "name": "CRM Project"} and cb.crm_id_for(tp.id) == "p_ok", "choosing a CRM project links it and answers with its name")
+    ok(ActivityLog.query.filter_by(action="CRM backup link", project_id=tp.id).count() == 1, "the change is written to the activity log")
+    c.post(f"/projects/{tp2.id}/crm-link", data={"crm_id": "p_ok"})
+    used = {x["id"]: x["used_by"] for x in c.get(f"/projects/{tp.id}/crm-projects").get_json()["projects"]}
+    ok(used["p_ok"] == "Term two" and used["p_other"] is None, "the dropdown tells which CRM project another project already uses")
+    cb.set_link(tp2.id, None)
+    ok(c.post(f"/projects/{tp.id}/crm-link", data={"crm_id": ""}).get_json()["ok"] and cb.crm_id_for(tp.id) is None, "an empty choice removes the link")
+    ok(b'id="crmbk-sel"' in c.get(f"/projects/{tp.id}").data, "the Backups card has the dropdown")
+    ok(dv.get(f"/projects/{tp.id}/crm-projects").status_code in (302, 403, 404) and dv.post(f"/projects/{tp.id}/crm-link", data={"crm_id": "p_ok"}).status_code in (302, 403, 404),
+       "a developer can neither read the CRM list nor change the link")
+    cb.set_link(tp.id, None); db.session.commit()
     cb.requests.get = real_get
     cb.set_link(tp.id, None)
     cb.set_setting(cb.TOKEN_KEY, "")
