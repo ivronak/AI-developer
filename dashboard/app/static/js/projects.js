@@ -151,5 +151,43 @@ document.addEventListener("DOMContentLoaded", function () {
     var calm = false; try { calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (err) {}
     var bot = window.lottie.loadAnimation({ container: botHost, renderer: "svg", loop: true, autoplay: !calm, path: botHost.getAttribute("data-src"), rendererSettings: { preserveAspectRatio: "xMidYMid meet" } });
     if (calm) bot.addEventListener("DOMLoaded", function () { bot.goToAndStop(30, true); });
+    bot.addEventListener("DOMLoaded", function () { greet(calm); });
+  }
+  // ---- the guard greets you in a chat bubble: typed greeting once an hour, a tip when you click the bubble's robot ----
+  var say = $("pl-say");
+  var sayTimer = null, typeTimer = null;
+  function sayLines() {
+    var d = say.dataset, h = new Date().getHours(), name = d.name || "";
+    var hi = h >= 5 && h < 12 ? "Good morning" : h < 17 && h >= 12 ? "Good afternoon" : h >= 17 && h < 22 ? "Good evening" : "Hello";
+    var n = parseInt(d.warn, 10) || 0, b = parseInt(d.bad, 10) || 0;
+    var sub = b ? b + (b === 1 ? " site is" : " sites are") + " down. Let's look at it together."
+      : n ? n + (n === 1 ? " site needs" : " sites need") + " a look. Tap the amber tile to see which."
+      : "All " + d.all + " projects are running fine.";
+    return {t: hi + (name ? ", " + name : "") + "!", s: sub};
+  }
+  var TIPS = ["Press / or Ctrl K to search anything.", "Open a project and press Open terminal to work with me there.", "The moon button, bottom left, switches dark mode.", "Click a health bar to filter the list."];
+  var tipI = 0;
+  function showSay(title, sub, calm) {
+    if (!say) return;
+    clearTimeout(sayTimer); clearInterval(typeTimer);
+    var t = $("pl-say-t"), s = $("pl-say-s");
+    say.classList.add("is-on");
+    if (calm) { t.textContent = title; s.textContent = sub; s.classList.add("is-in"); }
+    else {
+      t.textContent = ""; s.textContent = sub; s.classList.remove("is-in"); var i = 0;
+      typeTimer = setInterval(function () { i++; t.textContent = title.slice(0, i); if (i >= title.length) { clearInterval(typeTimer); s.classList.add("is-in"); } }, 38);
+    }
+    sayTimer = setTimeout(function () { say.classList.remove("is-on"); }, 13000);
+  }
+  function greet(calm) {
+    if (!say) return;
+    var last = 0; try { last = parseInt(localStorage.getItem("apd.greeted") || "0", 10) || 0; } catch (e) {}
+    if (Date.now() - last > 3600 * 1000) {
+      try { localStorage.setItem("apd.greeted", String(Date.now())); } catch (e) {}
+      var l = sayLines(); setTimeout(function () { showSay(l.t, l.s, calm); }, 700);
+    }
+    var host = $("pl-bot");
+    if (host) { host.classList.add("is-tap"); host.addEventListener("click", function () { var first = tipI === 0, l2 = sayLines(); var tip = TIPS[tipI % TIPS.length]; tipI++; if (first) showSay(l2.t, l2.s, calm); else showSay("Tip", tip, calm); }); }
+    var x = $("pl-say-x"); if (x) x.addEventListener("click", function () { clearTimeout(sayTimer); clearInterval(typeTimer); say.classList.remove("is-on"); });
   }
 });

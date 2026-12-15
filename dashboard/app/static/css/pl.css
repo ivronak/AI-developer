@@ -255,3 +255,17 @@ a.pl-card:focus-visible { outline: none; box-shadow: var(--focus); }
 .pl-pop-empty, .pl-pop-note { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 .pl-pop-empty[hidden] { display: none; }
 .pl-pop-note { padding-top: 8px; border-top: 1px solid var(--line); color: var(--faint); }
+
+/* ---- the guard's chat bubble (greeting) ---- */
+.pl-bot.is-tap { pointer-events: auto; cursor: pointer; }
+.pl-say { position: absolute; z-index: 3; right: 196px; bottom: 236px; width: max-content; max-width: min(270px, 46%); padding: 12px 34px 13px 16px; display: grid; gap: 3px; border: 1px solid var(--line-strong, var(--line)); border-radius: 16px 16px 4px 16px; background: var(--surface); box-shadow: var(--shadow-hover); opacity: 0; transform: translateY(8px) scale(.96); transform-origin: 90% 100%; pointer-events: none; transition: opacity .25s var(--ease), transform .3s var(--ease); }
+.pl-say.is-on { opacity: 1; transform: none; pointer-events: auto; }
+.pl-say::after { content: ""; position: absolute; right: -7px; bottom: -1px; width: 14px; height: 14px; background: var(--surface); border-right: 1px solid var(--line-strong, var(--line)); border-bottom: 1px solid var(--line-strong, var(--line)); clip-path: polygon(0 0, 100% 100%, 0 100%); transform: skewY(-35deg); }
+.pl-say-t { font: 600 17px/1.25 var(--font-display); font-variation-settings: "SOFT" 50; min-height: 1.25em; }
+.pl-say-s { font-size: 13px; line-height: 1.45; color: var(--muted); opacity: 0; transform: translateY(3px); transition: opacity .35s var(--ease), transform .35s var(--ease); }
+.pl-say-s.is-in { opacity: 1; transform: none; }
+.pl-say-x { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--faint); cursor: pointer; }
+.pl-say-x:hover { background: var(--surface-2); color: var(--fg); }
+.pl-say-x svg { width: 13px; height: 13px; }
+@container pl (max-width: 760px) { .pl-say { display: none; } }
+@media (prefers-reduced-motion: reduce) { .pl-say, .pl-say-s { transition: none; } }
