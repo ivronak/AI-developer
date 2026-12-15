@@ -2779,6 +2779,17 @@ with app.app_context():
     term_mod.set_setting("ai_cost_hidden", None)
     db.session.commit()
 
+    # Claude run limits tab hidden (owner 2026-12-15): default shows it, the setting hides rail item and panel; Claude Code tab stays
+    st_on = c.get("/settings").data
+    ok(b'data-set-nav="claude"' in st_on and b'id="claude"' in st_on and b'data-set-nav="claude-code"' in st_on, "by default Settings has the Claude run limits tab and the Claude Code tab")
+    term_mod.set_setting("claude_limits_hidden", True)
+    db.session.commit()
+    st_off = c.get("/settings").data
+    ok(b'data-set-nav="claude"' not in st_off and b'id="claude"' not in st_off and b'data-set-nav="claude-code"' in st_off,
+       "hidden: no Claude run limits tab or panel, the Claude Code tab is still there")
+    term_mod.set_setting("claude_limits_hidden", None)
+    db.session.commit()
+
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
     ok(app.test_client().post("/login", data={"login": "x", "password": "y"}).status_code == 400, "POST without CSRF token is refused")

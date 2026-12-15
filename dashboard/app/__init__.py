@@ -203,7 +203,7 @@ def create_app():
             q = q.filter(Alert.project_id.in_(ids))
         alerts = q.order_by(Alert.created_at.desc()).limit(8).all()
         from .models.setting import get_setting
-        return {"top_alerts": alerts, "unseen_alerts": q.filter(Alert.seen_at.is_(None)).count(), "ai_cost_hidden": bool(get_setting("ai_cost_hidden"))}
+        return {"top_alerts": alerts, "unseen_alerts": q.filter(Alert.seen_at.is_(None)).count(), "ai_cost_hidden": bool(get_setting("ai_cost_hidden")), "claude_limits_hidden": bool(get_setting("claude_limits_hidden"))}
 
     def _approval_link(a):
         from .blueprints.approve import link_for

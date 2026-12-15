@@ -27,6 +27,7 @@ DEFAULTS = {
     "repo_aliases": {},           # {"oldowner/name": {"id": 123, "full_name": "newowner/name"}} — old names a server still uses
     "server_beta_domains": {},    # {"<server id>": "beta2.example.com"} — the domain a server's betas live under (empty = the default)
     "server_beta_domains_legacy": [],   # ["beta2.example.com"] — a replaced / cleared domain that betas made under it still use
+    "claude_limits_hidden": False,  # Settings -> "Claude run limits" tab hidden (owner 2026-12-15: only the retired dashboard chat used the API key and its limits)
     "ai_cost_hidden": False,      # the AI cost page, its sidebar item and the Projects chip are hidden (owner 2026-12-15: all costs are $0.00 on the subscription and nothing writes new usage since the dashboard chat was retired)
     "ai_low_balance_usd": 5.0,    # Telegram alert when the estimated Anthropic balance falls below this (Step 13)
     "ai_alert_state": {},         # {"low": true, "limits": {"<project id>": "2026-10:80"}, "credit": "2026-10-15"} — each alert once
