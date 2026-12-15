@@ -89,14 +89,18 @@ def detail(project_id):
         if b.status in mobile.RUNNING:
             mobile.refresh(b)
     term = {}
+    recent_activity = []
     if current_user.is_owner:
+        from app.models import ActivityLog
+        recent_activity = (ActivityLog.query.filter_by(project_id=p.id)
+                           .order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc()).limit(8).all())
         from app import cc_logins, terminal
         from app.models import ClaudeAccount
         ts = terminal.open_for(p.id)
         term = {"s": ts, "src": terminal.url(ts, request.host) if ts else "",
                 "cur": db.session.get(ClaudeAccount, ts["account_id"]) if ts and ts.get("account_id") else None,
                 "accounts": cc_logins.accounts(), "port": terminal.PORT}
-    return render_template("projects/detail.html", page="projects", crumb=p.name, title=p.name, p=p, r=r, term=term,
+    return render_template("projects/detail.html", page="projects", crumb=p.name, title=p.name, p=p, r=r, term=term, recent_activity=recent_activity,
                            hide_old=old_flow_hidden(p),
                            app_builds=app_builds, qr=mobile.qr_svg,
                            open_questions=open_questions, app_todo=mobile.needs_build(p, current),

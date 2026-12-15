@@ -2536,12 +2536,17 @@ with app.app_context():
        and b'id="composer"' not in c.get(f"/projects/{tp.id}").data, "the project page has the Claude terminal tab and no dashboard chat")
     ok(app.test_client().post(f"/projects/{tp.id}/terminal/start").status_code in (302, 400, 401), "nobody without a login can open the terminal")
     ok(term_mod.state() is None, "no terminal is open before the owner asks")
+    idle_pg = c.get(f"/projects/{tp.id}").data
+    ok(b'data-panel="chat" data-idle="1"' in idle_pg and b'id="tstart-form"' in idle_pg and b'class="tstart"' not in idle_pg and b"Recent activity on Term" in idle_pg,
+       "no terminal yet: the Claude tab shows the idle card with recent activity and a hidden start form (the Open terminal button is the dock button), not the big box")
     c.post(f"/projects/{tp.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.9"})
     st_t = term_mod.state()
     ok(st_t is not None and st_t["project_id"] == tp.id and len(st_t["token"]) == 48, "the right code opens the terminal and remembers it")
     ok(seen["args"][0] == "start" and st_t["token"] in seen["args"] and "203.0.113.9" in seen["args"]
        and any("term-test" in a_ for a_ in seen["args"]), "the root helper is asked to start, for the owner's address and this project's folder only")
     ok("terminal is open" in jobs_mod.busy_reason(tp.id), "while the terminal is open nothing else starts Claude on that project")
+    ok(b'data-panel="chat" data-idle="1"' not in c.get(f"/projects/{tp.id}").data and b'id="tstart-form"' not in c.get(f"/projects/{tp.id}").data,
+       "with the terminal open the Claude tab shows it (no idle card, no start form)")
     ok(c.get(f"/projects/{tp.id}").data.count(b"/term/" + st_t["token"].encode()) >= 1, "the project page shows the terminal for the open session")
     import io
     up = c.post(f"/projects/{tp.id}/terminal/upload", data={"file": (io.BytesIO(b"\x89PNG fake"), "../my shot.png")}, content_type="multipart/form-data")

@@ -140,7 +140,7 @@
   </nav>
 
   {# ---------- Claude (the owner's terminal; the dashboard chat is gone, owner 2026-12-12) ---------- #}
-  <section class="tab-panel chat-panel" data-panel="chat">
+  <section class="tab-panel chat-panel" data-panel="chat"{% if owner and term and not term.s %} data-idle="1"{% endif %}>
     {% if owner %}
       {% set s = term.s %}{% set src = term.src %}{% set cur = term.cur %}{% set accounts = term.accounts %}{% set port = term.port %}
       {% include "projects/_terminal_panel.html" %}

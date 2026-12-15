@@ -166,11 +166,12 @@
     btn("side", "Dock to the other side"); btn("wide", "Wider / narrower"); btn("hide", "Hide the dock (back to the Claude tab)");
     panel.insertBefore(bar, panel.firstChild);
     var handle = el("div", "dock-resize"); handle.setAttribute("aria-hidden", "true"); panel.appendChild(handle);
-    var fab = el("button", "dock-fab", "Dock Claude"); fab.type = "button"; fab.hidden = true; document.body.appendChild(fab);
+    var idle = panel.getAttribute("data-idle") === "1" && !!document.getElementById("tstart-form");   // no terminal running yet: the button starts one
+    var fab = el("button", "dock-fab", "Open terminal"); fab.type = "button"; fab.hidden = true; document.body.appendChild(fab);
     function apply() {
-      var on = mq.matches && mode !== "off";
+      var on = mq.matches && mode !== "off" && !idle;
       root.classList.toggle("chat-docked", on); root.classList.toggle("dock-left", on && mode === "left");
-      root.style.setProperty("--dock-w", (view === "wide" ? Math.max(w, 620) : w) + "px"); fab.hidden = !(mq.matches && mode === "off");
+      root.style.setProperty("--dock-w", (view === "wide" ? Math.max(w, 620) : w) + "px"); fab.hidden = !(idle || (mq.matches && mode === "off"));
       root.classList.toggle("chat-focus", on && view === "focus");
       var ab = bar.querySelector('[data-dock-act="wide"]'); if (ab) { var tt = view === "normal" ? "Make it wider" : view === "wide" ? "Focus: Claude only" : "Back to the side dock (Esc)"; ab.title = tt; ab.setAttribute("aria-label", tt); }
       var ob2 = document.querySelectorAll(".ccard-acts a.btn"); for (var oi = 0; oi < ob2.length; oi++) if (!ob2[oi].title) ob2[oi].title = ob2[oi].textContent.trim() || "Open";
@@ -202,7 +203,13 @@
       apply();
       if (mode === "off") { var c2 = document.querySelector('[data-tab="chat"]'); if (c2) c2.click(); }
     });
-    fab.addEventListener("click", function () { mode = "right"; put("apd.dock", mode); apply(); });
+    fab.addEventListener("click", function () {
+      mode = "right"; put("apd.dock", mode);
+      if (idle) {                                    // start the terminal with the default account; the page comes back with it docked beside the work
+        fab.disabled = true; fab.textContent = "Opening…"; document.getElementById("tstart-form").submit(); return;
+      }
+      apply();
+    });
     handle.addEventListener("pointerdown", function (e) {
       e.preventDefault(); root.classList.add("dock-dragging"); handle.setPointerCapture(e.pointerId);
       function move(ev) {
