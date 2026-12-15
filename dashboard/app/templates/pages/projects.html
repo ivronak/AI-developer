@@ -25,26 +25,29 @@
     </div>
   </header>
 
-  <section class="pl-health s-{{ overall }}" aria-label="Fleet health">
-    <div class="pl-h-main">
-      <span class="pl-h-dot" aria-hidden="true"></span>
-      <div>
-        <div class="pl-h-t">{% if n_bad %}{{ n_bad }} site{{ "s" if n_bad != 1 }} down{% elif n_warn %}{{ n_warn }} need{{ "" if n_warn != 1 else "s" }} attention{% else %}All systems healthy{% endif %}</div>
-        <div class="pl-h-s">{{ n_ok }} of {{ n_all }} projects are healthy{% if n_bad or n_warn %}. Click a count to see which.{% endif %}</div>
+  <section class="pl-bento" aria-label="Fleet health">
+    <article class="pl-tile pl-hero s-{{ overall }}">
+      <div class="pl-hero-top"><span class="pl-badge s-{{ overall }}">{{ icon('check' if overall == 'ok' else 'alert') }}</span><span class="pl-eyebrow">Fleet health</span></div>
+      <div class="pl-hero-t">{% if n_bad %}{{ n_bad }} site{{ "s" if n_bad != 1 }} down{% elif n_warn %}{{ n_warn }} need{{ "" if n_warn != 1 else "s" }} attention{% else %}All systems healthy{% endif %}</div>
+      <p class="pl-hero-s">{{ n_ok }} of {{ n_all }} projects are healthy{% if n_bad or n_warn %}. Pick a tile or a bar to see which.{% endif %}</p>
+      <div class="pl-h-bar" role="group" aria-label="Health split">
+        {% if n_ok %}<button type="button" class="pl-seg ok" style="flex:{{ n_ok }}" data-filter="ok" aria-pressed="false" title="{{ n_ok }} healthy"></button>{% endif %}
+        {% if n_warn %}<button type="button" class="pl-seg warn" style="flex:{{ n_warn }}" data-filter="warn" aria-pressed="false" title="{{ n_warn }} need attention"></button>{% endif %}
+        {% if n_bad %}<button type="button" class="pl-seg bad" style="flex:{{ n_bad }}" data-filter="bad" aria-pressed="false" title="{{ n_bad }} down"></button>{% endif %}
       </div>
-    </div>
-    <div class="pl-h-bar" role="group" aria-label="Health split">
-      {% if n_ok %}<button type="button" class="pl-seg ok" style="flex:{{ n_ok }}" data-filter="ok" aria-pressed="false" title="{{ n_ok }} healthy"></button>{% endif %}
-      {% if n_warn %}<button type="button" class="pl-seg warn" style="flex:{{ n_warn }}" data-filter="warn" aria-pressed="false" title="{{ n_warn }} need attention"></button>{% endif %}
-      {% if n_bad %}<button type="button" class="pl-seg bad" style="flex:{{ n_bad }}" data-filter="bad" aria-pressed="false" title="{{ n_bad }} down"></button>{% endif %}
-    </div>
-    <dl class="pl-h-stats">
-      <div><dt>Healthy</dt><dd class="t-ok">{{ n_ok }}</dd></div>
-      <div><dt>Attention</dt><dd class="{{ 't-warn' if n_warn else '' }}">{{ n_warn }}</dd></div>
-      <div><dt>Down</dt><dd class="{{ 't-bad' if n_bad else '' }}">{{ n_bad }}</dd></div>
-      <div><dt>Open changes</dt><dd>{{ total_open }}</dd></div>
-      <div><dt>Waiting approval</dt><dd>{{ total_waiting }}</dd></div>
-    </dl>
+    </article>
+    <button type="button" class="pl-tile pl-stat ok" data-filter="ok" aria-pressed="false">
+      <span class="pl-badge s-ok">{{ icon('check') }}</span><b class="pl-n">{{ n_ok }}</b><span class="pl-l">Healthy</span><small>Online and running</small>
+    </button>
+    <button type="button" class="pl-tile pl-stat warn" data-filter="warn" aria-pressed="false">
+      <span class="pl-badge s-warn">{{ icon('alert') }}</span><b class="pl-n">{{ n_warn }}</b><span class="pl-l">Need attention</span><small>Check the reason</small>
+    </button>
+    <button type="button" class="pl-tile pl-stat bad" data-filter="bad" aria-pressed="false">
+      <span class="pl-badge s-bad">{{ icon('alert') }}</span><b class="pl-n">{{ n_bad }}</b><span class="pl-l">Down</span><small>Not answering</small>
+    </button>
+    <button type="button" class="pl-tile pl-stat info" data-filter="open" aria-pressed="false">
+      <span class="pl-badge s-info">{{ icon('branch') }}</span><b class="pl-n">{{ total_open }}</b><span class="pl-l">Open changes</span><small>{{ total_waiting }} waiting for approval</small>
+    </button>
   </section>
 
   <div class="pl-body">

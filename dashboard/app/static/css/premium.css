@@ -1,0 +1,83 @@
+/* Premium layer (2026-12-15): depth, atmosphere, motion. Loaded after v3.css, applies app-wide.
+   Owner: "plain white, no animation, does not feel premium SaaS". Tokens only; light + dark; everything off under prefers-reduced-motion. */
+:root {
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --glow-1: rgba(91, 69, 199, .16); --glow-2: rgba(34, 168, 214, .10);
+  --edge: rgba(91, 69, 199, .15);
+  --shadow-card: 0 1px 2px rgba(31, 22, 90, .05), 0 14px 34px -18px rgba(66, 45, 170, .26);
+  --shadow-hover: 0 1px 2px rgba(31, 22, 90, .06), 0 24px 46px -18px rgba(66, 45, 170, .42);
+  --brand-2: #8b7bf2;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --glow-1: rgba(124, 106, 240, .24); --glow-2: rgba(34, 168, 214, .12); --edge: rgba(154, 136, 238, .17);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, .04), 0 18px 40px -22px rgba(0, 0, 0, .8); --shadow-hover: inset 0 1px 0 rgba(255, 255, 255, .06), 0 26px 50px -20px rgba(0, 0, 0, .9); } }
+:root[data-theme="dark"] { --glow-1: rgba(124, 106, 240, .24); --glow-2: rgba(34, 168, 214, .12); --edge: rgba(154, 136, 238, .17);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, .04), 0 18px 40px -22px rgba(0, 0, 0, .8); --shadow-hover: inset 0 1px 0 rgba(255, 255, 255, .06), 0 26px 50px -20px rgba(0, 0, 0, .9); }
+
+/* ---- panel: solid surface with a violet edge and a soft layered shadow (no gradients, no blur) ---- */
+main.page { position: relative; background: var(--surface); border-color: var(--edge); box-shadow: var(--shadow-card); animation: fx-page .38s var(--ease) both; }
+
+/* ---- shell: glass search, gradient active pill, branded avatar ---- */
+.side-search { background: var(--surface); border-color: var(--edge); transition: border-color .15s, box-shadow .15s; }
+.side-search:hover { border-color: color-mix(in srgb, var(--brand) 40%, var(--line)); box-shadow: 0 0 0 3px var(--brand-ring); }
+.inav { transition: background .15s, color .15s, transform .15s; }
+.inav:hover { transform: translateX(2px); }
+.inav.is-on, .inav.is-on:hover { background: color-mix(in srgb, var(--brand) 12%, var(--surface)); color: var(--brand-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 24%, transparent); }
+.inav.is-on svg { color: var(--brand-ink); }
+.avatar, .me .avatar { background: var(--brand); color: var(--brand-fg); border-color: transparent; }
+.brand-mark { box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--brand) 60%, transparent); }
+
+/* ---- cards: depth, violet hairline, hover lift, cursor spotlight ---- */
+.pl-panel, .pl-list, .pl-card, .po-card, .card, .panel-box, details.set, .ov-card, .rail-card, .pl-empty {
+  border-color: var(--edge); box-shadow: var(--shadow-card); transition: box-shadow .22s var(--ease), transform .22s var(--ease), border-color .22s; }
+a.pl-card:hover, .po-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); border-color: color-mix(in srgb, var(--brand) 38%, var(--line)); }
+.pl-panel, .pl-card, .po-card, .pl-tile { position: relative; overflow: hidden; }
+a.pl-card:hover, .po-card:hover, .pl-stat:hover { transform: translateY(-3px); box-shadow: var(--shadow-hover); border-color: color-mix(in srgb, var(--brand) 38%, var(--line)); }
+.pl-tile { transition: transform .22s var(--ease), box-shadow .22s var(--ease), border-color .22s; box-shadow: var(--shadow-card); }
+.pl-h-dot, .po-live .po-hero, .po-sync .po-headline { position: relative; }
+.pl-seg { transform-origin: left; animation: fx-grow .9s var(--ease) .3s both; }
+
+/* ---- buttons / chips ---- */
+.btn-primary, .pl-chip[aria-pressed="true"], .ov-pg-btn.is-on { background: var(--brand); border-color: var(--brand);
+  box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--brand) 85%, transparent); transition: transform .14s, box-shadow .14s, filter .14s; }
+.btn-primary:hover, .pl-chip[aria-pressed="true"]:hover { filter: brightness(1.07); transform: translateY(-1px); box-shadow: 0 14px 24px -10px color-mix(in srgb, var(--brand) 90%, transparent); }
+.btn-primary:active { transform: translateY(0); }
+.pl-chip, .pl-btn, .pl-chip-link, .pl-view button, .btn { transition: background .15s, border-color .15s, color .15s, transform .14s, box-shadow .14s; }
+.pl-chip:hover, .pl-btn:hover { transform: translateY(-1px); }
+
+/* ---- rows ---- */
+a.pl-row { transition: background .15s, padding-left .15s; }
+a.pl-row:hover { background: color-mix(in srgb, var(--brand) 6%, var(--surface)); }
+.pl-row .pav, .pl-card .pav, .po-av { box-shadow: 0 6px 14px -8px rgba(40, 25, 120, .45); }
+
+/* ---- motion (first paint stagger; filters replay it quickly) ---- */
+@keyframes fx-page { from { opacity: 0; transform: translateY(6px); } }
+@keyframes fx-up { from { opacity: 0; transform: translateY(14px); } }
+@keyframes fx-grow { from { transform: scaleX(0); } }
+@keyframes fx-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 40%, transparent); } 70%, 100% { box-shadow: 0 0 0 9px transparent; } }
+.pl-head { animation: fx-up .5s var(--ease) both; }
+.pl-tile { animation: fx-up .55s var(--ease) both; }
+.pl-bento > .pl-tile:nth-child(1) { animation-delay: .04s; } .pl-bento > .pl-tile:nth-child(2) { animation-delay: .10s; } .pl-bento > .pl-tile:nth-child(3) { animation-delay: .16s; } .pl-bento > .pl-tile:nth-child(4) { animation-delay: .22s; } .pl-bento > .pl-tile:nth-child(5) { animation-delay: .28s; }
+.pl-body { animation: fx-up .55s var(--ease) .3s both; }
+.po-head { animation: fx-up .5s var(--ease) both; }
+.po-card { animation: fx-up .55s var(--ease) both; }
+.po-grid > .po-card:nth-child(1) { animation-delay: .08s; } .po-grid > .po-card:nth-child(2) { animation-delay: .16s; } .po-grid > .po-card:nth-child(3) { animation-delay: .24s; }
+.pl-row, .pl-card { animation: fx-up .42s var(--ease) both; animation-delay: calc(var(--i, 0) * 26ms + 180ms); }
+.pl-row:nth-child(2), .pl-card:nth-child(1) { --i: 0; }
+.pl-row:nth-child(3), .pl-card:nth-child(2) { --i: 1; }
+.pl-row:nth-child(4), .pl-card:nth-child(3) { --i: 2; }
+.pl-row:nth-child(5), .pl-card:nth-child(4) { --i: 3; }
+.pl-row:nth-child(6), .pl-card:nth-child(5) { --i: 4; }
+.pl-row:nth-child(7), .pl-card:nth-child(6) { --i: 5; }
+.pl-row:nth-child(8), .pl-card:nth-child(7) { --i: 6; }
+.pl-row:nth-child(9), .pl-card:nth-child(8) { --i: 7; }
+.pl-row:nth-child(10), .pl-card:nth-child(9) { --i: 8; }
+.pl-row:nth-child(11), .pl-card:nth-child(10) { --i: 9; }
+.pl-row:nth-child(12), .pl-card:nth-child(11) { --i: 10; }
+.pl-row:nth-child(13), .pl-card:nth-child(12) { --i: 11; }
+.pl-row:nth-child(14), .pl-card:nth-child(13) { --i: 12; }
+.pl-row:nth-child(15), .pl-card:nth-child(14) { --i: 13; }
+.pl-side .pl-panel:nth-child(2) { animation: fx-up .55s var(--ease) .26s both; }
+@media (prefers-reduced-motion: reduce) {
+  main.page, .pl-head, .pl-tile, .pl-body, .po-head, .po-card, .pl-row, .pl-card, .pl-seg, .pl-side .pl-panel { animation: none !important; }
+  a.pl-card:hover, .po-card:hover, .pl-stat:hover, .pl-chip:hover, .pl-btn:hover, .btn-primary:hover, .inav:hover { transform: none; }
+}
