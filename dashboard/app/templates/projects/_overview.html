@@ -108,20 +108,22 @@
       <ul class="po-bklist" id="crmbk-list"><li class="po-skel"></li><li class="po-skel"></li></ul>
       <div class="po-linkrow" id="crmbk-link"></div>
       <div class="po-pick" id="crmbk-pick" hidden>
-        <label for="crmbk-sel">Which IV CRM project is this?</label>
-        <select id="crmbk-sel" disabled></select>
+        <label for="crmbk-q">Which IV CRM project is this?</label>
+        <input type="search" id="crmbk-q" class="po-pick-q" placeholder="Search CRM projects…" autocomplete="off" disabled>
+        <div class="po-opts" id="crmbk-opts" role="listbox" aria-label="IV CRM projects"></div>
         <p class="po-pick-note" id="crmbk-pnote" aria-live="polite"></p>
-        <div class="po-pick-acts"><button class="btn btn-sm btn-primary" type="button" id="crmbk-save">Save link</button><button class="btn btn-sm" type="button" id="crmbk-cancel">Cancel</button></div>
+        <div class="po-pick-acts"><button class="btn btn-sm btn-primary" type="button" id="crmbk-save" disabled>Save link</button><button class="btn btn-sm" type="button" id="crmbk-cancel">Cancel</button></div>
       </div>
     </article>
     <script>
     (function () {
       var box = document.getElementById('crmbk'); if (!box) return;
       var list = document.getElementById('crmbk-list'), seg = document.getElementById('crmbk-seg'), sum = document.getElementById('crmbk-sum'),
-          linkrow = document.getElementById('crmbk-link'), pick = document.getElementById('crmbk-pick'), sel = document.getElementById('crmbk-sel'),
-          pnote = document.getElementById('crmbk-pnote'), saveB = document.getElementById('crmbk-save'), cancelB = document.getElementById('crmbk-cancel');
+          linkrow = document.getElementById('crmbk-link'), pick = document.getElementById('crmbk-pick'),
+          pnote = document.getElementById('crmbk-pnote'), saveB = document.getElementById('crmbk-save'), cancelB = document.getElementById('crmbk-cancel'),
+          qIn = document.getElementById('crmbk-q'), opts = document.getElementById('crmbk-opts');
       var LAB = {ok: 'Healthy', late: 'Late', bad: 'Failed', never: 'Never run'};
-      var state = {linked: false, name: ''};
+      var state = {linked: false, name: '', folder: ''};
       function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
       function opt(value, text) { var o = document.createElement('option'); o.value = value; o.textContent = text; return o; }
       function note(title, text, cls) {
@@ -134,39 +136,64 @@
         if (state.linked) { t.appendChild(document.createTextNode('IV CRM project: ')); t.appendChild(el('b', '', state.name || 'not readable right now')); }
         else t.textContent = 'Not linked to an IV CRM project';
         var b = el('button', 'po-link-b', state.linked ? 'Change' : 'Link a project'); b.type = 'button'; b.addEventListener('click', openPick);
-        linkrow.appendChild(t); linkrow.appendChild(b);
+        linkrow.appendChild(t);
+        if (state.folder) {
+          var f = el('a', 'po-link-b', 'Drive folder'); f.href = state.folder; f.target = '_blank'; f.rel = 'noopener noreferrer';
+          f.title = 'Open the project\'s backup folder in Google Drive (needs your Google sign-in)'; linkrow.appendChild(f);
+        }
+        linkrow.appendChild(b);
       }
       function closePick() { pick.hidden = true; linkrow.hidden = false; }
       function say(text, bad) { pnote.textContent = text; pnote.className = 'po-pick-note' + (bad ? ' is-bad' : ''); }
+      var STAT = {ON_TIME: 'Active', DONE: 'Done', INACTIVE: 'Inactive'};
+      var data = [], current = '', chosen = '';
+      function render() {
+        var q = (qIn.value || '').trim().toLowerCase(); opts.textContent = '';
+        function row(id, title, metaParts, used) {
+          var b = el('button', 'po-opt' + (id === chosen ? ' is-on' : '') + (used ? ' is-used' : '')); b.type = 'button';
+          b.setAttribute('role', 'option'); b.setAttribute('aria-selected', id === chosen ? 'true' : 'false');
+          var main = el('span', 'po-opt-main'); main.appendChild(el('span', 'po-opt-t', title));
+          if (metaParts.length) main.appendChild(el('span', 'po-opt-s', metaParts.join(' · ')));
+          var tick = el('span', 'po-opt-tick'); tick.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+          b.appendChild(main); b.appendChild(tick);
+          b.addEventListener('click', function () { chosen = id; saveB.disabled = (chosen === current); render(); });
+          return b;
+        }
+        function group(label, items) { if (!items.length) return; opts.appendChild(el('div', 'po-opt-h', label)); items.forEach(function (x) { opts.appendChild(x); }); }
+        function meta(x) {
+          var m = []; if (x.status) m.push(STAT[x.status] || x.status);
+          m.push(x.backups ? x.backups + ' backup' + (x.backups === 1 ? '' : 's') : 'no backup set up yet');
+          return m;
+        }
+        var match = data.filter(function (x) { return !q || x.name.toLowerCase().indexOf(q) > -1; });
+        var now = match.filter(function (x) { return x.id === current; }).map(function (x) { return row(x.id, x.name, meta(x), false); });
+        var free = match.filter(function (x) { return !x.used_by && x.id !== current; }).map(function (x) { return row(x.id, x.name, meta(x), false); });
+        var taken = match.filter(function (x) { return x.used_by && x.id !== current; }).map(function (x) { return row(x.id, x.name, meta(x).concat('used by ' + x.used_by), true); });
+        group('Linked now', now);
+        if (!q) opts.appendChild(row('', 'Not linked', ['no CRM project for this one'], false));
+        group('Available', free); group('Already linked to another project', taken);
+        if (q && !match.length) opts.appendChild(el('p', 'po-opt-none', 'No CRM project matches "' + qIn.value.trim() + '".'));
+      }
+      qIn.addEventListener('input', render);
       function openPick() {
-        linkrow.hidden = true; pick.hidden = false; say('Loading the CRM projects…'); sel.disabled = true; saveB.disabled = true;
-        sel.textContent = ''; sel.appendChild(opt('', 'Loading…'));
+        linkrow.hidden = true; pick.hidden = false; say('Loading the CRM projects…'); qIn.disabled = true; qIn.value = ''; saveB.disabled = true;
+        opts.textContent = ''; opts.appendChild(el('p', 'po-opt-none', 'Loading…'));
         fetch(box.dataset.list + '?fresh=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
-          sel.textContent = '';
-          if (d.error) { sel.appendChild(opt('', 'Not available')); say(d.error, true); if (d.current) { sel.textContent = ''; sel.appendChild(opt('', 'Remove the link')); sel.disabled = false; saveB.disabled = false; } return; }
-          sel.appendChild(opt('', '— Not linked —'));
-          var has = false;
-          d.projects.forEach(function (x) {
-            var o = opt(x.id, x.name + ' · ' + x.backups + ' backup' + (x.backups === 1 ? '' : 's') + (x.used_by ? ' · also used by ' + x.used_by : ''));
-            if (x.used_by) o.setAttribute('data-used', x.used_by);
-            if (x.id === d.current) { o.selected = true; has = true; }
-            sel.appendChild(o);
-          });
-          if (d.current && !has) { var o2 = opt(d.current, 'Current link (' + d.current + ') is not in the CRM list'); o2.selected = true; sel.insertBefore(o2, sel.children[1]); }
-          sel.disabled = false; saveB.disabled = false;
-          say(d.projects.length ? 'Only CRM projects that have a backup set up are listed.' : 'The CRM lists no project with a backup set up yet.');
-        }).catch(function () { sel.textContent = ''; sel.appendChild(opt('', 'Not available')); say('Could not reach the CRM.', true); });
+          current = d.current || ''; chosen = current; data = d.projects || [];
+          if (d.error) { opts.textContent = ''; say(d.error, true); if (current) { opts.appendChild(el('p', 'po-opt-none', 'The list is not available, but you can still remove the link.')); chosen = ''; saveB.disabled = false; } return; }
+          if (current && !data.some(function (x) { return x.id === current; })) data.unshift({id: current, name: 'Current link (' + current + ')', status: '', backups: 0, used_by: null});
+          qIn.disabled = false; qIn.placeholder = 'Search ' + data.length + ' CRM projects…'; render(); say('');
+        }).catch(function () { opts.textContent = ''; say('Could not reach the CRM.', true); });
       }
       cancelB.addEventListener('click', closePick);
       saveB.addEventListener('click', function () {
-        var chosen = sel.options[sel.selectedIndex];
-        if (chosen && chosen.getAttribute('data-used') && !confirm('"' + chosen.textContent.split(' · ')[0] + '" is already used by ' + chosen.getAttribute('data-used') + '. Link it to this project too?')) return;
-        var fd = new FormData(); fd.append('crm_id', sel.value); saveB.disabled = true;
+        var hit = data.filter(function (x) { return x.id === chosen; })[0];
+        if (hit && hit.used_by && !confirm('"' + hit.name + '" is already used by ' + hit.used_by + '. Link it to this project too?')) return;
+        var fd = new FormData(); fd.append('crm_id', chosen); saveB.disabled = true;
         fetch(box.dataset.link, {method: 'POST', body: fd, credentials: 'same-origin', headers: {'X-Fetch': '1', 'X-CSRFToken': box.dataset.csrf}})
           .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
           .then(function (x) {
-            saveB.disabled = false;
-            if (!x.ok || !x.j.ok) { say((x.j && x.j.error) || 'Could not save the link.', true); return; }
+            if (!x.ok || !x.j.ok) { saveB.disabled = false; say((x.j && x.j.error) || 'Could not save the link.', true); return; }
             closePick(); if (window.UI && window.UI.toast) window.UI.toast(x.j.name ? 'Linked to ' + x.j.name : 'Link removed'); load();
           }).catch(function () { saveB.disabled = false; say('Could not save the link.', true); });
       });
@@ -174,7 +201,7 @@
         list.textContent = ''; list.appendChild(el('li', 'po-skel')); list.appendChild(el('li', 'po-skel'));
         fetch(box.dataset.url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
           list.textContent = ''; seg.textContent = '';
-          state = {linked: !!d.linked, name: d.name || ''}; renderLink();
+          state = {linked: !!d.linked, name: d.name || '', folder: d.folder || ''}; renderLink();
           if (!d.linked) { note('Not linked to the CRM', 'Pick the IV CRM project this one belongs to, to see its backups here.'); return; }
           if (d.error) { note('Status unavailable', d.error, 'is-warn'); return; }
           if (!d.backups.length) { note('No backup set up', 'The CRM project "' + d.name + '" has no backup entry.', 'is-warn'); return; }
@@ -185,7 +212,13 @@
             var li = el('li', 'po-bk'), dot = el('i', 'po-dot bk-' + b.level), body = el('div', 'po-bk-main');
             dot.setAttribute('aria-hidden', 'true');
             var t = el('span', 'po-bk-t', b.label); t.title = b.label;
-            body.appendChild(t); body.appendChild(el('span', 'po-bk-s', b.frequency + (b.what ? ' · ' + b.what.toLowerCase() : '')));
+            if (b.link) {
+              var ln = el('a', 'po-bk-open'); ln.href = b.link; ln.target = '_blank'; ln.rel = 'noopener noreferrer';
+              ln.title = 'Open the latest backup in Google Drive (needs your Google sign-in)'; ln.setAttribute('aria-label', 'Open the latest ' + b.label + ' backup in Google Drive');
+              ln.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+              var tw = el('span', 'po-bk-tw'); tw.appendChild(t); tw.appendChild(ln); body.appendChild(tw);
+            } else body.appendChild(t);
+            body.appendChild(el('span', 'po-bk-s', b.frequency + (b.what ? ' · ' + b.what.toLowerCase() : '')));
             var right = el('div', 'po-bk-r bk-' + b.level), when = el('span', 'po-bk-w', b.last); right.appendChild(when);
             if (b.level !== 'ok') right.appendChild(el('span', 'po-bk-l', LAB[b.level] || ''));
             if (b.note) { var n = el('span', 'po-bk-n', b.note); right.appendChild(n); }

@@ -164,3 +164,34 @@ a.po-chip:hover { border-color: var(--line-strong); background: var(--surface-2)
 .po-pick-note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
 .po-pick-note.is-bad { color: var(--bad-ink); }
 .po-pick-acts { display: flex; gap: 8px; }
+.po-bk-tw { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.po-bk-tw .po-bk-t { min-width: 0; }
+.po-bk-open { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); transition: background .15s, color .15s; }
+.po-bk-open svg { width: 13px; height: 13px; }
+.po-bk-open:hover { background: var(--brand-soft); color: var(--brand-ink); }
+.po-bk-open:focus-visible { outline: none; box-shadow: var(--focus); }
+.po-linkrow a.po-link-b { text-decoration: none; margin-left: auto; }
+
+/* CRM project picker: searchable list instead of the browser's dropdown */
+.po-pick-q { width: 100%; min-height: 38px; padding: 0 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: 10px; background: var(--surface); color: var(--fg); font: 500 13.5px var(--font-ui); }
+.po-pick-q:focus-visible { outline: none; box-shadow: var(--focus); border-color: var(--brand); }
+.po-pick-q:disabled { opacity: .6; }
+.po-opts { max-height: 232px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); padding: 4px; scrollbar-width: thin; }
+.po-opt-h { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+.po-opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: none; color: var(--fg); text-align: left; cursor: pointer; font-family: inherit; transition: background .12s; }
+.po-opt:hover { background: var(--surface); }
+.po-opt:focus-visible { outline: none; box-shadow: var(--focus); }
+.po-opt.is-on { background: var(--brand-soft); }
+.po-opt.is-used .po-opt-t { color: var(--muted); }
+.po-opt-main { display: grid; gap: 1px; min-width: 0; }
+.po-opt-t { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-opt-s { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-opt-tick { width: 18px; height: 18px; color: var(--brand-ink); opacity: 0; }
+.po-opt-tick svg { width: 18px; height: 18px; }
+.po-opt.is-on .po-opt-tick { opacity: 1; }
+.po-opt-none { margin: 0; padding: 14px 10px; font-size: 13px; color: var(--muted); text-align: center; }
+/* the picker floats over the card, so the other cards in the row keep their height */
+.po-card.po-backups { position: relative; overflow: visible; }
+.po-pick { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 6; margin: 0; padding: 14px 14px 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-hover); animation: fx-up .2s var(--ease) backwards; }
+.po-opts { max-height: 210px; }
+@media (max-width: 900px) { .po-pick { position: static; margin-top: 8px; box-shadow: none; animation: none; } }

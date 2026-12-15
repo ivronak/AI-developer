@@ -2722,7 +2722,8 @@ with app.app_context():
     def fake_get(url, headers=None, timeout=None):
         crm_calls.append((url, dict(headers or {}), timeout))
         if url.endswith("/api/backup-status"): return _Resp(200, {"nowMs": 2_000_000_000_000, "projects": [
-            {"id": "p_ok", "name": "CRM Project", "backups": 4}, {"id": "p_empty", "name": "Alpha CRM", "backups": 1}, {"id": "p_other", "name": "Other", "backups": 2}]})
+            {"id": "p_ok", "name": "CRM Project", "status": "ON_TIME", "backups": 4}, {"id": "p_empty", "name": "Alpha CRM", "status": "DONE", "backups": 1},
+            {"id": "p_other", "name": "Other", "status": "ON_TIME", "backups": 2}, {"id": "p_none", "name": "No Backup Yet", "status": "ON_TIME", "backups": 0}]})
         if url.endswith("/p_missing"): return _Resp(404, {"error": "Project not found"})
         if url.endswith("/p_down"): raise _rq.ConnectionError("down")
         if url.endswith("/p_empty"): return _Resp(200, {"id": "p_empty", "name": "Empty", "backups": [], "nowMs": 2_000_000_000_000})
@@ -2771,18 +2772,21 @@ with app.app_context():
     # the link dropdown: the CRM's own list, one link at a time, every change in the activity log
     cb.set_link(tp.id, None); cb._cache.clear(); db.session.commit()
     lp = c.get(f"/projects/{tp.id}/crm-projects").get_json()
-    ok([x["name"] for x in lp["projects"]] == ["Alpha CRM", "CRM Project", "Other"] and lp["current"] is None, "the dropdown lists the CRM's projects (with backups) by name, nothing linked yet")
+    ok([x["name"] for x in lp["projects"]] == ["Alpha CRM", "CRM Project", "No Backup Yet", "Other"] and lp["current"] is None
+       and {x["id"]: x["status"] for x in lp["projects"]}["p_empty"] == "DONE", "the picker lists EVERY CRM project (also ones with no backup yet) by name with its status, nothing linked yet")
+    ok(c.post(f"/projects/{tp.id}/crm-link", data={"crm_id": "p_none"}).get_json()["name"] == "No Backup Yet" and cb.crm_id_for(tp.id) == "p_none", "a CRM project with no backup entry yet can be linked too")
+    cb.set_link(tp.id, None); db.session.commit()
     r_bad = c.post(f"/projects/{tp.id}/crm-link", data={"crm_id": "p_nothere"})
     ok(r_bad.status_code == 400 and crm_backups_links_empty(cb, tp.id), "an id the CRM did not list is refused, no link is made")
     r_set = c.post(f"/projects/{tp.id}/crm-link", data={"crm_id": "p_ok"})
     ok(r_set.get_json() == {"ok": True, "name": "CRM Project"} and cb.crm_id_for(tp.id) == "p_ok", "choosing a CRM project links it and answers with its name")
-    ok(ActivityLog.query.filter_by(action="CRM backup link", project_id=tp.id).count() == 1, "the change is written to the activity log")
+    ok(ActivityLog.query.filter_by(action="CRM backup link", project_id=tp.id).count() == 2, "every link change is written to the activity log (the p_none link and the p_ok link)")
     c.post(f"/projects/{tp2.id}/crm-link", data={"crm_id": "p_ok"})
     used = {x["id"]: x["used_by"] for x in c.get(f"/projects/{tp.id}/crm-projects").get_json()["projects"]}
     ok(used["p_ok"] == "Term two" and used["p_other"] is None, "the dropdown tells which CRM project another project already uses")
     cb.set_link(tp2.id, None)
     ok(c.post(f"/projects/{tp.id}/crm-link", data={"crm_id": ""}).get_json()["ok"] and cb.crm_id_for(tp.id) is None, "an empty choice removes the link")
-    ok(b'id="crmbk-sel"' in c.get(f"/projects/{tp.id}").data, "the Backups card has the dropdown")
+    ok(b'id="crmbk-opts"' in c.get(f"/projects/{tp.id}").data and b'id="crmbk-sel"' not in c.get(f"/projects/{tp.id}").data, "the Backups card has the searchable CRM project picker")
     ok(dv.get(f"/projects/{tp.id}/crm-projects").status_code in (302, 403, 404) and dv.post(f"/projects/{tp.id}/crm-link", data={"crm_id": "p_ok"}).status_code in (302, 403, 404),
        "a developer can neither read the CRM list nor change the link")
     cb.set_link(tp.id, None); db.session.commit()

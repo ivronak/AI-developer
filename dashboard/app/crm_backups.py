@@ -82,7 +82,7 @@ def fetch(crm_id, fresh=False):
 
 
 def projects(fresh=False):
-    """The CRM projects that have backup entries (for the link dropdown): {"projects": [{"id","name","backups"}]} or {"error": "short text"}."""
+    """Every CRM project (for the link picker), with its status and how many backup entries it has (0 = none yet): {"projects": [{"id","name","backups"}]} or {"error": "short text"}."""
     key = ("list",)
     hit = _cache.get(key)
     if hit and not fresh and time.time() - hit[0] < CACHE_SECONDS:
@@ -100,7 +100,7 @@ def projects(fresh=False):
         rows = r.json().get("projects") or []
     except (ValueError, AttributeError):
         return {"error": "The CRM's answer could not be read."}
-    out = {"projects": sorted(({"id": str(x.get("id")), "name": str(x.get("name") or x.get("id")), "backups": int(x.get("backups") or 0)}
+    out = {"projects": sorted(({"id": str(x.get("id")), "name": str(x.get("name") or x.get("id")), "status": str(x.get("status") or ""), "backups": int(x.get("backups") or 0)}
                                for x in rows if isinstance(x, dict) and x.get("id") and CRM_ID_RE.match(str(x.get("id")))),
                               key=lambda x: x["name"].lower())}
     _cache[key] = (time.time(), out)
@@ -116,6 +116,14 @@ def _ago(ms, now_ms):
     if mins < 60 * 48:
         return f"{mins // 60} h ago"
     return f"{mins // 1440} days ago"
+
+
+_DRIVE_PREFIXES = ("https://drive.google.com/", "https://docs.google.com/")
+
+
+def _drive(url):
+    """A Google Drive link from the CRM, or "" (checked again here: only plain https links on Google's hosts are ever put on a page)."""
+    return url if isinstance(url, str) and url.startswith(_DRIVE_PREFIXES) and len(url) <= 600 and " " not in url else ""
 
 
 def view(project):
@@ -139,5 +147,7 @@ def view(project):
         else:
             level, last = "ok", _ago(int(b["lastRunMs"]), now_ms)
         rows.append({"label": b.get("label") or "Backup", "what": b.get("what") or "", "frequency": b.get("frequency") or "",
-                     "last": last, "level": level, "note": (b.get("lastRunError") or "") if level == "bad" else ""})
-    return {"linked": True, "name": data.get("name") or crm_id, "backups": rows}
+                     "last": last, "level": level, "note": (b.get("lastRunError") or "") if level == "bad" else "",
+                     "link": _drive(b.get("fileLink")) if level != "never" else "", "folder": _drive(b.get("folderLink"))})
+    folder = next((r["folder"] for r in rows if r["folder"]), "")
+    return {"linked": True, "name": data.get("name") or crm_id, "backups": rows, "folder": folder}
