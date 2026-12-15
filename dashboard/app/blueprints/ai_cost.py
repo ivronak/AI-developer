@@ -31,6 +31,9 @@ def _money(raw, lo, hi):
 @login_required
 @owner_required
 def index():
+    from app.models.setting import get_setting
+    if get_setting("ai_cost_hidden"):
+        return redirect(url_for("main.projects"))
     starts = ai_budget.period_starts()
     month = starts["month"]
     left, base = ai_budget.balance()

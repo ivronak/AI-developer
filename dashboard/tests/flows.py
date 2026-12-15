@@ -2767,6 +2767,18 @@ with app.app_context():
     cb._cache.clear()
     db.session.commit()
 
+    # AI cost hidden (owner 2026-12-15): no sidebar item, no Projects chip, the page redirects to Projects; the data stays
+    page_on = c.get("/projects").data
+    ok(b"AI cost" in page_on and c.get("/ai-cost").status_code == 200, "by default the AI cost page, its sidebar item and the Projects chip are there")
+    term_mod.set_setting("ai_cost_hidden", True)
+    db.session.commit()
+    page_off = c.get("/projects").data
+    r_off = c.get("/ai-cost")
+    ok(b"AI cost" not in page_off and b"pl-chip-link" not in page_off and r_off.status_code == 302 and r_off.headers["Location"].endswith("/projects"),
+       "hidden: no AI cost item, no spend chip, and the page goes back to Projects")
+    term_mod.set_setting("ai_cost_hidden", None)
+    db.session.commit()
+
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
     ok(app.test_client().post("/login", data={"login": "x", "password": "y"}).status_code == 400, "POST without CSRF token is refused")

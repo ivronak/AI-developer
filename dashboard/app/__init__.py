@@ -202,7 +202,8 @@ def create_app():
             ids = [p.id for p in visible_projects_query(current_user).with_entities(Project.id)]
             q = q.filter(Alert.project_id.in_(ids))
         alerts = q.order_by(Alert.created_at.desc()).limit(8).all()
-        return {"top_alerts": alerts, "unseen_alerts": q.filter(Alert.seen_at.is_(None)).count()}
+        from .models.setting import get_setting
+        return {"top_alerts": alerts, "unseen_alerts": q.filter(Alert.seen_at.is_(None)).count(), "ai_cost_hidden": bool(get_setting("ai_cost_hidden"))}
 
     def _approval_link(a):
         from .blueprints.approve import link_for

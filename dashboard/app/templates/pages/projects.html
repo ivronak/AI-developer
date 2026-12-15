@@ -18,7 +18,7 @@
       <p class="pl-sub">{{ n_all }} projects · {{ n_active }} active</p>
     </div>
     <div class="pl-head-acts">
-      {% if current_user.is_owner and ai %}
+      {% if current_user.is_owner and ai and not ai_cost_hidden %}
         <a class="pl-chip-link{% if ai.near %} is-warn{% endif %}" href="{{ url_for('ai_cost.index') }}" title="AI cost: open the details">{{ icon('coin') }}<span>${{ "%.2f"|format(ai.today) }} today</span><span class="pl-sep">·</span><span>${{ "%.2f"|format(ai.month) }} this month</span></a>
       {% endif %}
       {% if current_user.is_owner %}<a class="pl-btn" href="{{ url_for('main.manage_projects') }}">{{ icon('list') }}<span>Manage projects</span></a>{% endif %}

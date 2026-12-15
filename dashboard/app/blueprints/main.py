@@ -54,7 +54,8 @@ def projects():
     approved = (Change.query.filter(Change.project_id.in_(ids), Change.status == "approved").all()) if ids else []
 
     ai = None
-    if current_user.is_owner:
+    from app.models.setting import get_setting as _gs
+    if current_user.is_owner and not _gs("ai_cost_hidden"):
         from app import ai_budget
         starts = ai_budget.period_starts()
         left, base = ai_budget.balance()

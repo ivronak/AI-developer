@@ -43,7 +43,7 @@
       </nav>
       <nav class="inavs" aria-label="Main">
         {% set nv = namespace(admin=false) %}
-        {% for n in NAV if owner or not n.owner_only %}
+        {% for n in NAV if (owner or not n.owner_only) and not (n.key == 'ai' and ai_cost_hidden) %}
           {% if loop.first %}<span class="nav-label">Workspace</span>{% endif %}
           {% if n.owner_only and not nv.admin %}{% set nv.admin = true %}<span class="nav-label">Admin</span>{% endif %}
           <a href="{{ url_for(n.endpoint) }}" class="inav{% if page == n.key %} is-on{% endif %}"{% if page == n.key %} aria-current="page"{% endif %}
@@ -91,7 +91,7 @@
   </main>
 
   <nav class="tabbar" aria-label="Main">
-    {% for n in NAV if owner or not n.owner_only %}
+    {% for n in NAV if (owner or not n.owner_only) and not (n.key == 'ai' and ai_cost_hidden) %}
       {% if loop.index == 2 %}<button type="button" id="tab-alerts">{{ icon('bell') }}<span>Alerts</span>{% if unseen_alerts %}<span class="badge">{{ unseen_alerts }}</span>{% endif %}</button>{% endif %}
       <a href="{{ url_for(n.endpoint) }}"{% if page == n.key %} class="is-on" aria-current="page"{% endif %}>{{ icon(n.icon) }}<span>{{ n.short }}</span></a>
     {% endfor %}
