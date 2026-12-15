@@ -118,4 +118,38 @@ document.addEventListener("DOMContentLoaded", function () {
   $("q").addEventListener("input", function () { page = 1; render(); });
   if (window.location.hash === "#find") $("q").focus();
   render();
+
+  // ---- open Claude terminals: the tile opens a list, each terminal can be closed from here ----
+  var tbtn = $("pl-term-btn"), pop = $("pl-pop"), termBox = $("pl-term");
+  function setTermCount(n) {
+    var a = $("pl-term-n"), b = $("pl-pop-n"); if (a) a.textContent = String(n); if (b) b.textContent = String(n);
+    var small = tbtn && tbtn.querySelector("small"); if (small) small.textContent = n ? "open now. Click to manage" : "none open";
+    var empty = $("pl-pop-empty"); if (empty) empty.hidden = n > 0;
+  }
+  function popOpen(open) { if (!pop) return; pop.hidden = !open; tbtn.setAttribute("aria-expanded", String(open)); }
+  if (tbtn && pop) {
+    tbtn.addEventListener("click", function (e) { e.stopPropagation(); popOpen(pop.hidden); });
+    document.addEventListener("click", function (e) { if (!pop.hidden && !e.target.closest("#pl-term")) popOpen(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !pop.hidden) { popOpen(false); tbtn.focus(); } });
+    pop.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-term-close]"); if (!b) return;
+      var li = b.closest("li"); b.disabled = true; b.classList.add("is-busy");
+      fetch(b.getAttribute("data-term-close"), { method: "POST", credentials: "same-origin", headers: { "X-Fetch": "1", "X-CSRFToken": termBox.getAttribute("data-csrf") } })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok && d.ok, d: d }; }); })
+        .then(function (res) {
+          if (!res.ok) { b.disabled = false; b.classList.remove("is-busy"); if (window.UI && UI.toast) UI.toast((res.d && res.d.error) || "Could not close it."); return; }
+          if (li) li.remove();
+          setTermCount($("pl-pop-list").children.length);
+          if (window.UI && UI.toast) UI.toast("Closed the terminal of " + (res.d.name || "the project") + ".");
+        }).catch(function () { b.disabled = false; b.classList.remove("is-busy"); if (window.UI && UI.toast) UI.toast("Could not reach the server."); });
+    });
+  }
+
+  // ---- the little guard in the health tile (Lottie; the colours come from CSS) ----
+  var botHost = $("pl-bot");
+  if (botHost && window.lottie) {
+    var calm = false; try { calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (err) {}
+    var bot = window.lottie.loadAnimation({ container: botHost, renderer: "svg", loop: true, autoplay: !calm, path: botHost.getAttribute("data-src"), rendererSettings: { preserveAspectRatio: "xMidYMid meet" } });
+    if (calm) bot.addEventListener("DOMLoaded", function () { bot.goToAndStop(30, true); });
+  }
 });

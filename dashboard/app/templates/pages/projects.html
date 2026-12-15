@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/pl.css', v=3) }}">{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/projects.js', v=2) }}" defer></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/pl.css', v=5) }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='vendor/lottie/lottie_light.min.js') }}" defer></script><script src="{{ url_for('static', filename='js/projects.js', v=3) }}" defer></script>{% endblock %}
 {% macro ago_of(dt) %}{{ dt|ago if dt else "Never" }}{% endmacro %}
 {% block content %}
 {# Projects overview (redesign 2026-12-15): one focal point (fleet health), then the list. Hooks kept for projects.js: #q #chips #grid #list #empty #pager [data-filter] [data-view] [data-item] [data-appr*] [data-answer]. #}
@@ -27,6 +27,7 @@
 
   <section class="pl-bento" aria-label="Fleet health">
     <article class="pl-tile pl-hero s-{{ overall }}">
+      <div class="pl-bot" id="pl-bot" data-src="{{ url_for('static', filename='anim/fleet-bot.json', v=1) }}" aria-hidden="true"></div>
       <div class="pl-hero-top"><span class="pl-badge s-{{ overall }}">{{ icon('check' if overall == 'ok' else 'alert') }}</span><span class="pl-eyebrow">Fleet health</span></div>
       <div class="pl-hero-t">{% if n_bad %}{{ n_bad }} site{{ "s" if n_bad != 1 }} down{% elif n_warn %}{{ n_warn }} need{{ "" if n_warn != 1 else "s" }} attention{% else %}All systems healthy{% endif %}</div>
       <p class="pl-hero-s">{{ n_ok }} of {{ n_all }} projects are healthy{% if n_bad or n_warn %}. Pick a tile or a bar to see which.{% endif %}</p>
@@ -45,9 +46,32 @@
     <button type="button" class="pl-tile pl-stat bad" data-filter="bad" aria-pressed="false">
       <span class="pl-badge s-bad">{{ icon('alert') }}</span><b class="pl-n">{{ n_bad }}</b><span class="pl-l">Down</span><small>Not answering</small>
     </button>
+    {% if current_user.is_owner %}
+    <div class="pl-term" id="pl-term" data-csrf="{{ csrf_token() }}">
+      <button type="button" class="pl-tile pl-stat info" id="pl-term-btn" aria-expanded="false" aria-controls="pl-pop">
+        <span class="pl-badge s-info">{{ icon('activity') }}</span>
+        <b class="pl-n"><span id="pl-term-n">{{ terms|length }}</span><span class="pl-of"> / {{ max_terms }}</span></b>
+        <span class="pl-l">Claude terminals</span><small>{{ "open now. Click to manage" if terms else "none open" }}</small>
+      </button>
+      <div class="pl-pop" id="pl-pop" role="dialog" aria-label="Open Claude terminals" hidden>
+        <div class="pl-pop-head"><strong>Open Claude terminals</strong><span><b id="pl-pop-n">{{ terms|length }}</b> of {{ max_terms }}</span></div>
+        <ul class="pl-pop-list" id="pl-pop-list">
+          {% for t in terms %}
+          <li data-term="{{ t.id }}">
+            <a class="pl-pop-name" href="{{ url_for('projects.detail', project_id=t.id) }}#chat"><b>{{ t.name }}</b><small>open {{ t.at|ago }}</small></a>
+            <button type="button" class="pl-pop-close" data-term-close="{{ url_for('terminal.stop', project_id=t.id) }}" aria-label="Close the terminal of {{ t.name }}">{{ icon('x') }}<span>Close</span></button>
+          </li>
+          {% endfor %}
+        </ul>
+        <p class="pl-pop-empty" id="pl-pop-empty" {% if terms %}hidden{% endif %}>No Claude terminal is open. Open one from a project's Claude tab.</p>
+        <p class="pl-pop-note">Closing ends that terminal. Its chat carries on the next time you open it.</p>
+      </div>
+    </div>
+    {% else %}
     <button type="button" class="pl-tile pl-stat info" data-filter="open" aria-pressed="false">
       <span class="pl-badge s-info">{{ icon('branch') }}</span><b class="pl-n">{{ total_open }}</b><span class="pl-l">Open changes</span><small>{{ total_waiting }} waiting for approval</small>
     </button>
+    {% endif %}
   </section>
 
   <div class="pl-body">

@@ -38,10 +38,15 @@ def start(project_id):
 @owner_required
 def stop(project_id):
     p = project_or_404(project_id)
+    wants_json = request.headers.get("X-Fetch") == "1"          # the Projects page closes a terminal without leaving the page
     try:
         terminal.stop(current_user, p.id)
+        if wants_json:
+            return jsonify(ok=True, name=p.name)
         flash("Closing the terminal.", "ok")
     except terminal.TerminalError as e:
+        if wants_json:
+            return jsonify(ok=False, error=str(e)), 400
         flash(str(e), "bad")
     return _back(p)
 

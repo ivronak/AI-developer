@@ -209,3 +209,44 @@ a.pl-card:focus-visible { outline: none; box-shadow: var(--focus); }
 .pl-ev-s { font-size: 12.5px; line-height: 1.4; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pl-ev-s b { font-weight: 600; color: var(--fg); }
 .pl-ev-time { font-size: 12px; color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; padding-top: 2px; }
+
+/* ---- the guard (Lottie) in the health tile + the open-terminals tile with its list ---- */
+.pl-hero { position: relative; overflow: hidden; }
+.pl-bot { position: absolute; right: 18px; bottom: 70px; width: 232px; height: 232px; pointer-events: none; }
+.pl-bot svg { display: block; width: 100%; height: 100%; }
+.pl-hero-top, .pl-hero-t, .pl-hero-s, .pl-hero .pl-h-bar { position: relative; z-index: 1; }
+.pl-bot .lt-shadow path { fill: color-mix(in srgb, var(--support) 12%, transparent); }
+.pl-bot .lt-bot path { fill: var(--support); }
+.pl-bot .lt-face path { fill: var(--surface); }
+.pl-bot .lt-eye path { fill: var(--support); }
+.pl-bot [class*="lt-m-"] path { stroke: var(--support); }
+.pl-bot .lt-m-warn, .pl-bot .lt-m-bad { display: none !important; }
+.pl-hero.s-warn .pl-bot .lt-m-ok, .pl-hero.s-bad .pl-bot .lt-m-ok { display: none !important; }
+.pl-hero.s-warn .pl-bot .lt-m-warn { display: inline !important; }
+.pl-hero.s-bad .pl-bot .lt-m-bad { display: inline !important; }
+.pl-bot .lt-lamp path { fill: var(--ok); }
+.pl-hero.s-warn .pl-bot .lt-lamp path { fill: var(--warn); }
+.pl-hero.s-bad .pl-bot .lt-lamp path { fill: var(--bad); }
+@container pl (max-width: 760px) { .pl-bot { display: none; } }
+
+.pl-term { position: relative; display: grid; }
+.pl-term > .pl-tile { width: 100%; height: 100%; }
+.pl-of { font-size: 22px; font-weight: 500; color: var(--faint); }
+.pl-pop { position: absolute; z-index: 20; right: 0; top: calc(100% + 8px); width: min(340px, 86vw); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: var(--shadow-pop); padding: 14px 16px 12px; }
+.pl-pop[hidden] { display: none; }
+.pl-pop-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-size: 13.5px; }
+.pl-pop-head span { color: var(--muted); font-size: 12.5px; }
+.pl-pop-list { list-style: none; margin: 0; padding: 0; }
+.pl-pop-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.pl-pop-name { display: grid; gap: 1px; color: inherit; text-decoration: none; min-width: 0; }
+.pl-pop-name b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-pop-name small { font-size: 12px; color: var(--muted); }
+.pl-pop-name:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.pl-pop-close { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--bad) 35%, var(--line-strong)); background: var(--surface); color: var(--bad-ink); font: 600 12.5px var(--font-ui); cursor: pointer; transition: background .12s; }
+.pl-pop-close svg { width: 13px; height: 13px; }
+.pl-pop-close:hover { background: var(--bad-soft); }
+.pl-pop-close.is-busy { opacity: .6; }
+.pl-pop-close:focus-visible { outline: none; box-shadow: var(--focus); }
+.pl-pop-empty, .pl-pop-note { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.pl-pop-empty[hidden] { display: none; }
+.pl-pop-note { padding-top: 8px; border-top: 1px solid var(--line); color: var(--faint); }

@@ -63,7 +63,18 @@ def projects():
               "near": [r for r in (dict(zip(("spent", "lim", "pct"), ai_budget.limit_state(p)), p=p)
                                    for p in Project.query.filter(Project.ai_monthly_limit_usd.isnot(None)).all())
                        if r["pct"] is not None and r["pct"] >= 80]}
-    return render_template("pages/projects.html", page="projects", crumb="Overview", title="Projects",
+    terms, max_terms = [], 4
+    if current_user.is_owner:
+        from datetime import datetime, timezone
+        from app import terminal
+        max_terms = terminal.MAX_TERMINALS
+        by_id = {p.id: p for p in all_projects}
+        for s_ in terminal.sessions():
+            pid = int(s_["project_id"])
+            pr = by_id.get(pid) or db.session.get(Project, pid)
+            terms.append({"id": pid, "name": pr.name if pr else "Project %d" % pid,
+                          "at": datetime.fromtimestamp(float(s_.get("at") or 0), timezone.utc).replace(tzinfo=None)})
+    return render_template("pages/projects.html", page="projects", crumb="Overview", title="Projects", terms=terms, max_terms=max_terms,
                            rows=rows, counts=counts, activity=activity, pending=pending, approved=approved,
                            total_open=sum(r["open"] for r in rows), total_waiting=sum(r["waiting"] for r in rows),
                            ACTIVITY_ICON=ACTIVITY_ICON, slow_after=health.APPROVAL_SLOW, now=now(), ai=ai)
