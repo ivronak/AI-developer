@@ -2790,6 +2790,12 @@ with app.app_context():
     term_mod.set_setting("claude_limits_hidden", None)
     db.session.commit()
 
+    # Users page (redesign 2026-12-15): summary tiles + "has not joined yet" box for a person without a password
+    up = c.get("/users").data
+    ok(b"us-tiles" in up and b"Authenticator on" in up and b"Waiting to join" in up, "Users page shows the people summary tiles")
+    ok((b"has not joined yet" in up) == (User.query.filter(User.password_hash.is_(None)).count() > 0 or User.query.filter(User.password_hash == "").count() > 0),
+       "Users page shows the 'has not joined yet' box exactly when someone has no password")
+
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
     ok(app.test_client().post("/login", data={"login": "x", "password": "y"}).status_code == 400, "POST without CSRF token is refused")

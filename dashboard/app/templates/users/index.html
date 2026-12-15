@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/users.css') }}">{% endblock %}
-{% block head_late %}<link rel="stylesheet" href="{{ url_for('static', filename='css/us.css', v=1) }}">{% endblock %}
+{% block head_late %}<link rel="stylesheet" href="{{ url_for('static', filename='css/us.css', v=3) }}">{% endblock %}
 {% block content %}
   <div class="section-head">
     <div class="page-head">
@@ -9,6 +9,18 @@
     </div>
     <button class="btn btn-primary" type="button" data-open="dlg-new">{{ icon('plus') }}Add user</button>
   </div>
+
+  {% set n_all = users|length %}
+  {% set n_active = users|selectattr("is_active")|list|length %}
+  {% set n_in = users|selectattr("last_login_at")|list|length %}
+  {% set n_2fa = users|selectattr("totp_enabled")|list|length %}
+  {% set n_wait = users|rejectattr("password_hash")|list|length %}
+  <section class="us-tiles" role="group" aria-label="People summary">
+    <article class="us-tile"><span class="us-ic">{{ icon('users') }}</span><b class="us-n">{{ n_all }}</b><span class="us-l">People</span><small>{{ n_active }} with access on</small></article>
+    <article class="us-tile"><span class="us-ic">{{ icon('check') }}</span><b class="us-n">{{ n_in }}<i>/{{ n_all }}</i></b><span class="us-l">Have signed in</span><small>{{ "Everyone has" if n_in == n_all else (n_all - n_in) ~ " not yet" }}</small></article>
+    <article class="us-tile"><span class="us-ic">{{ icon('lock') }}</span><b class="us-n">{{ n_2fa }}<i>/{{ n_all }}</i></b><span class="us-l">Authenticator on</span><small>{{ "Everyone is covered" if n_2fa == n_all else (n_all - n_2fa) ~ " still to set up" }}</small></article>
+    <article class="us-tile{% if n_wait %} is-wait{% endif %}"><span class="us-ic">{{ icon('send') }}</span><b class="us-n">{{ n_wait }}</b><span class="us-l">Waiting to join</span><small>{{ "Sign-in link not used yet" if n_wait else "Nobody is waiting" }}</small></article>
+  </section>
 
   {% if new_link %}
   <div class="linkbox" role="status">
@@ -49,6 +61,7 @@
           <span class="hpill {{ 's-ok' if u.is_active else 's-bad' }}">{{ "Access on" if u.is_active else "Access off" }}</span>
         </div>
         <div class="ucard-body">
+          <div class="us-sec-l">Projects{% if not u.is_owner %} <span class="us-count">{{ u.memberships|length }}</span>{% endif %}</div>
           <div class="chip-row">
             {% if u.is_owner %}<span class="tech" style="--h:245">All projects</span>
             {% else %}
@@ -56,6 +69,7 @@
             {% endif %}
           </div>
           {% if u.gmail_id or u.github_id %}
+          <div class="us-sec-l">Saved logins</div>
           <div class="ulogins">
             {% for kind, label, ic, hh, ident, has in (("gmail","Gmail","send",24,u.gmail_id,u.gmail_pass_enc),("github","GitHub","github",265,u.github_id,u.github_pass_enc)) if ident %}
             <div class="ulogin"><span class="h-ic" style="--h:{{ hh }}">{{ icon(ic) }}</span>
@@ -69,9 +83,16 @@
           {% endif %}
           <dl class="facts">
             <div><dt>Authenticator</dt><dd>{% if u.totp_enabled %}<span class="pill pill-ok">On</span>{% else %}<span class="pill pill-warn">Not set up</span>{% endif %}</dd></div>
-            <div><dt>Password</dt><dd>{{ "Set" if u.password_hash else "Not set yet" }}{% if not u.password_hash %}<small>Waiting for the person</small>{% endif %}</dd></div>
+            <div><dt>Password</dt><dd>{{ "Set" if u.password_hash else "Not set yet" }}</dd></div>
             <div><dt>Last sign-in</dt><dd>{{ u.last_login_at|ago }}</dd></div>
           </dl>
+          {% if not u.is_owner and not u.password_hash %}
+          <div class="us-wait" role="status">
+            <span class="us-wait-ic">{{ icon('send') }}</span>
+            <span class="us-wait-t"><strong>{{ u.name.split(" ")[0] }} has not joined yet</strong><small>No password set. Send a fresh one-time sign-in link.</small></span>
+            <button class="btn btn-sm btn-primary" type="button" data-open="dlg-more-{{ u.id }}">Get sign-in link</button>
+          </div>
+          {% endif %}
           {% if not u.is_owner %}
           <div class="ucard-acts">
             <button class="btn btn-sm" type="button" data-open="dlg-edit-{{ u.id }}">Edit</button>
