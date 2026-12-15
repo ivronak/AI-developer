@@ -1,0 +1,147 @@
+{# Project overview (redesign 2026-12-15, owner: "bohot simple he, premium UI"): who it is, is it up, is the code on live what GitHub says,
+   are the backups fine. Replaces the old header strip + the Live / sync / backup cards of the side rail.
+   Keep: `.phead-id h1` (first child = the project name; ux.js reads it), #live-drift, the forms and data-open dialogs below. #}
+{% set gh_url = ("https://github.com/" ~ p.github_repo) if p.github_repo else "" %}
+{% set br = p.default_branch or "main" %}
+{% set sync_known = live and live.server and live.deploy_path and live.layout != "releases" %}
+{% set dr = (live.drift if live and live.drift else {}) %}
+{% set mine = dr.get("files", []) + dr.get("new", []) %}
+{% set commit = (live.current_commit or live.current_release) if live else "" %}
+<section class="po" style="--h:{{ hue(p) }}" aria-label="Project overview">
+
+  <header class="po-head">
+    <span class="pav po-av{% if not p.is_active %} off{% endif %}">{{ pav_inner(p) }}</span>
+    <div class="phead-id po-id">
+      <h1>{{ p.name }} <span class="po-state s-{{ r.level }}"><i class="po-dot" aria-hidden="true"></i>{{ r.label }}</span></h1>
+      <p class="po-sub">
+        <span class="po-client">{{ p.client_name }}{% if not p.is_active %} · Dormant{% endif %}</span>
+        {% if gh_url %}<a class="po-chip" href="{{ gh_url }}" target="_blank" rel="noopener" title="Open the repo on GitHub">{{ icon('github') }}<span>{{ p.github_repo }}</span></a>
+        {% else %}<span class="po-chip is-empty">{{ icon('github') }}<span>No repo yet</span></span>{% endif %}
+        {% for t in p.tech_stack %}<span class="po-tag">{{ t }}</span>{% endfor %}
+        {% if not hide_old %}<span class="phead-stat">{{ r.open }} open · {{ r.waiting }} waiting approval</span>{% endif %}
+      </p>
+    </div>
+    <div class="po-acts" aria-label="Project actions">
+      {% if live and live.url %}<a class="btn btn-primary po-visit" href="{{ live.url }}" target="_blank" rel="noopener">{{ icon('ext') }}<span class="lbl">Visit live site</span></a>{% endif %}
+      {% if not hide_old %}
+      <button class="btn btn-sm" type="button" title="Copy live data to beta" {% if why %}data-soon="{{ why }}"{% else %}data-open="dlg-sync"{% endif %}>{{ icon('sync') }}<span class="lbl">Sync</span></button>
+      <form method="post" action="{{ url_for('projects.start_job', project_id=p.id, kind='beta_deploy') }}" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm" {% if why %}type="button" data-soon="{{ why }}"{% else %}type="submit"{% endif %}>{{ icon('upload') }}<span class="lbl">Beta deploy</span></button>
+      </form>
+      <button class="btn btn-sm" type="button" {% if not owner %}disabled title="Owner only"{% elif lwhy %}data-soon="{{ lwhy }}"{% elif not rb_cur %}data-soon="There is no earlier live version to go back to."{% else %}data-open="dlg-rollback"{% endif %}>{{ icon('undo') }}<span class="lbl">Rollback</span></button>
+      <button class="btn btn-sm btn-primary" type="button" {% if not owner %}disabled title="Owner only"{% elif lwhy %}data-soon="{{ lwhy }}"{% else %}data-open="dlg-golive"{% endif %}>{{ icon('rocket') }}<span class="lbl">Go Live</span></button>
+      {% endif %}
+    </div>
+  </header>
+
+  <div class="po-grid">
+
+    {# ---- Live site ---- #}
+    <article class="po-card po-live lv-{{ r.level }}" aria-labelledby="po-live-t">
+      <div class="po-ch">
+        <h2 class="po-lab" id="po-live-t">Live site</h2>
+        {% if live and live.url and p.monitor_enabled %}
+        <form method="post" action="{{ url_for('projects.check_now', project_id=p.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="po-ibtn" type="submit" title="Check the live site now" aria-label="Check the live site now">{{ icon('sync') }}</button></form>
+        {% endif %}
+      </div>
+      {% if live and live.url %}
+      <div class="po-hero">
+        <span class="po-status fx-{{ r.level }}"><i class="po-dot" aria-hidden="true"></i>{{ r.label }}</span>
+        <span class="po-num" title="Response time of the last check">{% if live.last_response_ms %}{{ live.last_response_ms }}<small>ms</small>{% else %}<span class="po-none">—</span>{% endif %}</span>
+      </div>
+      <a class="po-url" href="{{ live.url }}" target="_blank" rel="noopener">{{ icon('ext') }}<span>{{ live.url.replace("https://", "").replace("http://", "").rstrip("/") }}</span></a>
+      <dl class="po-meta">
+        <div><dt>Live commit</dt>
+          <dd>{% if commit %}<code class="po-code">{{ commit }}</code><button class="po-copy" type="button" data-copy-v="{{ commit }}" data-copy-msg="Commit copied." title="Copy the commit" aria-label="Copy the commit">{{ icon('copy') }}</button>{% else %}<span class="po-none">—</span>{% endif %}</dd></div>
+        <div><dt>Last deploy</dt><dd>{{ r.last_deploy.created_at|ago if r.last_deploy else "Never from here" }}</dd></div>
+        <div><dt>Checked</dt><dd>{% if not p.monitor_enabled %}Not watched{% elif live.last_check_at %}{{ live.last_check_at|ago }}{% else %}Waiting{% endif %}</dd></div>
+      </dl>
+      {% else %}
+      <div class="po-empty"><strong>No live address yet</strong><span>Add it in Settings to watch the site.</span>
+        {% if owner %}<button class="btn btn-sm" type="button" data-tab="settings">Open Settings</button>{% endif %}</div>
+      {% endif %}
+    </article>
+
+    {# ---- Code on live vs GitHub ---- #}
+    <article class="po-card po-sync" id="live-drift" aria-labelledby="po-sync-t">
+      <div class="po-ch"><h2 class="po-lab" id="po-sync-t">Code on live</h2>{% if live and live.drift_at and sync_known %}<span class="po-when">looked {{ live.drift_at|ago }}</span>{% endif %}</div>
+      {% if not sync_known %}
+        <div class="po-empty"><strong>Not connected</strong><span>Set the live server and folder to compare the live code with GitHub.</span>
+          {% if owner %}<button class="btn btn-sm" type="button" data-tab="settings">Open Settings</button>{% endif %}</div>
+      {% else %}
+        {% if not dr %}
+          <p class="po-headline is-idle">{{ icon('branch') }}<strong>Not compared yet</strong></p>
+          <p class="po-text">Live has not been compared with {{ br }} yet.</p>
+        {% elif not dr.fetch_ok %}
+          <p class="po-headline is-warn">{{ icon('alert') }}<strong>Could not compare</strong></p>
+          <p class="po-text">The live server could not reach GitHub, so it could not be compared with {{ br }}.</p>
+        {% elif mine or dr.ahead %}
+          <p class="po-headline is-warn">{{ icon('alert') }}<strong>Live differs from {{ br }}</strong></p>
+          <p class="po-text">{% if mine %}{{ mine|length }} file{{ "s" if mine|length != 1 }} changed on the live server (not committed){% endif %}{% if mine and dr.ahead %} · {% endif %}{% if dr.ahead %}{{ dr.ahead }} commit{{ "s" if dr.ahead != 1 }} not on GitHub{% endif %}.
+            {% if dr.behind %}{{ br }} also has {{ dr.behind }} newer commit{{ "s" if dr.behind != 1 }}.{% endif %}</p>
+          {% if mine %}<details class="po-files"><summary>Show files</summary><ul class="summary-list mono">{% for f in mine[:50] %}<li>{{ f }}</li>{% endfor %}{% if mine|length > 50 %}<li>… {{ mine|length - 50 }} more</li>{% endif %}</ul></details>{% endif %}
+        {% elif dr.behind %}
+          <p class="po-headline is-info">{{ icon('branch') }}<strong>{{ br }} is ahead</strong></p>
+          <p class="po-text">{{ br }} has {{ dr.behind }} newer commit{{ "s" if dr.behind != 1 }} that live does not have yet.</p>
+        {% else %}
+          <p class="po-headline is-ok">{{ icon('check') }}<strong>In sync with {{ br }}</strong></p>
+          <p class="po-text">Live has the same code as {{ br }}.</p>
+        {% endif %}
+        {% if owner %}
+        <div class="po-actions">
+          <form method="post" action="{{ url_for('projects.live_check', project_id=p.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">Check live now</button></form>
+          {% if dr and dr.fetch_ok and (mine or dr.ahead) %}<button class="btn btn-sm btn-primary" type="button" data-open="dlg-livepush">{{ icon('upload') }}Commit &amp; push to GitHub</button>{% endif %}
+          {% if dr and dr.fetch_ok and not (mine or dr.ahead) %}<button class="btn btn-sm" type="button" data-open="dlg-liveupdate" {% if not dr.behind %}disabled title="Live already has everything {{ br }} has"{% endif %}>{{ icon('rocket') }}Update live from {{ br }}</button>{% endif %}
+        </div>
+        {% endif %}
+      {% endif %}
+    </article>
+
+    {# ---- Backups (read from the IV CRM, owner only) ---- #}
+    {% if owner %}
+    <article class="po-card po-backups" id="crmbk" aria-labelledby="po-bk-t" data-url="{{ url_for('projects.crm_backup', project_id=p.id) }}">
+      <div class="po-ch"><h2 class="po-lab" id="po-bk-t">Backups</h2><span class="po-when" id="crmbk-sum" aria-live="polite"></span></div>
+      <div class="po-seg" id="crmbk-seg" aria-hidden="true"></div>
+      <ul class="po-bklist" id="crmbk-list"><li class="po-skel"></li><li class="po-skel"></li></ul>
+      <p class="po-foot" id="crmbk-foot"></p>
+    </article>
+    <script>
+    (function () {
+      var box = document.getElementById('crmbk'); if (!box) return;
+      var list = document.getElementById('crmbk-list'), seg = document.getElementById('crmbk-seg'), sum = document.getElementById('crmbk-sum'), foot = document.getElementById('crmbk-foot');
+      var LAB = {ok: 'Healthy', late: 'Late', bad: 'Failed', never: 'Never run'};
+      function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+      function note(title, text, cls) {
+        list.textContent = ''; seg.textContent = ''; sum.textContent = '';
+        var li = el('li', 'po-bkempty' + (cls ? ' ' + cls : '')); li.appendChild(el('strong', '', title)); if (text) li.appendChild(el('span', '', text)); list.appendChild(li);
+      }
+      fetch(box.dataset.url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+        list.textContent = ''; seg.textContent = '';
+        if (!d.linked) { note('Not linked to the CRM', 'Backups of this project are not read from the IV CRM yet.'); return; }
+        if (d.error) { note('Status unavailable', d.error, 'is-warn'); return; }
+        if (!d.backups.length) { note('No backup set up', 'The CRM project "' + d.name + '" has no backup entry.', 'is-warn'); return; }
+        var bad = 0;
+        d.backups.forEach(function (b) {
+          if (b.level !== 'ok') bad++;
+          seg.appendChild(el('span', 'po-seg-i bk-' + b.level));
+          var li = el('li', 'po-bk'), dot = el('i', 'po-dot bk-' + b.level), body = el('div', 'po-bk-main');
+          dot.setAttribute('aria-hidden', 'true');
+          var t = el('span', 'po-bk-t', b.label); t.title = b.label;
+          body.appendChild(t); body.appendChild(el('span', 'po-bk-s', b.frequency + (b.what ? ' · ' + b.what.toLowerCase() : '')));
+          var right = el('div', 'po-bk-r bk-' + b.level), when = el('span', 'po-bk-w', b.last); right.appendChild(when);
+          if (b.level !== 'ok') right.appendChild(el('span', 'po-bk-l', LAB[b.level] || ''));
+          if (b.note) { var n = el('span', 'po-bk-n', b.note); right.appendChild(n); }
+          li.appendChild(dot); li.appendChild(body); li.appendChild(right); list.appendChild(li);
+        });
+        sum.textContent = bad ? (bad + ' need' + (bad === 1 ? 's' : '') + ' attention') : 'All healthy';
+        sum.className = 'po-when ' + (bad ? 'is-warn' : 'is-ok');
+        foot.textContent = 'From the IV CRM' + (d.name && d.name !== 'IV CRM' ? ' · ' + d.name : '');
+      }).catch(function () { note('Status unavailable', 'Could not reach the CRM.', 'is-warn'); });
+    })();
+    </script>
+    {% endif %}
+
+  </div>
+</section>

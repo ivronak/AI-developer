@@ -2631,16 +2631,16 @@ with app.app_context():
 
     # retiring the old flow (owner 2026-12-14): the old buttons / tiles / tab can be hidden per project with one setting, and shown again
     page_old = c.get(f"/projects/{tp.id}").data
-    ok(b'<span class="lbl">Go Live</span>' in page_old and b'data-tab="changes"' in page_old and b"Waiting approval" in page_old,
+    ok(b'<span class="lbl">Go Live</span>' in page_old and b'data-tab="changes"' in page_old and b"waiting approval" in page_old,
        "by default the old flow's buttons, tiles and Changes tab are still on the project page")
     term_mod.set_setting("old_flow_hidden", [tp.id])
     db.session.commit()
     page_new = c.get(f"/projects/{tp.id}").data
     ok(b'<span class="lbl">Go Live</span>' not in page_new and b'<span class="lbl">Beta deploy</span>' not in page_new
-       and b'<span class="lbl">Rollback</span>' not in page_new and b"Waiting approval" not in page_new and b'data-tab="changes"' not in page_new,
+       and b'<span class="lbl">Rollback</span>' not in page_new and b"waiting approval" not in page_new and b'data-tab="changes"' not in page_new,
        "hidden: no Go Live / Beta deploy / Rollback, no open-changes tiles, no Changes tab")
-    ok(b'data-tab="chat"' in page_new and b'data-tab="deploys"' in page_new and b'<span class="lbl">Sync</span>' not in page_new and b'aria-label="Environments"' in page_new,
-       "hidden: the Claude tab, Deploys and the Environments rail stay; Sync (it feeds a beta) goes too")
+    ok(b'data-tab="chat"' in page_new and b'data-tab="deploys"' in page_new and b'<span class="lbl">Sync</span>' not in page_new and b'aria-label="Project overview"' in page_new and b'class="p-rail"' not in page_new,
+       "hidden: the Claude tab, Deploys and the project overview stay; Sync (it feeds a beta) and the old beta rail go")
     # step 2: the old actions themselves are refused on a project where the old flow is off (nothing started, nothing changed)
     from app.models import Job as Job_
     n_jobs = Job_.query.count()

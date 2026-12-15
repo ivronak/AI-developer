@@ -1,0 +1,138 @@
+/* Project overview (redesign 2026-12-15). Only colour tokens from tokens.css (light + dark), colour = meaning only, 1 px hairlines, 8 px rhythm.
+   The block is a size container, so it lays itself out by the width it gets (full page, or narrow beside the docked Claude terminal). */
+.po { container-type: inline-size; container-name: po; display: grid; gap: 20px; margin: 0 0 22px; }
+
+/* ---- header ---- */
+.po-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px 18px; }
+.po .po-av { width: 56px; height: 56px; border-radius: 15px; font-size: 18px; font-weight: 600; display: grid; place-items: center; flex: none; overflow: hidden; }
+.po .po-av img { width: 100%; height: 100%; object-fit: cover; }
+.po .po-av.off { opacity: .55; }
+.po-id { min-width: 0; }
+.po-id h1 { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 23px; line-height: 1.2; font-weight: 600; letter-spacing: -.018em; color: var(--fg); }
+.po-sub { margin: 8px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 13px; color: var(--muted); }
+.po-client { font-weight: 500; color: var(--fg); }
+.po-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg);
+  font-size: 12.5px; text-decoration: none; max-width: 100%; transition: border-color .15s, background .15s; }
+.po-chip svg { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.po-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.po-chip:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.po-chip.is-empty { color: var(--faint); border-style: dashed; }
+.po-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 6px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 500; }
+.po-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.po-acts .btn { height: 36px; }
+
+/* status pill + living dot */
+.po-state { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px 0 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2);
+  color: var(--muted); font-size: 12.5px; font-weight: 500; letter-spacing: 0; }
+.po-state.s-ok { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 24%, transparent); }
+.po-state.s-warn { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 28%, transparent); }
+.po-state.s-bad { color: var(--bad); background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 28%, transparent); }
+.po-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; display: inline-block; }
+.s-ok > .po-dot, .po-status.fx-ok .po-dot { animation: po-pulse 2.6s ease-out infinite; }
+@keyframes po-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+
+/* ---- cards ---- */
+.po-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(262px, 1fr)); align-items: stretch; }
+.po-card { min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 18px 18px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+  transition: border-color .15s; }
+.po-card:hover { border-color: var(--line-strong); }
+.po-live.lv-warn { box-shadow: inset 0 2px 0 var(--warn); }
+.po-live.lv-bad { box-shadow: inset 0 2px 0 var(--bad); }
+.po-ch { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
+.po-lab { margin: 0; font-size: 11.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+.po-when { font-size: 12px; color: var(--faint); white-space: nowrap; }
+.po-when.is-ok { color: var(--ok); font-weight: 500; }
+.po-when.is-warn { color: var(--warn); font-weight: 500; }
+.po-ibtn, .po-copy { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s; }
+.po-ibtn svg, .po-copy svg { width: 14px; height: 14px; }
+.po-ibtn:hover, .po-copy:hover { background: var(--surface-2); color: var(--fg); border-color: var(--line-strong); }
+.po-ibtn:focus-visible, .po-copy:focus-visible, .po-chip:focus-visible, .po-url:focus-visible, .po-files summary:focus-visible { outline: none; box-shadow: var(--focus); }
+.po-copy { width: 24px; height: 24px; border-color: transparent; margin-left: 4px; }
+
+/* live site */
+.po-hero { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.po-status { display: inline-flex; align-items: center; gap: 9px; font-size: 21px; line-height: 1.2; font-weight: 600; letter-spacing: -.015em; color: var(--fg); }
+.po-status .po-dot { width: 10px; height: 10px; }
+.po-status.fx-ok { color: var(--ok); }
+.po-status.fx-warn { color: var(--warn); }
+.po-status.fx-bad { color: var(--bad); }
+.po-num { font-size: 26px; line-height: 1; font-weight: 600; letter-spacing: -.025em; font-variant-numeric: tabular-nums; color: var(--fg); white-space: nowrap; }
+.po-num small { margin-left: 3px; font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: var(--faint); }
+.po-none { color: var(--faint); font-weight: 400; }
+.po-url { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; align-self: flex-start; font: 500 13px/1.3 var(--font-mono); color: var(--link); text-decoration: none; border-radius: 6px; }
+.po-url svg { width: 13px; height: 13px; flex: none; }
+.po-url span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-url:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.po-meta { margin: 0; border-top: 1px solid var(--line); }
+.po-meta > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; border-bottom: 1px solid var(--line); }
+.po-meta > div:last-child { border-bottom: 0; }
+.po-meta dt { font-size: 12.5px; color: var(--muted); }
+.po-meta dd { margin: 0; font-size: 13px; color: var(--fg); text-align: right; display: inline-flex; align-items: center; font-variant-numeric: tabular-nums; }
+.po-code { font: 500 12px/1 var(--font-mono); padding: 4px 7px; border-radius: 6px; background: var(--surface-2); color: var(--fg); }
+
+/* code on live */
+.po-headline { margin: 0; display: flex; align-items: center; gap: 9px; font-size: 17px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; color: var(--fg); }
+.po-headline svg { width: 19px; height: 19px; flex: none; }
+.po-headline.is-ok svg { color: var(--ok); }
+.po-headline.is-warn svg { color: var(--warn); }
+.po-headline.is-info svg { color: var(--info); }
+.po-headline.is-idle svg { color: var(--faint); }
+.po-text { margin: -4px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--muted); }
+.po-files summary { cursor: pointer; font-size: 13px; font-weight: 500; color: var(--link); width: max-content; border-radius: 6px; }
+.po-files ul { margin: 8px 0 0; padding: 10px 12px; max-height: 168px; overflow: auto; list-style: none; border-radius: 8px; background: var(--surface-2); font-size: 12px; line-height: 1.7; }
+.po-actions { margin-top: auto; padding-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; }
+.po-actions .btn { height: 34px; }
+.po-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 6px 0 2px; }
+.po-empty strong { font-size: 15px; font-weight: 600; color: var(--fg); }
+.po-empty span { font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.po-empty .btn { margin-top: 8px; }
+
+/* backups */
+.po-seg { display: flex; gap: 4px; }
+.po-seg:empty { display: none; }
+.po-seg-i { flex: 1; height: 5px; border-radius: 999px; background: currentColor; }
+.po .bk-ok { color: var(--ok); }
+.po .bk-late { color: var(--warn); }
+.po .bk-bad { color: var(--bad); }
+.po .bk-never { color: var(--line-strong); }
+.po-bklist { list-style: none; margin: 0; padding: 0; }
+.po-bk { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+.po-bk:first-child { border-top: 0; padding-top: 2px; }
+.po-bk .po-dot { width: 8px; height: 8px; }
+.po-bk-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.po-bk-t { font-size: 13.5px; font-weight: 500; line-height: 1.3; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-bk-s { font-size: 12px; color: var(--faint); text-transform: capitalize; }
+.po-bk-r { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.po-bk-w { font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.po-bk-r.bk-late .po-bk-w, .po-bk-r.bk-bad .po-bk-w { color: inherit; font-weight: 500; }
+.po-bk-r.bk-never .po-bk-w { color: var(--faint); }
+.po-bk-l { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.po-bk-n { max-width: 150px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.po-bkempty { display: flex; flex-direction: column; gap: 4px; padding: 4px 0; }
+.po-bkempty strong { font-size: 15px; font-weight: 600; color: var(--fg); }
+.po-bkempty span { font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.po-bkempty.is-warn strong { color: var(--warn); }
+.po-foot { margin: auto 0 0; font-size: 12px; color: var(--faint); }
+.po-foot:empty { display: none; }
+.po-skel { height: 40px; margin: 4px 0; border-radius: 8px; background: var(--surface-2); animation: po-shimmer 1.4s ease-in-out infinite; }
+@keyframes po-shimmer { 50% { opacity: .45; } }
+
+/* ---- narrower than ~640 px of its own width (phone, or beside the docked terminal) ---- */
+@container po (max-width: 640px) {
+  .po-head { grid-template-columns: auto minmax(0, 1fr); }
+  .po-acts { grid-column: 1 / -1; justify-content: stretch; }
+  .po-acts .po-visit { flex: 1 1 100%; justify-content: center; }
+  .po .po-av { width: 48px; height: 48px; border-radius: 13px; font-size: 16px; }
+  .po-id h1 { font-size: 20px; }
+}
+@container po (min-width: 520px) and (max-width: 819px) { .po-backups { grid-column: 1 / -1; } }
+
+@media (pointer: coarse) {
+  .po-ibtn { width: 40px; height: 40px; }
+  .po-copy { width: 36px; height: 36px; }
+  .po-acts .btn, .po-actions .btn { height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .po *, .po *::before { animation: none !important; transition: none !important; }
+}

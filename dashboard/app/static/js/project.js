@@ -89,9 +89,9 @@ document.addEventListener("DOMContentLoaded", function () {
     var cp = e.target.closest("[data-copy-v]");
     if (cp) {
       var v = cp.getAttribute("data-copy-v");
-      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(v).then(function () { UI.toast("Link copied."); });
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(v).then(function () { UI.toast(cp.getAttribute("data-copy-msg") || "Link copied."); });
       else { var ta = document.createElement("textarea"); ta.value = v; document.body.appendChild(ta); ta.select();
-             try { document.execCommand("copy"); UI.toast("Link copied."); } catch (x) {} document.body.removeChild(ta); }
+             try { document.execCommand("copy"); UI.toast(cp.getAttribute("data-copy-msg") || "Link copied."); } catch (x) {} document.body.removeChild(ta); }
       return;
     }
     var more = e.target.closest("[data-more]");
