@@ -1,0 +1,16 @@
+/* Users (Clay Studio polish, 2026-12-15): solid band (no gradient), serif names, even card heights, actions pinned to the bottom, load animation. Loaded after users.css. */
+.ucard { display: flex; flex-direction: column; border-radius: 14px; box-shadow: var(--shadow-card); animation: fx-up .5s var(--ease) backwards; transition: box-shadow .22s var(--ease), border-color .22s, transform .22s var(--ease); }
+.users .ucard:nth-child(2) { animation-delay: .08s; } .users .ucard:nth-child(3) { animation-delay: .16s; }
+.ucard:hover { box-shadow: var(--shadow-hover); border-color: var(--line-strong); transform: translateY(-2px); }
+.ucard-band { background: var(--surface-2); border-bottom: 1px solid var(--line); padding: 16px 18px; }
+.ucard .pav { width: 46px; height: 46px; border-radius: 13px; font-size: 15px; }
+.ucard h2 { font-family: var(--font-display); font-variation-settings: "SOFT" 50; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.role-chip { font-family: var(--font-ui); letter-spacing: 0; background: var(--support); color: var(--bg); font-weight: 600; font-size: 12px; }
+.ucard-body { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 16px 18px 18px; }
+.ucard-acts { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); }
+.ucard .facts { border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+.ucard .facts dt { font-size: 11.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+.ucard .facts dd { font-weight: 600; }
+.ulogin { border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+.ucard.is-off { opacity: .7; }
+@media (prefers-reduced-motion: reduce) { .ucard { animation: none !important; transition: none !important; } .ucard:hover { transform: none; } }
