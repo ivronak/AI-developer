@@ -18,6 +18,7 @@ class Server(TimestampMixin, db.Model):
     host_key = db.Column(db.Text, nullable=False, default="")      # pinned on the first successful test (known_hosts lines)
     last_ok_at = db.Column(db.DateTime)
     last_result = db.Column(db.String(255), nullable=False, default="")
+    paused = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
 
 
 class Job(TimestampMixin, db.Model):

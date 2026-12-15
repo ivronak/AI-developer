@@ -87,5 +87,43 @@
         if (document.querySelector("[data-find]")) { e.preventDefault(); find(); }
       }
     });
+
+    /* Inactivity auto-lock: clears open screen + server session after configured idle minutes */
+    var idleMins = parseInt(document.body.getAttribute("data-idle-mins") || "0", 10);
+    if (idleMins > 0) {
+      var lastAct = Date.now(), lastPing = Date.now(), locking = false;
+      function markAct() { lastAct = Date.now(); }
+      ["mousemove", "mousedown", "keydown", "touchstart", "scroll"].forEach(function (ev) {
+        document.addEventListener(ev, markAct, { passive: true });
+      });
+      function doIdleLock() {
+        if (locking) return;
+        locking = true;
+        var m = document.querySelector('meta[name="csrf-token"]');
+        var tok = m ? m.getAttribute("content") : "";
+        fetch("/idle-logout", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "X-CSRFToken": tok }
+        }).finally(function () {
+          window.location.href = "/login?timeout=1";
+        });
+      }
+      function checkIdle() {
+        var nowMs = Date.now();
+        if (nowMs - lastAct >= idleMins * 60 * 1000) {
+          doIdleLock();
+          return;
+        }
+        if (nowMs - lastPing >= 4 * 60 * 1000 && nowMs - lastAct < 4 * 60 * 1000) {
+          lastPing = nowMs;
+          fetch("/ping", { credentials: "same-origin" }).then(function (r) {
+            if (r.status === 401) window.location.href = "/login?timeout=1";
+          }).catch(function () {});
+        }
+      }
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) checkIdle(); });
+      setInterval(checkIdle, 15000);
+    }
   });
 })();

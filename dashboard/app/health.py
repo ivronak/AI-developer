@@ -45,8 +45,10 @@ def summary(p):
     waiting = [c for c in changes if c.status == "client"]
 
     level, reason = "ok", ""
-    if p.incident:
+    if p.incident and p.incident.startswith("Live site down"):
         level, reason = "bad", p.incident
+    elif p.incident:
+        level, reason = "warn", p.incident
     elif stale:
         level, reason = "warn", f"Last backup is {_age_text(t - lb.created_at)} old" if lb else "No backup yet"
     elif any(c.status == "beta" and c.tests_total is not None and not c.tests_ok for c in changes):

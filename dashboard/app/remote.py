@@ -18,6 +18,11 @@ class RemoteError(Exception):
     pass
 
 
+def _ensure_unpaused(server):
+    if server is not None and getattr(server, "paused", False):
+        raise RemoteError(f"Server “{server.name}” is paused — resume it in Settings → Servers or Quick Toggle first.")
+
+
 def _dir():
     d = Path(current_app.instance_path) / "ssh"
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -75,6 +80,7 @@ def keyscan(server):
 
 def run(server, script, timeout=TIMEOUT):
     """Run a bash script on the server. Returns (exit code, output). Raises RemoteError if it can't connect."""
+    _ensure_unpaused(server)
     ensure_key()
     try:
         r = subprocess.run(ssh_args(server) + ["bash", "-se"], input=script, capture_output=True, text=True, timeout=timeout)
@@ -89,6 +95,8 @@ def run(server, script, timeout=TIMEOUT):
 
 def pipe(src, src_cmd, dst, dst_cmd, timeout=3600):
     """Stream `src_cmd` output on one server into `dst_cmd` on another (e.g. a database copy). Returns error text or ''."""
+    _ensure_unpaused(src)
+    _ensure_unpaused(dst)
     ensure_key()
     a = subprocess.Popen(ssh_args(src) + [src_cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     b = subprocess.Popen(ssh_args(dst) + [dst_cmd], stdin=a.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -110,6 +118,7 @@ def pipe(src, src_cmd, dst, dst_cmd, timeout=3600):
 
 def push_dir(server, local_dir, remote_dir, timeout=1800):
     """Copy a local folder's files to a fresh folder on the server (tar over SSH; .git is left out). Returns error text or ''."""
+    _ensure_unpaused(server)
     ensure_key()
     a = subprocess.Popen(["tar", "--exclude=./.git", "-C", str(local_dir), "-czf", "-", "."], stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE)

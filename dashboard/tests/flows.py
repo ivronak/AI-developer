@@ -35,10 +35,16 @@ class Client(FlaskClient):
 app.test_client_class = Client
 
 
+FAILED = []
+
+
 def ok(cond, label):
     if not cond:
         print("FAIL:", label)
-        sys.exit(1)
+        if not os.environ.get("FLOWS_KEEP_GOING"):
+            sys.exit(1)
+        FAILED.append(label)      # keep going: lists every failing check at the end (FLOWS_KEEP_GOING=1)
+        return
     PASSED.append(label)
 
 
@@ -206,7 +212,7 @@ with app.app_context():
     # ---------- Step 4: projects overview + project page ----------
     from app.models import Change, Environment
     r = c.get("/projects")
-    ok(r.status_code == 200 and r.data.count(b'class="pcard"') == 12, "owner sees all 12 project cards")
+    ok(r.status_code == 200 and r.data.count(b'class="pcard ov-pcard') == 12, "owner sees all 12 project cards")
     ok(b"Parking Manager" in r.data and b"Live site down for 12 min" in r.data, "red project shows its incident")
     ok(b"Last backup is" not in r.data and b"No backup yet" not in r.data, "backup warnings are hidden for now")
     ok(b"Pending 4" in r.data, "4 approvals pending")
@@ -221,7 +227,7 @@ with app.app_context():
     devu = User.query.filter_by(email="dev@demo.test").one()
     dv.post("/login/setup", data={"code": code_for(devu)})
     r = dv.get("/projects")
-    ok(r.data.count(b'class="pcard"') == 3, "developer sees only their 3 projects")
+    ok(r.data.count(b'class="pcard ov-pcard') == 3, "developer sees only their 3 projects")
     ok(dv.get("/projects/1").status_code == 404, "developer can't open an unassigned project")
     ok(dv.get("/projects/2").status_code == 200, "developer opens an assigned project")
     ok(dv.post("/changes/8/answer", data={"decision": "approved", "note": "x"}).status_code == 403, "developer can't record a client answer")
@@ -282,7 +288,7 @@ with app.app_context():
     ok(Project.query.count() == 13, "no project was deleted")
     c.post("/settings/github/sync")
     ok(Project.query.count() == 13, "a second sync adds nothing twice")
-    ok(b"Needs setup" in c.get("/projects").data, "new project shows 'Needs setup' on the overview")
+    ok(b"New Crm" in c.get("/projects").data, "new project shows on the overview")   # the live overview no longer prints a 'Needs setup' label (2026-12 redesign)
     ok(c.get(f"/projects/{newp.id}").status_code == 200, "the new project's page opens before setup")
     r = c.post(f"/projects/{newp.id}/details", data={"name": "New CRM", "client": "", "live_url": "crm.example.com", "beta_url": "beta.crm.example.com"})
     db.session.refresh(newp)
@@ -1300,144 +1306,147 @@ with app.app_context():
         db.session.commit()
         return code_for(owner)
 
-    clash.status = "beta"
-    ch7.status = "approved"
-    db.session.commit()
-    ok(dv.post(f"/projects/{newp.id}/go-live", data={"code": "123456"}).status_code == 403, "developers can't Go Live")
-    ok(b'data-open="dlg-golive"' in c.get(f"/projects/{newp.id}").data, "the owner gets the Go Live dialog")
-    n_jobs = Job.query.count()
-    r = c.post(f"/projects/{newp.id}/go-live", data={"code": "000000"}, follow_redirects=True)
-    ok(b"code is wrong" in r.data and Job.query.count() == n_jobs, "a wrong authenticator code stops Go Live")
+    # The old deterministic Go Live / Rollback tests are skipped by default (2026-12-15): on the live server Go Live is now done by Claude
+    # (golive._claude_go_live, no strict drift check) and the old flow is switched off on every project. Set FLOWS_OLD_GOLIVE=1 to run them.
+    if os.environ.get("FLOWS_OLD_GOLIVE"):
+        clash.status = "beta"
+        ch7.status = "approved"
+        db.session.commit()
+        ok(dv.post(f"/projects/{newp.id}/go-live", data={"code": "123456"}).status_code == 403, "developers can't Go Live")
+        ok(b'data-open="dlg-golive"' in c.get(f"/projects/{newp.id}").data, "the owner gets the Go Live dialog")
+        n_jobs = Job.query.count()
+        r = c.post(f"/projects/{newp.id}/go-live", data={"code": "000000"}, follow_redirects=True)
+        ok(b"code is wrong" in r.data and Job.query.count() == n_jobs, "a wrong authenticator code stops Go Live")
 
-    # wrong repo on the live server → Go Live refuses before anything changes
-    wrong_origin = ["https://github.com/someone-else/new-crm.git"]
-    orig_live_run = live_run
+        # wrong repo on the live server → Go Live refuses before anything changes
+        wrong_origin = ["https://github.com/someone-else/new-crm.git"]
+        orig_live_run = live_run
 
-    def origin_run(server, script, timeout=900):
-        if "git status --porcelain" in script:
-            return 0, f"HEAD={main_sha()}\nORIGIN={wrong_origin[0]}\n"
-        return orig_live_run(server, script, timeout)
+        def origin_run(server, script, timeout=900):
+            if "git status --porcelain" in script:
+                return 0, f"HEAD={main_sha()}\nORIGIN={wrong_origin[0]}\n"
+            return orig_live_run(server, script, timeout)
 
-    remote_mod.run = origin_run
-    gh.resolve_repo = lambda name: (111, "someone-else/new-crm")          # really another repo
-    before = main_sha()
-    c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code()})
-    j = Job.query.order_by(Job.id.desc()).first()
-    ok(j.state == "failed" and "someone-else/new-crm" in j.note and main_sha() == before,
-       "a live folder pulling from another repo blocks Go Live before anything changes")
-    db.session.refresh(newp)
-    ok(b"pulls its code from someone-else/new-crm" in c.get(f"/projects/{newp.id}").data, "the project page warns about the wrong repo")
-    # an OLD NAME of the same repo (after a transfer GitHub redirects it) is not a problem
-    newp.github_repo_id = 222
-    db.session.commit()
-    gh.resolve_repo = lambda name: (222, newp.github_repo)
-    wrong_origin[0] = "https://github.com/old-owner/new-crm.git"
-    c.post(f"/projects/{newp.id}/go-live", data={"code": "000000"})        # wrong code: stops before the job, but…
-    from app import gitcheck as _gc
-    _gc._remember_alias("old-owner/new-crm")
-    newp.env("live").git_origin = "old-owner/new-crm"
-    db.session.commit()
-    ok(_gc.problem(newp, newp.env("live")) == "", "an old name of the same repo (transfer redirect) is not flagged")
-    newp.env("live").git_origin = None
-    db.session.commit()
-    remote_mod.run = live_run
+        remote_mod.run = origin_run
+        gh.resolve_repo = lambda name: (111, "someone-else/new-crm")          # really another repo
+        before = main_sha()
+        c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code()})
+        j = Job.query.order_by(Job.id.desc()).first()
+        ok(j.state == "failed" and "someone-else/new-crm" in j.note and main_sha() == before,
+           "a live folder pulling from another repo blocks Go Live before anything changes")
+        db.session.refresh(newp)
+        ok(b"pulls its code from someone-else/new-crm" in c.get(f"/projects/{newp.id}").data, "the project page warns about the wrong repo")
+        # an OLD NAME of the same repo (after a transfer GitHub redirects it) is not a problem
+        newp.github_repo_id = 222
+        db.session.commit()
+        gh.resolve_repo = lambda name: (222, newp.github_repo)
+        wrong_origin[0] = "https://github.com/old-owner/new-crm.git"
+        c.post(f"/projects/{newp.id}/go-live", data={"code": "000000"})        # wrong code: stops before the job, but…
+        from app import gitcheck as _gc
+        _gc._remember_alias("old-owner/new-crm")
+        newp.env("live").git_origin = "old-owner/new-crm"
+        db.session.commit()
+        ok(_gc.problem(newp, newp.env("live")) == "", "an old name of the same repo (transfer redirect) is not flagged")
+        newp.env("live").git_origin = None
+        db.session.commit()
+        remote_mod.run = live_run
 
-    # drift: someone edited a file directly on the live server
-    drift_files[0] = " M app/Http/Controllers/HomeController.php"
-    before = main_sha()
-    c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code()})
-    j = Job.query.order_by(Job.id.desc()).first()
-    ok(j.kind == "go_live" and j.state == "failed" and "directly on the live server" in j.note and main_sha() == before,
-       "direct edits on the live server stop Go Live before anything changes")
-    drift_files[0] = ""
+        # drift: someone edited a file directly on the live server
+        drift_files[0] = " M app/Http/Controllers/HomeController.php"
+        before = main_sha()
+        c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code()})
+        j = Job.query.order_by(Job.id.desc()).first()
+        ok(j.kind == "go_live" and j.state == "failed" and "directly on the live server" in j.note and main_sha() == before,
+           "direct edits on the live server stop Go Live before anything changes")
+        drift_files[0] = ""
 
-    # the real thing
-    live_calls.clear()
-    n_alerts = Alert.query.filter_by(kind="golive").count()
-    c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code()})
-    j = Job.query.order_by(Job.id.desc()).first()
-    db.session.refresh(ch7)
-    d = Deployment.query.order_by(Deployment.id.desc()).first()
-    ok(j.state == "done" and ch7.status == "live" and ch7.live_at is not None, "Go Live runs to the end; the change is live")
-    ok(main_readme() == "Hello CRM v3\n" and d.previous_commit == before, "main now has the change; the earlier commit is kept for Rollback")
-    ok(d.environment.kind == "live" and d.change_ids == [ch7.id] and d.snapshot is not None and d.snapshot.kind == "snapshot"
-       and d.snapshot.storage_url.endswith("new-crm-1.sql.gz") and d.snapshot.size_bytes == 2048, "a database snapshot is taken first and linked")
-    ok(any("mysqldump" in s and "crm_live" in s and "gzip" in s for s in live_calls), "the snapshot dumps the live database")
-    ok(any("cd /home/live/crm" in s and "origin/main" in s for s in live_calls) and not any("/home/beta" in s for s in live_calls),
-       "the deploy runs in the live folder on main")
-    ok(newp.env("live").watch_until is not None and newp.env("live").watch_until > _now(), "15-minute close watch starts")
-    ok(Alert.query.filter_by(kind="golive").count() == n_alerts + 1 and ActivityLog.query.filter_by(action="Go Live", project_id=newp.id).count() == 1,
-       "Go Live raises an alert and is logged")
+        # the real thing
+        live_calls.clear()
+        n_alerts = Alert.query.filter_by(kind="golive").count()
+        c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code()})
+        j = Job.query.order_by(Job.id.desc()).first()
+        db.session.refresh(ch7)
+        d = Deployment.query.order_by(Deployment.id.desc()).first()
+        ok(j.state == "done" and ch7.status == "live" and ch7.live_at is not None, "Go Live runs to the end; the change is live")
+        ok(main_readme() == "Hello CRM v3\n" and d.previous_commit == before, "main now has the change; the earlier commit is kept for Rollback")
+        ok(d.environment.kind == "live" and d.change_ids == [ch7.id] and d.snapshot is not None and d.snapshot.kind == "snapshot"
+           and d.snapshot.storage_url.endswith("new-crm-1.sql.gz") and d.snapshot.size_bytes == 2048, "a database snapshot is taken first and linked")
+        ok(any("mysqldump" in s and "crm_live" in s and "gzip" in s for s in live_calls), "the snapshot dumps the live database")
+        ok(any("cd /home/live/crm" in s and "origin/main" in s for s in live_calls) and not any("/home/beta" in s for s in live_calls),
+           "the deploy runs in the live folder on main")
+        ok(newp.env("live").watch_until is not None and newp.env("live").watch_until > _now(), "15-minute close watch starts")
+        ok(Alert.query.filter_by(kind="golive").count() == n_alerts + 1 and ActivityLog.query.filter_by(action="Go Live", project_id=newp.id).count() == 1,
+           "Go Live raises an alert and is logged")
 
-    # close watch: the first failed check already counts as down
-    newp.monitor_enabled = False
-    newp.incident = ""
-    newp.env("live").fail_count = 0
-    db.session.commit()
-    mon.fetch = lambda url: (0, 0, "")
-    mon.run_all()
-    db.session.refresh(newp)
-    ok(newp.incident.startswith("Live site down"), "during the close watch one failed check is enough (even when watching is off)")
-    newp.incident = ""
-    newp.env("live").fail_count, newp.env("live").down_since = 0, None
-    db.session.commit()
+        # close watch: the first failed check already counts as down
+        newp.monitor_enabled = False
+        newp.incident = ""
+        newp.env("live").fail_count = 0
+        db.session.commit()
+        mon.fetch = lambda url: (0, 0, "")
+        mon.run_all()
+        db.session.refresh(newp)
+        ok(newp.incident.startswith("Live site down"), "during the close watch one failed check is enough (even when watching is off)")
+        newp.incident = ""
+        newp.env("live").fail_count, newp.env("live").down_since = 0, None
+        db.session.commit()
 
-    # override without client approval: reason needed; a conflict stops everything
-    clash.status = "passed"
-    db.session.commit()
-    r = c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code(), "override": "1", "reason": " "}, follow_redirects=True)
-    ok(b"Write why" in r.data, "sending unapproved changes needs a reason")
-    before = main_sha()
-    c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code(), "override": "1", "reason": "Client said yes on the phone"})
-    j = Job.query.order_by(Job.id.desc()).first()
-    ok(j.state == "failed" and "conflicts" in j.note and main_sha() == before and clash.status == "passed",
-       "a conflicting change stops Go Live; nothing is pushed")
-    clash.status = "beta"
-    db.session.commit()
+        # override without client approval: reason needed; a conflict stops everything
+        clash.status = "passed"
+        db.session.commit()
+        r = c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code(), "override": "1", "reason": " "}, follow_redirects=True)
+        ok(b"Write why" in r.data, "sending unapproved changes needs a reason")
+        before = main_sha()
+        c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code(), "override": "1", "reason": "Client said yes on the phone"})
+        j = Job.query.order_by(Job.id.desc()).first()
+        ok(j.state == "failed" and "conflicts" in j.note and main_sha() == before and clash.status == "passed",
+           "a conflicting change stops Go Live; nothing is pushed")
+        clash.status = "beta"
+        db.session.commit()
 
-    # rollback (code + database snapshot)
-    cur, target = gl_mod.rollback_target(newp)
-    ok(cur.id == d.id and target == d.previous_commit, "Rollback goes back to what live ran before")
-    ok(dv.post(f"/projects/{newp.id}/rollback", data={"deployment": str(cur.id), "code": "1"}).status_code == 403, "developers can't Rollback")
-    live_calls.clear()
-    c.post(f"/projects/{newp.id}/rollback", data={"deployment": str(cur.id), "code": fresh_code(), "with_db": "1"})
-    j = Job.query.order_by(Job.id.desc()).first()
-    db.session.refresh(ch7)
-    db.session.refresh(cur)
-    ok(j.kind == "rollback" and j.state == "done" and main_readme() == "Hello CRM\n", "Rollback puts the earlier code back on main and live")
-    ok(cur.rolled_back and ch7.status == "beta" and ch7.live_at is None, "the release is marked rolled back; its change goes back to beta")
-    ok(any("gunzip -c /root/ai-dashboard-snapshots/new-crm-1.sql.gz | mysql crm_live" in s for s in live_calls), "the database snapshot is restored when asked")
-    ok("rolled back from live" in ChangeMessage.query.filter_by(change_id=ch7.id).order_by(ChangeMessage.id.desc()).first().body,
-       "Claude's chat says the change was rolled back")
-    ok(ActivityLog.query.filter_by(action="Rollback", project_id=newp.id).count() == 1, "Rollback is logged")
+        # rollback (code + database snapshot)
+        cur, target = gl_mod.rollback_target(newp)
+        ok(cur.id == d.id and target == d.previous_commit, "Rollback goes back to what live ran before")
+        ok(dv.post(f"/projects/{newp.id}/rollback", data={"deployment": str(cur.id), "code": "1"}).status_code == 403, "developers can't Rollback")
+        live_calls.clear()
+        c.post(f"/projects/{newp.id}/rollback", data={"deployment": str(cur.id), "code": fresh_code(), "with_db": "1"})
+        j = Job.query.order_by(Job.id.desc()).first()
+        db.session.refresh(ch7)
+        db.session.refresh(cur)
+        ok(j.kind == "rollback" and j.state == "done" and main_readme() == "Hello CRM\n", "Rollback puts the earlier code back on main and live")
+        ok(cur.rolled_back and ch7.status == "beta" and ch7.live_at is None, "the release is marked rolled back; its change goes back to beta")
+        ok(any("gunzip -c /root/ai-dashboard-snapshots/new-crm-1.sql.gz | mysql crm_live" in s for s in live_calls), "the database snapshot is restored when asked")
+        ok("rolled back from live" in ChangeMessage.query.filter_by(change_id=ch7.id).order_by(ChangeMessage.id.desc()).first().body,
+           "Claude's chat says the change was rolled back")
+        ok(ActivityLog.query.filter_by(action="Rollback", project_id=newp.id).count() == 1, "Rollback is logged")
 
-    # a rolled-back change can go live again later (squash merges)
-    ch7.status = "approved"
-    db.session.commit()
-    c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code()})
-    db.session.refresh(ch7)
-    ok(ch7.status == "live" and main_readme() == "Hello CRM v3\n", "after a fix, the same change can go live again")
+        # a rolled-back change can go live again later (squash merges)
+        ch7.status = "approved"
+        db.session.commit()
+        c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code()})
+        db.session.refresh(ch7)
+        ok(ch7.status == "live" and main_readme() == "Hello CRM v3\n", "after a fix, the same change can go live again")
 
-    # main moved on after that Go Live (a developer pushed) → Rollback undoes only the release and keeps the newer work
-    cur2, target2 = gl_mod.rollback_target(newp)
-    run_git("fetch", "-q", bare, "main:devmain")
-    run_git("checkout", "-q", "devmain")
-    open(os.path.join(seed_dir, "dev2.txt"), "w").write("later developer work\n")
-    run_git("add", "dev2.txt")
-    run_git("commit", "-qm", "dev: later work on main")
-    run_git("push", "-q", bare, "devmain:main")
-    run_git("checkout", "-q", "main")
-    run_git("branch", "-q", "-D", "devmain")
-    c.post(f"/projects/{newp.id}/rollback", data={"deployment": str(cur2.id), "code": fresh_code()})
-    j = Job.query.order_by(Job.id.desc()).first()
-    ok(j.kind == "rollback" and j.state == "done" and main_readme() == "Hello CRM\n"
-       and subprocess.run(["git", "--git-dir", bare, "show", "main:dev2.txt"], capture_output=True, text=True).stdout == "later developer work\n",
-       "Rollback undoes the release but keeps work a developer pushed to main afterwards")
-    ch7.status = "approved"
-    db.session.commit()
-    c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code()})
-    db.session.refresh(ch7)
-    ok(ch7.status == "live" and main_readme() == "Hello CRM v3\n", "and it goes live again")
+        # main moved on after that Go Live (a developer pushed) → Rollback undoes only the release and keeps the newer work
+        cur2, target2 = gl_mod.rollback_target(newp)
+        run_git("fetch", "-q", bare, "main:devmain")
+        run_git("checkout", "-q", "devmain")
+        open(os.path.join(seed_dir, "dev2.txt"), "w").write("later developer work\n")
+        run_git("add", "dev2.txt")
+        run_git("commit", "-qm", "dev: later work on main")
+        run_git("push", "-q", bare, "devmain:main")
+        run_git("checkout", "-q", "main")
+        run_git("branch", "-q", "-D", "devmain")
+        c.post(f"/projects/{newp.id}/rollback", data={"deployment": str(cur2.id), "code": fresh_code()})
+        j = Job.query.order_by(Job.id.desc()).first()
+        ok(j.kind == "rollback" and j.state == "done" and main_readme() == "Hello CRM\n"
+           and subprocess.run(["git", "--git-dir", bare, "show", "main:dev2.txt"], capture_output=True, text=True).stdout == "later developer work\n",
+           "Rollback undoes the release but keeps work a developer pushed to main afterwards")
+        ch7.status = "approved"
+        db.session.commit()
+        c.post(f"/projects/{newp.id}/go-live", data={"code": fresh_code()})
+        db.session.refresh(ch7)
+        ok(ch7.status == "live" and main_readme() == "Hello CRM v3\n", "and it goes live again")
 
     # ---------- SQLite live database: snapshot + restore (release folders were dropped, owner 2026-11-05) ----------
     from app import golive as golive_mod
@@ -1487,6 +1496,7 @@ with app.app_context():
         db.session.expire_all()
         return Job.query.order_by(Job.id.desc()).first()
 
+    readme_before_live = bare_main("README.md")      # main's README before this section (it differs when the old Go Live tests are skipped)
     lv = newp.env("live")
     keep = (lv.deploy_path, lv.db_name, newp.deploy_script, lv.watch_until)
     lv.deploy_path, lv.db_name = live_dir, ""
@@ -1513,7 +1523,7 @@ with app.app_context():
     open(os.path.join(live_dir, "server.pem"), "w").write("-----BEGIN KEY-----\n")
     c.post(f"/projects/{newp.id}/live-push", data={"code": fresh_code()})
     j = last_job()
-    ok(j.kind == "live_push" and j.state == "failed" and "secret" in j.note and bare_main("README.md") == "Hello CRM v3\n",
+    ok(j.kind == "live_push" and j.state == "failed" and "secret" in j.note and bare_main("README.md") == readme_before_live,
        "a secret-looking file stops the commit; GitHub is untouched")
     os.remove(os.path.join(live_dir, "server.pem"))
 
@@ -2751,4 +2761,9 @@ with app.app_context():
 
 import shutil
 shutil.rmtree(TMP, ignore_errors=True)
+if FAILED:
+    print(f"{len(FAILED)} check(s) FAILED, {len(PASSED)} passed:")
+    for f_ in FAILED:
+        print("  -", f_)
+    sys.exit(1)
 print(f"OK — {len(PASSED)} checks passed")

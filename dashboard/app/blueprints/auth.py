@@ -2,12 +2,13 @@
 Also: set-your-password links, sign out, and "My account" (password, authenticator on/off, recovery codes)."""
 from datetime import timedelta
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 
 from app.alerts import raise_alert
-from app.auth import (check_totp, log, new_recovery_codes, new_totp_secret, reset_totp, totp_qr_svg, use_recovery_code,
-                      user_by_setup_token)
+from app.auth import (check_totp, clear_trusted_cookie, clear_trusted_devices, client_ip, create_trusted_device,
+                      find_trusted_device, idle_timeout_minutes, trusted_device_from_cookie, log, lookup_ip_location, new_recovery_codes, new_totp_secret, passkeys_enabled, reset_totp, set_trusted_cookie,
+                      totp_qr_svg, use_recovery_code, user_by_setup_token)
 from app.clock import now
 from app.crypto import decrypt_secret
 from app.extensions import db
@@ -67,7 +68,7 @@ def _pending_user(step):
     if not p or p.get("step") != step or p.get("exp", 0) < now().timestamp():
         return None
     u = db.session.get(User, p["uid"])
-    if u is None or not u.is_active or u.session_version != p["ver"]:
+    if u is None or not u.is_active or (u.totp_blocked and not u.is_owner) or u.session_version != p["ver"]:
         return None
     return u
 
@@ -78,6 +79,7 @@ def _complete(user, how):
     user.last_login_at = now()
     session.pop("pending", None)
     session.permanent = True
+    session['_last_act'] = now().timestamp()
     login_user(user)
     log("Sign in", details=how, user=user)
     db.session.commit()
@@ -86,7 +88,7 @@ def _complete(user, how):
 
 
 def _render(step, **kw):
-    return render_template("auth/login.html", step=step, **kw)
+    return render_template("auth/login.html", step=step, passkeys_on=passkeys_enabled(), idle_mins=idle_timeout_minutes(), **kw)
 
 
 # ---------- sign in ----------
@@ -94,10 +96,17 @@ def _render(step, **kw):
 def login():
     if current_user.is_authenticated:
         return redirect(url_for("main.projects"))
+    # 30-day trusted browser: the user is known from its cookie, so only the password is asked.
+    td = None if request.args.get("other") else trusted_device_from_cookie()
+    quick = td.user if td is not None and td.user.is_active else None
     if request.method == "GET":
-        return _render("password")
+        return _render("password", timed_out=request.args.get("timeout") == "1", quick=quick)
 
     ident = request.form.get("login", "")
+    if request.form.get("quick") == "1" and quick is not None:
+        ident = quick.email
+    else:
+        quick = None
     user = _find_user(ident)
     if user is not None and _locked_minutes(user):
         return _render("locked", minutes=_locked_minutes(user))
@@ -109,13 +118,24 @@ def login():
         else:
             log("Sign-in failed", details=f"unknown account: {ident[:80]}")
             db.session.commit()
-        return _render("password", error=GENERIC_FAIL, login=ident)
+        return _render("password", error="Wrong password." if quick else GENERIC_FAIL, login=ident, quick=quick)
     if not user.is_active:
         return _render("password", error="This account's access is turned off. Ask the owner.", login=ident)
+    if user.totp_blocked and not user.is_owner:
+        return _render("password", error="Your authenticator access was turned off by the owner. Ask the owner to turn it on.", login=ident)
 
     if user.totp_enabled:
+        td = find_trusted_device(user)
+        if td is not None:
+            cur_ip = client_ip()
+            if cur_ip and (cur_ip != td.ip or not td.location):
+                td.location = lookup_ip_location(cur_ip) or td.location
+            td.last_used_at = now()
+            td.ip = cur_ip
+            label = td.device_name or td.device_label
+            return _complete(user, f"Password + trusted device ({label})")
         _set_pending(user, "code")
-        return redirect(url_for("auth.login_code"))
+        return redirect(url_for("auth.login_code", next=request.args.get("next")))
     if get_setting("require_2fa"):
         if not user.totp_secret_enc:
             new_totp_secret(user)
@@ -129,18 +149,32 @@ def login():
 def login_code():
     user = _pending_user("code")
     if user is None:
-        return redirect(url_for("auth.login"))
+        return redirect(url_for("auth.login", logout=1))
     if request.method == "GET":
         return _render("code")
     if _locked_minutes(user):
         session.pop("pending", None)
         return _render("locked", minutes=_locked_minutes(user))
     code = request.form.get("code", "")
+    trust = request.form.get("trust_device") == "1"
+    dev_name = " ".join((request.form.get("device_name") or "").split())[:80]
     if request.form.get("use") == "recovery":
         if use_recovery_code(user, code):
             return _complete(user, "Password + recovery code")
+    elif trust and (not dev_name or dev_name.lower() == user.email.lower()):
+        return _render("code", error="Please enter a device name (e.g. Sohil's Laptop or Office Mac) to trust this device.",
+                       trust_checked=True)
     elif check_totp(user, code):
-        return _complete(user, "Password + authenticator")
+        how = f"Password + authenticator (trusted 30d: {dev_name})" if trust else "Password + authenticator"
+        resp = _complete(user, how)
+        if trust:
+            td, raw = create_trusted_device(user, dev_name)
+            loc_txt = f" · {td.location}" if td.location else ""
+            log("Device trusted", details=f"{td.device_name} ({td.device_type} · {td.device_label}{loc_txt}) · 30 days", user=user)
+            db.session.commit()
+            set_trusted_cookie(resp, raw)
+            raise_alert("security", f"{user.name}: trusted {td.device_name} ({td.device_type}{loc_txt}) for 30 days", None)
+        return resp
     mins = _fail(user, "wrong code")
     if mins:
         session.pop("pending", None)
@@ -179,6 +213,16 @@ def logout():
     return redirect(url_for("auth.login"))
 
 
+@bp.post("/idle-logout")
+@login_required
+def idle_logout():
+    log("Session timed out", details="Signed out automatically after inactivity")
+    db.session.commit()
+    logout_user()
+    session.clear()
+    return jsonify({"ok": True, "login": url_for("auth.login", timeout=1)})
+
+
 # ---------- one-time "set your password" link ----------
 @bp.route("/setup/<token>", methods=["GET", "POST"])
 def setup_password(token):
@@ -214,13 +258,15 @@ def account():
     return render_template("auth/account.html", page="account", title="My account", crumb="My account",
                            require_2fa=get_setting("require_2fa"),
                            qr=totp_qr_svg(current_user) if setup else None,
-                           secret=decrypt_secret(current_user.totp_secret_enc) if setup else None)
+                           secret=decrypt_secret(current_user.totp_secret_enc) if setup else None,
+                           passkeys_on=passkeys_enabled(),
+                           passkeys=current_user.passkeys)
 
 
 @bp.post("/account/password")
 @login_required
 def account_password():
-    u = current_user
+    u = current_user._get_current_object()
     cur, pw, pw2 = request.form.get("current", ""), request.form.get("password", ""), request.form.get("password2", "")
     if not u.check_password(cur):
         flash("Your current password is not right.", "bad")
@@ -231,10 +277,13 @@ def account_password():
     else:
         u.set_password(pw)
         u.session_version += 1          # signs out every other device
+        clear_trusted_devices(u)
         log("Password changed")
         db.session.commit()
         login_user(u)                   # keep this device signed in with the new session version
         flash("Password changed. Other devices are signed out.", "ok")
+        resp = redirect(url_for("auth.account"))
+        return clear_trusted_cookie(resp)
     return redirect(url_for("auth.account"))
 
 
@@ -250,7 +299,7 @@ def account_2fa_start():
 @bp.post("/account/2fa/confirm")
 @login_required
 def account_2fa_confirm():
-    u = current_user
+    u = current_user._get_current_object()
     if u.totp_enabled:
         return redirect(url_for("auth.account"))
     if check_totp(u, request.form.get("code", "")):
@@ -266,13 +315,14 @@ def account_2fa_confirm():
 @bp.post("/account/2fa/off")
 @login_required
 def account_2fa_off():
-    u = current_user
+    u = current_user._get_current_object()
     if get_setting("require_2fa"):
         flash("The authenticator is required for everyone. The owner can change that on the Users page.", "bad")
     elif not check_totp(u, request.form.get("code", "")):
         flash("Type the current code from your app to turn it off.", "bad")
     else:
         reset_totp(u)
+        clear_trusted_devices(u)
         u.session_version += 1
         log("Authenticator off", details="Turned off from My account")
         db.session.commit()
@@ -284,7 +334,7 @@ def account_2fa_off():
 @bp.post("/account/2fa/codes")
 @login_required
 def account_2fa_codes():
-    u = current_user
+    u = current_user._get_current_object()
     if not u.totp_enabled or not check_totp(u, request.form.get("code", "")):
         flash("Type the current code from your app to make new recovery codes.", "bad")
         return redirect(url_for("auth.account"))

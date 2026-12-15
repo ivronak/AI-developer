@@ -7,7 +7,7 @@ from app.extensions import db
 from app.models import Alert
 
 ICON = {"down": "🔴", "back_up": "🟢", "page_change": "🟠", "error": "🔴", "backup_failed": "🟠", "approval": "✅",
-        "login_locked": "🔒", "test": "🔔", "expiry": "⏳", "ai_cost": "💰", "golive": "🚀"}
+        "login_locked": "🔒", "test": "🔔", "expiry": "⏳", "ai_cost": "💰", "golive": "🚀", "security": "🛡️"}
 
 
 def raise_alert(kind, message, project=None, link=True):

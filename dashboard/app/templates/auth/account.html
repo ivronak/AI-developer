@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/passkey.js', v=2) }}" defer></script>{% endblock %}
 {% block content %}
   <section class="hero" style="--h:245">
     <span class="pav">{{ current_user.initials }}</span>
@@ -71,5 +72,46 @@
         <p class="hint">Changing it signs you out on every other device.</p>
       </form>
     </div></details>
+
+    <details class="card set" id="acc-bio">
+      <summary class="set-sum"><span class="h-ic" style="--h:170">{{ icon('lock') }}</span><span class="set-t"><strong>Biometrics / Face ID</strong><small>Unlock quickly with Face ID or Touch ID after inactivity timeout</small></span><span class="pill {{ 'pill-ok' if passkeys_on else 'pill-bad' }}">{{ passkeys|selectattr('is_active')|list|length if passkeys_on else 'Off' }}</span></summary>
+      <div class="set-body">
+        {% if passkeys_on %}
+          <div id="pk-unsupported" class="msg msg-bad" hidden></div>
+          <div id="pk-add" class="form-grid">
+            <div class="form-row two">
+              <div class="field"><label for="pk-label">Device name</label><input id="pk-label" type="text" maxlength="80" autocomplete="off" placeholder="e.g. My iPhone"></div>
+              <div class="field"><label for="pk-pw">Confirm current password</label><input id="pk-pw" type="password" autocomplete="new-password" placeholder="Current password"></div>
+            </div>
+            {% if current_user.totp_enabled %}
+            <div class="field" style="max-width:240px"><label for="pk-otp">Google Authenticator PIN</label><input id="pk-otp" class="otp-small mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000"></div>
+            {% endif %}
+            <div class="chip-row" style="align-items:center">
+              <button class="btn btn-primary" type="button" id="pk-btn">Add Face ID / Touch ID</button>
+              <span id="pk-msg" style="font-size:13px" role="status"></span>
+            </div>
+          </div>
+          {% if passkeys %}
+            <div class="rows">
+              {% for k in passkeys %}
+                <div class="row">
+                  <span class="row-main">
+                    <span class="row-title">{{ k.label or 'Device' }} <span class="pill {{ 'pill-ok' if k.is_active else 'pill-bad' }}">{{ 'ON' if k.is_active else 'OFF' }}</span></span>
+                    <span class="row-sub mono">Added {{ k.created_at|stamp }} · {{ 'last used ' ~ (k.last_used_at|ago) if k.last_used_at else 'not used yet' }}</span>
+                  </span>
+                  <span class="row-side" style="display:flex;gap:6px">
+                    <button class="btn btn-sm pk-toggle" type="button" data-id="{{ k.id }}" data-on="{{ '0' if k.is_active else '1' }}">{{ 'Turn Off' if k.is_active else 'Turn On' }}</button>
+                    <button class="btn btn-sm btn-danger pk-remove" type="button" data-id="{{ k.id }}">Remove</button>
+                  </span>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% else %}
+          <p class="hint">Biometric unlock is currently turned off by the owner.</p>
+        {% endif %}
+      </div>
+    </details>
   </div>
+<script>window.addEventListener("DOMContentLoaded", function () { if (window.Passkey) Passkey.initManage(); });</script>
 {% endblock %}

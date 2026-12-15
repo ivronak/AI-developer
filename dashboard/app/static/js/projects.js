@@ -1,8 +1,9 @@
-/* Projects overview behaviour (data is rendered by the server): filters (KPI tiles + chips), search, card/list view,
+/* Projects overview behaviour: filters (KPI tiles + chips), search, card/list view, pagination,
    Approvals tabs, and the Owner's approve / reject dialog. */
 document.addEventListener("DOMContentLoaded", function () {
   var $ = function (id) { return document.getElementById(id); };
-  var filter = "all", view = "list";
+  var PER_PAGE = 12;
+  var filter = "all", view = "list", page = 1;
   try { view = localStorage.getItem("apd.view") === "grid" ? "grid" : "list"; } catch (e) {}
 
   var TESTS = {
@@ -14,27 +15,74 @@ document.addEventListener("DOMContentLoaded", function () {
     active: function (el) { return el.getAttribute("data-active") === "1"; }
   };
 
-  function render() {
-    var q = ($("q").value || "").trim().toLowerCase(), shown = 0;
-    var items = document.querySelectorAll("[data-item]");
-    for (var i = 0; i < items.length; i++) {
-      var el = items[i];
-      var vis = TESTS[filter](el) && (!q || el.getAttribute("data-name").indexOf(q) !== -1);
-      el.hidden = !vis;
-      if (vis && el.classList.contains("pcard")) shown += 1;
+  function renderPager(total, totalPages) {
+    var pager = $("pager");
+    if (!pager) return;
+    if (total <= PER_PAGE) {
+      pager.hidden = true;
+      pager.textContent = "";
+      return;
     }
+    pager.hidden = false;
+    var start = (page - 1) * PER_PAGE + 1;
+    var end = Math.min(total, page * PER_PAGE);
+    var html = '<span class="ov-pager-info">Showing ' + start + '–' + end + ' of ' + total + '</span><div class="ov-pager-btns">';
+    html += '<button type="button" class="ov-pg-btn" data-page="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + '>← Prev</button>';
+    for (var p = 1; p <= totalPages; p++) {
+      html += '<button type="button" class="ov-pg-btn' + (p === page ? ' is-on' : '') + '" data-page="' + p + '">' + p + '</button>';
+    }
+    html += '<button type="button" class="ov-pg-btn" data-page="' + (page + 1) + '"' + (page >= totalPages ? ' disabled' : '') + '>Next →</button></div>';
+    pager.innerHTML = html;
+  }
+
+  function render() {
+    var q = ($("q").value || "").trim().toLowerCase();
+    var allGrid = Array.from(document.querySelectorAll("#grid [data-item]"));
+    var allList = Array.from(document.querySelectorAll("#list [data-item]"));
+    var matchGrid = [], matchList = [];
+    for (var i = 0; i < allGrid.length; i++) {
+      var g = allGrid[i], l = allList[i];
+      var ok = TESTS[filter](g) && (!q || g.getAttribute("data-name").indexOf(q) !== -1);
+      g.hidden = true;
+      if (l) l.hidden = true;
+      if (ok) {
+        matchGrid.push(g);
+        if (l) matchList.push(l);
+      }
+    }
+    var total = matchGrid.length;
+    var totalPages = Math.max(1, Math.ceil(total / PER_PAGE));
+    if (page > totalPages) page = totalPages;
+    if (page < 1) page = 1;
+    var startIdx = (page - 1) * PER_PAGE;
+    var endIdx = startIdx + PER_PAGE;
+    for (var j = startIdx; j < endIdx && j < total; j++) {
+      matchGrid[j].hidden = false;
+      if (matchList[j]) matchList[j].hidden = false;
+    }
+
     $("grid").hidden = view !== "grid";
     $("list").hidden = view !== "list";
-    $("empty").hidden = shown > 0;
+    $("empty").hidden = total > 0;
+    renderPager(total, totalPages);
+
     var b = document.querySelectorAll("[data-filter]");
-    for (var j = 0; j < b.length; j++) b[j].setAttribute("aria-pressed", String(b[j].getAttribute("data-filter") === filter));
+    for (var k = 0; k < b.length; k++) b[k].setAttribute("aria-pressed", String(b[k].getAttribute("data-filter") === filter));
     var v = document.querySelectorAll("[data-view]");
-    for (var k = 0; k < v.length; k++) v[k].setAttribute("aria-pressed", String(v[k].getAttribute("data-view") === view));
+    for (var m = 0; m < v.length; m++) v[m].setAttribute("aria-pressed", String(v[m].getAttribute("data-view") === view));
   }
 
   document.addEventListener("click", function (e) {
+    var pg = e.target.closest("[data-page]");
+    if (pg && !pg.disabled) {
+      page = Number(pg.getAttribute("data-page")) || 1;
+      render();
+      var bar = document.querySelector(".ov-clean-bar");
+      if (bar) bar.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
+    }
     var f = e.target.closest("[data-filter]");
-    if (f) { filter = f.getAttribute("data-filter"); render(); return; }
+    if (f) { filter = f.getAttribute("data-filter"); page = 1; render(); return; }
     var v = e.target.closest("[data-view]");
     if (v) { view = v.getAttribute("data-view"); try { localStorage.setItem("apd.view", view); } catch (err) {} render(); return; }
     var t = e.target.closest("[data-appr]");
@@ -65,7 +113,7 @@ document.addEventListener("DOMContentLoaded", function () {
     var s = e.target.closest("[data-soon]");
     if (s) UI.toast(s.getAttribute("data-soon"));
   });
-  $("q").addEventListener("input", render);
+  $("q").addEventListener("input", function () { page = 1; render(); });
   if (window.location.hash === "#find") $("q").focus();
   render();
 });

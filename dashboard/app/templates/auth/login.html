@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Sign in · {{ APP_NAME }}</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo.png', v=3) }}">
   <script>try { var t = localStorage.getItem("apd.theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,6 +16,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
   <script src="{{ url_for('static', filename='js/ui.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/passkey.js', v=2) }}" defer></script>
 </head>
 <body>
   <div class="theme-corner">
@@ -24,7 +27,7 @@
     <div class="login-wrap">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 7h14M5 12h10M5 17h6"/></svg>
+          <img src="{{ url_for('static', filename='img/logo.png', v=3) }}" alt="">
         </div>
         <div>
           <div class="brand-name">{{ APP_NAME }}</div>
@@ -46,19 +49,38 @@
             <h1>Sign in</h1>
             <p class="muted">Use your own account. Accounts are never shared.</p>
           </div>
+          {% if timed_out %}<div class="msg msg-warn">Signed out after {{ idle_mins }} min of inactivity. Unlock with Face ID / Touch ID or your password.</div>{% endif %}
           {% if error %}<div class="msg msg-bad">{{ error }}</div>{% endif %}
+          {% if quick %}
+          {# Trusted 30-day browser: the account is known, so only the password is asked. #}
+          <input type="hidden" name="quick" value="1">
+          <div class="field">
+            <label>Account</label>
+            <div><strong>{{ quick.name }}</strong> <span class="muted">· {{ quick.email[:2] }}***{{ quick.email[quick.email.find('@'):] if '@' in quick.email else '' }}</span></div>
+          </div>
+          {% else %}
           <div class="field">
             <label for="login-id">Email or mobile</label>
             <input id="login-id" name="login" type="text" autocomplete="username" placeholder="you@company.com" value="{{ login or '' }}" required autofocus>
           </div>
+          {% endif %}
           <div class="field">
             <label for="login-pw">Password</label>
             <div class="pw-wrap">
-              <input id="login-pw" name="password" type="password" autocomplete="current-password" required>
+              <input id="login-pw" name="password" type="password" autocomplete="current-password" required {% if quick %}autofocus{% endif %}>
               <button class="icon-btn" type="button" data-show-pw="login-pw" aria-label="Show password">{{ icon('eye') }}</button>
             </div>
           </div>
           <button class="btn btn-primary btn-block" type="submit">Continue</button>
+          {% if passkeys_on %}
+          <button type="button" class="btn btn-block pk-login-btn" id="pk-login" hidden>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 4.2A7.5 7.5 0 0 1 19.5 10.5c0 2.9-.55 5.7-1.57 8.27M5.74 6.36A7.47 7.47 0 0 0 4.5 10.5a7.46 7.46 0 0 1-1.15 4M5.34 18.05A11.2 11.2 0 0 0 8.25 10.5a3.75 3.75 0 1 1 7.5 0c0 .53-.02 1.05-.06 1.57M12 10.5a14.94 14.94 0 0 1-3.6 9.75m6.63-4.6a18.67 18.67 0 0 1-2.49 5.33"/></svg>
+            <span id="pk-login-lbl">Sign in with Face ID / Touch ID</span>
+          </button>
+          <p class="msg msg-bad" id="pk-login-msg" hidden role="status"></p>
+          <p class="hint" id="pk-login-hint" hidden></p>
+          {% endif %}
+          {% if quick %}<div class="otp-meta"><a class="link-btn" href="{{ url_for('auth.login', other=1, next=request.args.get('next')) }}">← Use another account</a></div>{% endif %}
         </form>
 
         {% elif step == "code" %}
@@ -74,6 +96,18 @@
             <label for="code">{{ "Recovery code" if recovery else "Authenticator code" }}</label>
             <input id="code" class="{{ '' if recovery else 'otp-input' }}" name="code" type="text" {% if not recovery %}inputmode="numeric" maxlength="6" pattern="[0-9]{6}"{% endif %} autocomplete="one-time-code" required autofocus>
           </div>
+          {% if not recovery %}
+          <div class="trust-box" id="trust-wrap">
+            <label class="trust-check">
+              <input type="checkbox" name="trust_device" value="1" id="trust-chk" {% if trust_checked %}checked{% endif %}>
+              <span>Trust this device for 30 days<small>Skip the authenticator code on this browser for 30 days.</small></span>
+            </label>
+            <div class="field trust-name-field" id="trust-name-wrap" {% if not trust_checked %}hidden{% endif %}>
+              <label for="trust-dev-name">Device name <span class="hint">(required to trust this device)</span></label>
+              <input id="trust-dev-name" name="device_name" type="text" maxlength="80" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Sohil's Laptop or Office Mac" {% if trust_checked %}required{% else %}disabled{% endif %}>
+            </div>
+          </div>
+          {% endif %}
           <button class="btn btn-primary btn-block" type="submit">Verify and sign in</button>
           <div class="otp-meta">
             <a class="link-btn" href="{{ url_for('auth.login') }}">← Use another account</a>
@@ -131,12 +165,62 @@
         var c = document.getElementById("code");
         c.removeAttribute("maxlength"); c.removeAttribute("pattern"); c.removeAttribute("inputmode"); c.className = ""; c.value = ""; c.focus();
         document.querySelector('label[for="code"]').textContent = "Recovery code";
-        document.getElementById("code-help").innerHTML = 'Type one of your recovery codes (looks like <span class="mono">a1b2-c3d4</span>). Each works once.';
+        document.getElementById("code-help").innerHTML = 'Type one of your recovery codes (looks like <span class="mono">a1b2-c3d4</span>). Each works once.'; var tw = document.getElementById("trust-wrap"); if (tw) tw.remove();
         r.remove();
       }
     });
     var otp = document.querySelector(".otp-input");
     if (otp) otp.addEventListener("input", function () { this.value = this.value.replace(/\D/g, "").slice(0, 6); });
+    var tchk = document.getElementById("trust-chk"), tnwrap = document.getElementById("trust-name-wrap"), tninp = document.getElementById("trust-dev-name");
+    if (tchk && tnwrap && tninp) {
+      function syncTrustName(focusNow) {
+        var on = tchk.checked;
+        tnwrap.hidden = !on;
+        tninp.disabled = !on;
+        tninp.required = on;
+        if (!on) { tninp.value = ""; }
+        else if (focusNow) { tninp.focus(); }
+      }
+      tchk.addEventListener("change", function () { syncTrustName(true); });
+      syncTrustName(false);
+    }
+
+    window.addEventListener("DOMContentLoaded", function () {
+      var b = document.getElementById("pk-login"), m = document.getElementById("pk-login-msg");
+      if (!b || !window.Passkey) return;
+      function go(auto) {
+        b.disabled = true;
+        if (m) { m.hidden = true; m.textContent = ""; }
+        Passkey.login().then(function (next) {
+          try { localStorage.setItem("apd.fp", "1"); } catch (e) {}
+          location.href = next;
+        }).catch(function (e) {
+          if (!(auto === true && e && e.name === "NotAllowedError") && m) {
+            m.textContent = Passkey.niceError(e);
+            m.hidden = false;
+          }
+          b.disabled = false;
+        });
+      }
+      b.addEventListener("click", function () { go(false); });
+      Passkey.platformReady().then(function (ok) {
+        if (!ok) {
+          Passkey.explain().then(function (txt) {
+            var h = document.getElementById("pk-login-hint");
+            if (txt && h) { h.textContent = txt; h.hidden = false; }
+          });
+          return;
+        }
+        document.getElementById("pk-login-lbl").textContent = "Sign in with " + Passkey.label();
+        Passkey.prepareLogin().then(function () {
+          if (Passkey.loginDisabled()) return;
+          b.hidden = false;
+          var mine = false;
+          try { mine = localStorage.getItem("apd.fp") === "1"; } catch (e) {}
+          if (mine && !/[?&]logout=1/.test(location.search)) go(true);
+        });
+      });
+    });
   </script>
 </body>
 </html>

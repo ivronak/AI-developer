@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/passkey.js', v=2) }}" defer></script>{% endblock %}
 {% block content %}
   <div class="page-head">
     <h1>Settings</h1>
@@ -29,14 +30,268 @@
   {% endif %}
   </div>
   {% set cc_ok_n = (cc_accounts|selectattr("a.status", "equalto", "ok")|list|length) if cc_accounts else 0 %}
-  <nav class="jump" aria-label="Jump to a section">
-    <a href="#github">{{ icon('github') }}GitHub</a><a href="#claude">Claude API</a><a href="#claude-code">Claude Code</a><a href="#codemagic">Codemagic</a><a href="#telegram">Telegram</a><a href="#servers">Servers</a><a href="#monitor">Site monitor</a>
-  </nav>
-  <div class="card-grid set-list">
-    <h3 class="set-group">Projects</h3>
-    <details class="card set" id="github">
-      <summary class="set-sum"><span class="h-ic" style="--h:245">{{ icon('github') }}</span><span class="set-t"><strong>GitHub</strong><small>Where your projects come from</small></span>{% if gh_token_mask %}<span class="pill pill-ok">Connected</span>{% else %}<span class="pill pill-warn">Not set up</span>{% endif %}</summary>
-      <div class="set-body">
+  {% set active_auth_n = sec_users|selectattr("totp_enabled")|rejectattr("totp_blocked")|list|length %}
+  <div class="set-shell" data-set-shell>
+    <aside class="set-rail" role="tablist" aria-label="Settings sections">
+      <div class="rail-grp">
+        <div class="rail-lbl">Security</div>
+        <button type="button" class="rail-item is-on" role="tab" aria-selected="true" data-set-nav="login-security">
+          <span class="h-ic sm" style="--h:215">{{ icon('lock') }}</span>
+          <span class="ri-t">Login security</span>
+          <span class="ri-pill {{ 'ri-ok' if idle_mins else 'ri-warn' }}">{{ idle_mins ~ 'm' if idle_mins else 'Off' }}</span>
+        </button>
+      </div>
+      <div class="rail-grp">
+        <div class="rail-lbl">Projects</div>
+        <button type="button" class="rail-item" role="tab" aria-selected="false" data-set-nav="github">
+          <span class="h-ic sm" style="--h:252">{{ icon('github') }}</span>
+          <span class="ri-t">GitHub</span>
+          <span class="ri-pill {{ 'ri-ok' if gh_token_mask else 'ri-warn' }}">{{ 'OK' if gh_token_mask else 'Off' }}</span>
+        </button>
+        <button type="button" class="rail-item" role="tab" aria-selected="false" data-set-nav="new-repos">
+          <span class="h-ic sm" style="--h:34">{{ icon('plus') }}</span>
+          <span class="ri-t">New from GitHub</span>
+          {% if new_projects %}<span class="ri-pill ri-warn">{{ new_projects|length }}</span>{% else %}<span class="ri-pill ri-ok">OK</span>{% endif %}
+        </button>
+      </div>
+      <div class="rail-grp">
+        <div class="rail-lbl">AI</div>
+        <button type="button" class="rail-item" role="tab" aria-selected="false" data-set-nav="claude">
+          <span class="h-ic sm" style="--h:270">{{ icon('coin') }}</span>
+          <span class="ri-t">Claude run limits</span>
+        </button>
+        <button type="button" class="rail-item" role="tab" aria-selected="false" data-set-nav="claude-code">
+          <span class="h-ic sm" style="--h:292">{{ icon('activity') }}</span>
+          <span class="ri-t">Claude Code</span>
+          {% if cc_accounts %}
+            <span class="ri-pill {{ 'ri-ok' if cc_ok_n == cc_accounts|length else ('ri-warn' if cc_ok_n else 'ri-bad') }}">{{ cc_ok_n }}/{{ cc_accounts|length }}</span>
+          {% else %}
+            <span class="ri-pill ri-warn">0</span>
+          {% endif %}
+        </button>
+      </div>
+      <div class="rail-grp">
+        <div class="rail-lbl">Builds &amp; alerts</div>
+        <button type="button" class="rail-item" role="tab" aria-selected="false" data-set-nav="codemagic">
+          <span class="h-ic sm" style="--h:152">{{ icon('upload') }}</span>
+          <span class="ri-t">Codemagic</span>
+          {% if cm_token_mask %}<span class="ri-pill ri-ok">OK</span>{% endif %}
+        </button>
+        <button type="button" class="rail-item" role="tab" aria-selected="false" data-set-nav="telegram">
+          <span class="h-ic sm" style="--h:199">{{ icon('send') }}</span>
+          <span class="ri-t">Telegram alerts</span>
+          <span class="ri-pill {{ 'ri-ok' if (tg_token_mask and tg_chats) else 'ri-warn' }}">{{ 'OK' if (tg_token_mask and tg_chats) else 'Setup' }}</span>
+        </button>
+      </div>
+      <div class="rail-grp">
+        <div class="rail-lbl">Servers &amp; sites</div>
+        <button type="button" class="rail-item" role="tab" aria-selected="false" data-set-nav="servers">
+          <span class="h-ic sm" style="--h:228">{{ icon('db') }}</span>
+          <span class="ri-t">Servers</span>
+          <span class="ri-pill {{ 'ri-ok' if servers else 'ri-warn' }}">{{ servers|length }}</span>
+        </button>
+        <button type="button" class="rail-item" role="tab" aria-selected="false" data-set-nav="monitor">
+          <span class="h-ic sm" style="--h:142">{{ icon('activity') }}</span>
+          <span class="ri-t">Site monitor</span>
+          {% if watched %}<span class="ri-pill ri-ok">{{ watched|length }}</span>{% endif %}
+        </button>
+      </div>
+    </aside>
+
+    <div class="set-stage">
+      <section class="card set-panel" id="login-security" data-set-section>
+        <div class="set-panel-head">
+          <div class="set-panel-head-l">
+            <span class="h-ic lg" style="--h:215">{{ icon('lock') }}</span>
+            <div>
+              <h2>Login security</h2>
+              <p>Admin password change, Google Authenticator list &amp; 30-day trusted devices</p>
+            </div>
+          </div>
+          <span class="pill pill-ok">{{ 'Lock ' ~ idle_mins ~ 'm' if idle_mins else 'No idle lock' }} · {{ sec_passkeys|selectattr('is_active')|list|length }} bio · {{ sec_devices|length }} trusted</span>
+        </div>
+        <div class="set-body">
+        <h3 data-default>Session &amp; Lock</h3>
+        <form method="post" action="{{ url_for('settings.security_session') }}" class="form-grid">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="form-row two">
+            <div class="field">
+              <label for="sec-idle-mins">Auto-logout when inactive<span class="hint">Locks open screen &amp; session when no one is working</span></label>
+              <select id="sec-idle-mins" name="idle_timeout_minutes">
+                {% for m, lbl in ((5, '5 minutes'), (10, '10 minutes'), (15, '15 minutes'), (30, '30 minutes (Recommended)'), (60, '1 hour'), (120, '2 hours'), (0, 'Off (not recommended)')) %}
+                  <option value="{{ m }}" {% if idle_mins == m %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label class="check" style="margin-top:24px"><input type="checkbox" name="passkeys_enabled" value="1" {% if passkeys_on %}checked{% endif %}><span>Enable Face ID / Touch ID / Fingerprint unlock</span></label>
+              <span class="hint">Turn off to disable biometric sign-in across all devices at once.</span>
+            </div>
+          </div>
+          <div><button class="btn btn-primary" type="submit">Save session rules</button></div>
+        </form>
+
+        <h3>Biometrics</h3>
+        <p class="hint">Register your iPhone (Face ID) or MacBook (Touch ID) to unlock quickly after inactivity timeout. Turn any device <strong>Off</strong> or <strong>Remove</strong> it anytime. Without biometrics, 30-day trusted devices unlock with password only.</p>
+        <div id="pk-unsupported" class="msg msg-bad" hidden></div>
+        {% if passkeys_on %}
+        <div id="pk-add" class="form-grid" style="padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)">
+          <p style="margin:0"><strong>Register this device</strong></p>
+          <div class="form-row two">
+            <div class="field"><label for="pk-label">Device name</label><input id="pk-label" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Sohil's iPhone 18 Pro Max"></div>
+            <div class="field"><label for="pk-pw">Confirm current password</label><input id="pk-pw" type="password" autocomplete="new-password" placeholder="Current password"></div>
+          </div>
+          {% if current_user.totp_enabled %}
+          <div class="field" style="max-width:240px"><label for="pk-otp">Google Authenticator PIN</label><input id="pk-otp" class="otp-small mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000"></div>
+          {% endif %}
+          <div class="chip-row" style="align-items:center">
+            <button class="btn btn-primary" type="button" id="pk-btn">Add Face ID / Touch ID</button>
+            <span id="pk-msg" style="font-size:13px" role="status"></span>
+          </div>
+        </div>
+        {% else %}
+        <p class="msg msg-bad">Biometric login is currently turned <strong>OFF</strong> in Session &amp; Lock.</p>
+        {% endif %}
+
+        {% if sec_passkeys %}
+          <div class="rows">
+            {% for k in sec_passkeys %}
+              {% set ktype = "Mobile" if k.device_type == "mobile" else ("Tablet" if k.device_type == "tablet" else "Computer") %}
+              <div class="row">
+                <span class="row-lead">
+                  <span class="pav xs" style="--h:{{ 245 if k.user.is_owner else hue(k.user.id + 4) }}">{{ k.user.initials }}</span>
+                  <span class="row-main">
+                    <span class="row-title">{{ k.label or 'Biometric device' }} <span class="pill {{ 'pill-warn' if k.device_type in ('mobile', 'tablet') else '' }}">{{ ktype }}</span> <span class="pill {{ 'pill-ok' if k.is_active else 'pill-bad' }}">{{ 'ON' if k.is_active else 'OFF' }}</span></span>
+                    <span class="row-sub mono">{{ k.user.name }} ({{ k.user.email }}) · added {{ k.created_at|stamp }} · {{ 'last used ' ~ (k.last_used_at|ago) if k.last_used_at else 'not used yet' }}</span>
+                  </span>
+                </span>
+                <span class="row-side" style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button class="btn btn-sm {{ 'btn-danger' if k.is_active else 'btn-primary' }} pk-toggle" type="button" data-id="{{ k.id }}" data-on="{{ '0' if k.is_active else '1' }}">{{ 'Turn Off' if k.is_active else 'Turn On' }}</button>
+                  <button class="btn btn-sm btn-danger pk-remove" type="button" data-id="{{ k.id }}">Remove</button>
+                </span>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="hint">No biometric devices registered yet.</p>
+        {% endif %}
+
+        <h3>Admin password</h3>
+        <form method="post" action="{{ url_for('settings.security_password') }}" class="form-grid" id="sec-pw-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="form-row two">
+            <div class="field"><label for="sec-cur-pw">Current password</label>
+              <div class="pw-wrap"><input id="sec-cur-pw" name="current" type="password" autocomplete="current-password" required><button class="icon-btn" type="button" data-toggle-pw="sec-cur-pw" aria-label="Show password">{{ icon('eye') }}</button></div>
+            </div>
+            <div class="field"><label for="sec-otp">Google Authenticator PIN<span class="hint">Current 6-digit code from your app</span></label>
+              <input id="sec-otp" name="code" class="otp-small mono" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="000000" required>
+            </div>
+          </div>
+          <div class="form-row two">
+            <div class="field"><label for="sec-new-pw">New password (10+ characters)</label>
+              <div class="pw-wrap"><input id="sec-new-pw" name="password" type="password" autocomplete="new-password" minlength="10" required><button class="icon-btn" type="button" data-toggle-pw="sec-new-pw" aria-label="Show password">{{ icon('eye') }}</button></div>
+            </div>
+            <div class="field"><label for="sec-new-pw2">Confirm new password</label>
+              <div class="pw-wrap"><input id="sec-new-pw2" name="password2" type="password" autocomplete="new-password" minlength="10" required><button class="icon-btn" type="button" data-toggle-pw="sec-new-pw2" aria-label="Show password">{{ icon('eye') }}</button></div>
+            </div>
+          </div>
+          <div class="chip-row" style="align-items:center">
+            <button class="btn btn-sm" type="button" id="sec-gen-pw">Generate strong password</button>
+            <button class="btn btn-sm" type="button" id="sec-copy-pw" hidden>{{ icon('copy') }}Copy new password</button>
+            <button class="btn btn-primary" type="submit">Save new password</button>
+          </div>
+          <p class="hint">Saving a new password requires your live Google Authenticator code and automatically signs out all other sessions and 30-day trusted devices.</p>
+        </form>
+
+        <h3>Authenticators</h3>
+        <p class="hint">Every account that has Google Authenticator attached. Main Admin stays <strong>ON</strong> by default. Turning a developer's authenticator <strong>OFF</strong> immediately ends their session and blocks sign-in until you turn it back ON.</p>
+        <div class="rows">
+          {% for u in sec_users %}
+            {% set is_main = u.is_owner or u.id == current_user.id %}
+            <div class="row">
+              <span class="row-lead">
+                <span class="pav xs" style="--h:{{ 245 if u.is_owner else hue(u.id + 4) }}">{{ u.initials }}</span>
+                <span class="row-main">
+                  <span class="row-title">{{ u.name }} <span class="role-chip" style="height:20px;font-size:11px;padding:0 8px">{{ "Admin" if u.is_owner else "Developer" }}</span></span>
+                  <span class="row-sub mono">{{ u.email }}{% if u.last_login_at %} · last login {{ u.last_login_at|ago }}{% endif %}</span>
+                </span>
+              </span>
+              <span class="row-side" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                {% if is_main %}
+                  <span class="pill pill-ok">{{ "ON · Default" if u.totp_enabled else "Setup pending" }}</span>
+                  <span class="hint" style="margin:0">Protected</span>
+                {% elif u.totp_blocked %}
+                  <span class="pill pill-bad">OFF · Blocked</span>
+                  <form method="post" action="{{ url_for('settings.security_authenticator', uid=u.id) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="on" value="1">
+                    <button class="btn btn-sm btn-primary" type="submit">Turn On</button>
+                  </form>
+                {% else %}
+                  <span class="pill {{ 'pill-ok' if u.totp_enabled else 'pill-warn' }}">{{ "ON" if u.totp_enabled else "Pending setup" }}</span>
+                  <form method="post" action="{{ url_for('settings.security_authenticator', uid=u.id) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="on" value="0">
+                    <button class="btn btn-sm btn-danger" type="submit">Turn Off</button>
+                  </form>
+                {% endif %}
+              </span>
+            </div>
+          {% endfor %}
+        </div>
+
+        <h3>Trusted devices</h3>
+        <p class="hint">Devices marked <strong>Trust this device for 30 days</strong> skip only the Google Authenticator prompt at sign-in. Password is still required for new browser sessions, and Go Live / Password change always require a live code.</p>
+        {% if sec_devices %}
+          <div class="rows">
+            {% for d in sec_devices %}
+              {% set days_left = ((d.expires_at - sec_now).total_seconds() // 86400)|int %}
+              <div class="row">
+                <span class="row-lead">
+                  <span class="pav xs" style="--h:{{ 245 if d.user.is_owner else hue(d.user.id + 4) }}">{{ d.user.initials }}</span>
+                  {% set dtype = "Mobile" if d.device_type == "mobile" else ("Tablet" if d.device_type == "tablet" else "Computer") %}
+                  <span class="row-main">
+                    <span class="row-title">{{ d.device_name or d.device_label }} <span class="pill {{ 'pill-warn' if d.device_type in ('mobile', 'tablet') else '' }}">{{ dtype }}</span>{% if sec_cur_hash and d.token_hash == sec_cur_hash %} <span class="pill pill-ok">This device</span>{% endif %}</span>
+                    <span class="row-sub mono">{{ d.user.name }} ({{ d.user.email }}) · {{ d.device_label }}{% if d.location %} · {{ d.location }}{% endif %} · IP {{ d.ip or '—' }} · used {{ d.last_used_at|ago }} · expires {{ d.expires_at|stamp }} ({{ days_left if days_left > 0 else '<1' }}d left)</span>
+                  </span>
+                </span>
+                <span class="row-side" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <form method="post" action="{{ url_for('settings.security_device_rename', did=d.id) }}" class="inline-form" style="display:flex;gap:6px;align-items:center">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input name="device_name" value="{{ d.device_name }}" placeholder="Name this device…" maxlength="80" style="width:150px;height:30px;font-size:12.5px;padding:0 8px" aria-label="Device name">
+                    <button class="btn btn-sm" type="submit">Save</button>
+                  </form>
+                  <form method="post" action="{{ url_for('settings.security_device_revoke', did=d.id) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-sm btn-danger" type="submit">Revoke</button>
+                  </form>
+                </span>
+              </div>
+            {% endfor %}
+          </div>
+          {% if sec_devices|length > 1 %}
+          <form method="post" action="{{ url_for('settings.security_devices_revoke_all') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-sm btn-danger" type="submit">Revoke all trusted devices</button>
+          </form>
+          {% endif %}
+        {% else %}
+          <p class="hint">No devices are currently trusted.</p>
+        {% endif %}
+      </div>
+      </section>
+      <section class="card set-panel" id="github" data-set-section hidden>
+        <div class="set-panel-head">
+          <div class="set-panel-head-l">
+            <span class="h-ic lg" style="--h:252">{{ icon('github') }}</span>
+            <div>
+              <h2>GitHub</h2>
+              <p>Where your projects come from</p>
+            </div>
+          </div>
+          {% if gh_token_mask %}<span class="pill pill-ok">Connected</span>{% else %}<span class="pill pill-warn">Not set up</span>{% endif %}
+        </div>
+        <div class="set-body">
       <div class="conn {{ 'is-ok' if gh_token_mask else 'is-off' }}">
         <div class="conn-head"><span class="conn-dot" aria-hidden="true"></span>
           <div class="conn-t"><strong>{{ "Connected to GitHub" if gh_token_mask else "Not connected yet" }}</strong><span>{% if gh_token_mask %}Every repo of this account becomes a project here — new ones appear within 5 minutes, or press Sync now.{% else %}Add an access token below to bring your repos in as projects.{% endif %}</span></div>
@@ -82,11 +337,20 @@
           <p class="hint">Every repo of this account / organization is a project here. A new repo shows up as a project automatically (every 5 minutes on the server, or with “Sync now”).</p>
         </div>
       </details>
-    </div></details>
-
-    <details class="card set" id="new-repos">
-      <summary class="set-sum"><span class="h-ic" style="--h:35">{{ icon('plus') }}</span><span class="set-t"><strong>New from GitHub</strong><small>Repos that still need client and hosting details</small></span>{% if new_projects %}<span class="pill pill-warn">{{ new_projects|length }} to set up</span>{% else %}<span class="pill pill-ok">All set</span>{% endif %}</summary>
-      <div class="set-body">
+    </div>
+      </section>
+      <section class="card set-panel" id="new-repos" data-set-section hidden>
+        <div class="set-panel-head">
+          <div class="set-panel-head-l">
+            <span class="h-ic lg" style="--h:34">{{ icon('plus') }}</span>
+            <div>
+              <h2>New from GitHub</h2>
+              <p>Repos that still need client and hosting details</p>
+            </div>
+          </div>
+          {% if new_projects %}<span class="pill pill-warn">{{ new_projects|length }} to set up</span>{% else %}<span class="pill pill-ok">All set</span>{% endif %}
+        </div>
+        <div class="set-body">
       {% if new_projects %}
         <p class="hint">Fill in client, hosting and the beta / live addresses so the dashboard can work with them.</p>
         <div class="rows">
@@ -103,11 +367,20 @@
         <p><strong>Repo missing on GitHub</strong> <span class="hint">— renamed or deleted? The project stays; fix its repo name in the project's Settings.</span></p>
         <div class="rows">{% for p in missing %}<a class="row row-btn" href="{{ url_for('projects.detail', project_id=p.id) }}#settings"><span class="row-main"><span class="row-title">{{ p.name }}</span><span class="row-sub mono">{{ p.github_repo }}</span></span><span class="row-side"><span class="pill pill-bad">Repo missing</span></span></a>{% endfor %}</div>
       {% endif %}
-    </div></details>
-      <h3 class="set-group">AI</h3>
-    <details class="card set" id="claude">
-      <summary class="set-sum"><span class="h-ic" style="--h:265">{{ icon('activity') }}</span><span class="set-t"><strong>Claude run limits</strong><small>Default choice and the limit for one run</small></span></summary>
-      <div class="set-body">
+    </div>
+      </section>
+      <section class="card set-panel" id="claude" data-set-section hidden>
+        <div class="set-panel-head">
+          <div class="set-panel-head-l">
+            <span class="h-ic lg" style="--h:270">{{ icon('coin') }}</span>
+            <div>
+              <h2>Claude run limits</h2>
+              <p>Default choice and the limit for one run</p>
+            </div>
+          </div>
+          
+        </div>
+        <div class="set-body">
       <dl class="facts">
         <div><dt>Spent this month</dt><dd>${{ "%.2f"|format(month_cost) }}</dd></div>
         <div><dt>Default in the chat</dt><dd>{{ PRESETS[ai_preset][0] if ai_preset in PRESETS else ai_preset }}</dd></div>
@@ -130,11 +403,20 @@
       </form>
         </div>
       </details>
-    </div></details>
-
-    <details class="card set" id="claude-code">
-      <summary class="set-sum"><span class="h-ic" style="--h:285">{{ icon('activity') }}</span><span class="set-t"><strong>Claude Code accounts</strong><small>The Claude logins that make the changes on this server</small></span>{% if cc_accounts %}{% if cc_ok_n == cc_accounts|length %}<span class="pill pill-ok">{{ cc_ok_n }} logged in</span>{% elif cc_ok_n %}<span class="pill pill-warn">{{ cc_ok_n }} of {{ cc_accounts|length }} logged in</span>{% else %}<span class="pill pill-bad">Logged out</span>{% endif %}{% else %}<span class="pill pill-warn">No account</span>{% endif %}</summary>
-      <div class="set-body">
+    </div>
+      </section>
+      <section class="card set-panel" id="claude-code" data-set-section hidden>
+        <div class="set-panel-head">
+          <div class="set-panel-head-l">
+            <span class="h-ic lg" style="--h:292">{{ icon('activity') }}</span>
+            <div>
+              <h2>Claude Code accounts</h2>
+              <p>The Claude logins that make the changes on this server</p>
+            </div>
+          </div>
+          {% if cc_accounts %}{% if cc_ok_n == cc_accounts|length %}<span class="pill pill-ok">{{ cc_ok_n }} logged in</span>{% elif cc_ok_n %}<span class="pill pill-warn">{{ cc_ok_n }} of {{ cc_accounts|length }} logged in</span>{% else %}<span class="pill pill-bad">Logged out</span>{% endif %}{% else %}<span class="pill pill-warn">No account</span>{% endif %}
+        </div>
+        <div class="set-body">
       <p class="hint">A second way to make changes: Claude Code runs on this server, with <strong>one ongoing session per project</strong> so it remembers earlier work. Pick it per project (project → Settings → AI engine). It works only inside the project's own copy, as a low-rights user — it can't push or deploy. It can search the web and read web pages (docs, error messages), and only for reading. Beta, client approval and Go Live stay exactly the same.</p>
       <h3>Claude accounts</h3>
       <p class="hint">Every Claude account signs in through the web — no tokens. Add as many as you like, each with its own name: in the chat you pick which account (and which of <em>its</em> models) works on a message. Each account stays logged in: the dashboard checks it every hour and renews it by itself; if one ever logs out you get an alert. The <strong>default</strong> account is pre-selected in the chat and also does the beta, release and live-steps work.</p>
@@ -233,12 +515,20 @@
         <p class="hint meta">Last test: <strong>{{ cc_last or "never" }}</strong> · Projects using it: <strong>{{ cc_projects|map(attribute="name")|join(", ") or "none yet" }}</strong></p>
         <form method="post" action="{{ url_for('settings.test_cc') }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">Test Claude Code</button></form>
       </div>
-    </div></details>
-
-    <h3 class="set-group">Builds &amp; alerts</h3>
-    <details class="card set" id="codemagic">
-      <summary class="set-sum"><span class="h-ic" style="--h:150">{{ icon('upload') }}</span><span class="set-t"><strong>Codemagic</strong><small>Builds test apps for mobile projects</small></span>{% if cm_token_mask %}<span class="pill pill-ok">Connected</span>{% else %}<span class="pill pill-muted">Optional</span>{% endif %}</summary>
-      <div class="set-body">
+    </div>
+      </section>
+      <section class="card set-panel" id="codemagic" data-set-section hidden>
+        <div class="set-panel-head">
+          <div class="set-panel-head-l">
+            <span class="h-ic lg" style="--h:152">{{ icon('upload') }}</span>
+            <div>
+              <h2>Codemagic</h2>
+              <p>Builds test apps for mobile projects</p>
+            </div>
+          </div>
+          {% if cm_token_mask %}<span class="pill pill-ok">Connected</span>{% else %}<span class="pill pill-muted">Optional</span>{% endif %}
+        </div>
+        <div class="set-body">
       <div class="conn {{ 'is-ok' if cm_token_mask else 'is-off' }}">
         <div class="conn-head"><span class="conn-dot" aria-hidden="true"></span>
           <div class="conn-t"><strong>{{ "Connected to Codemagic" if cm_token_mask else "Not connected (optional)" }}</strong><span>Builds Android test apps (APK) of a project's Flutter apps, pointed at the beta — never at live. The download link and a QR code appear on the project page.</span></div>
@@ -271,11 +561,20 @@
       </ol>
         </div>
       </details>
-    </div></details>
-
-    <details class="card set" id="telegram">
-      <summary class="set-sum"><span class="h-ic" style="--h:199">{{ icon('send') }}</span><span class="set-t"><strong>Telegram alerts</strong><small>Alerts straight to your phone</small></span>{% if tg_token_mask and tg_chats %}<span class="pill pill-ok">Connected</span>{% elif tg_token_mask %}<span class="pill pill-warn">Link your chat</span>{% else %}<span class="pill pill-warn">Not set up</span>{% endif %}</summary>
-      <div class="set-body">
+    </div>
+      </section>
+      <section class="card set-panel" id="telegram" data-set-section hidden>
+        <div class="set-panel-head">
+          <div class="set-panel-head-l">
+            <span class="h-ic lg" style="--h:199">{{ icon('send') }}</span>
+            <div>
+              <h2>Telegram alerts</h2>
+              <p>Alerts straight to your phone</p>
+            </div>
+          </div>
+          {% if tg_token_mask and tg_chats %}<span class="pill pill-ok">Connected</span>{% elif tg_token_mask %}<span class="pill pill-warn">Link your chat</span>{% else %}<span class="pill pill-warn">Not set up</span>{% endif %}
+        </div>
+        <div class="set-body">
       <div class="conn {{ 'is-ok' if (tg_token_mask and tg_chats) else 'is-off' }}">
         <div class="conn-head"><span class="conn-dot" aria-hidden="true"></span>
           <div class="conn-t"><strong>{% if tg_token_mask and tg_chats %}Alerts reach your phone{% elif tg_token_mask %}Bot saved — link your chat{% else %}Not set up yet{% endif %}</strong><span>Site down, home page changed, sign-in locked, backup failed — straight to your phone.</span></div>
@@ -327,12 +626,20 @@
       </ol>
         </div>
       </details>
-    </div></details>
-
-    <h3 class="set-group">Servers &amp; sites</h3>
-    <details class="card set" id="servers">
-      <summary class="set-sum"><span class="h-ic" style="--h:215">{{ icon('db') }}</span><span class="set-t"><strong>Servers</strong><small>Where the beta and live sites run</small></span>{% if servers %}<span class="pill pill-ok">{{ servers|length }} server{{ "" if servers|length == 1 else "s" }}</span>{% else %}<span class="pill pill-warn">None added</span>{% endif %}</summary>
-      <div class="set-body">
+    </div>
+      </section>
+      <section class="card set-panel" id="servers" data-set-section hidden>
+        <div class="set-panel-head">
+          <div class="set-panel-head-l">
+            <span class="h-ic lg" style="--h:228">{{ icon('db') }}</span>
+            <div>
+              <h2>Servers</h2>
+              <p>Where the beta and live sites run</p>
+            </div>
+          </div>
+          {% if servers %}<span class="pill pill-ok">{{ servers|length }} server{{ "" if servers|length == 1 else "s" }}</span>{% else %}<span class="pill pill-warn">None added</span>{% endif %}
+        </div>
+        <div class="set-body">
       <p class="hint">The servers your beta and live sites run on. The dashboard signs in with <strong>its own SSH key</strong> — no password is ever stored. Claude never gets this access; only the Beta deploy / Live → Beta sync buttons use it.</p>
       <h3>SSH key</h3>
       {% if ssh_public_key %}
@@ -346,7 +653,8 @@
             <div class="row"><span class="row-lead"><span class="row-ic" style="--h:215">{{ icon('db') }}</span>
               <span class="row-main"><span class="row-title">{{ s.name }}</span><span class="row-sub"><span class="mono">{{ s.ssh_user }}@{{ s.host }}{% if s.port != 22 %}:{{ s.port }}{% endif %}</span>{% if s.last_result %} · {{ s.last_result }}{% endif %}</span></span></span>
               <span class="row-side">
-                {% if s.last_ok_at and s.last_result.startswith("OK") %}<span class="pill pill-ok">Connected</span>{% elif s.last_result %}<span class="pill pill-bad">Failed</span>{% else %}<span class="pill">Not tested</span>{% endif %}
+                {% if s.paused %}<span class="pill pill-warn">Paused</span>{% elif s.last_ok_at and s.last_result.startswith("OK") %}<span class="pill pill-ok">Connected</span>{% elif s.last_result %}<span class="pill pill-bad">Failed</span>{% else %}<span class="pill">Not tested</span>{% endif %}
+                <form method="post" action="{{ url_for('settings.server_pause', server_id=s.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">{{ "Resume" if s.paused else "Pause" }}</button></form>
                 <form method="post" action="{{ url_for('settings.server_test', server_id=s.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-primary" type="submit">Test</button></form>
                 {% if s.host_key %}<form method="post" action="{{ url_for('settings.server_forget_key', server_id=s.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit" title="Only if the server was rebuilt / moved">Forget host key</button></form>{% endif %}
                 <form method="post" action="{{ url_for('settings.server_delete', server_id=s.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">Remove</button></form>
@@ -375,11 +683,20 @@
         <div><button class="btn btn-primary" type="submit">{{ icon('plus') }}Add server</button></div>
       </form>
       <p class="hint">3 · Press <strong>Test</strong>. The first test saves the server's identity; if it ever changes, the dashboard refuses to connect (protects against a fake server).</p>
-    </div></details>
-
-    <details class="card set" id="monitor">
-      <summary class="set-sum"><span class="h-ic" style="--h:150">{{ icon('activity') }}</span><span class="set-t"><strong>Site monitor</strong><small>Opens every live site every 5 minutes</small></span>{% if watched %}<span class="pill pill-ok">Watching {{ watched|length }}</span>{% else %}<span class="pill pill-muted">Nothing watched</span>{% endif %}</summary>
-      <div class="set-body">
+    </div>
+      </section>
+      <section class="card set-panel" id="monitor" data-set-section hidden>
+        <div class="set-panel-head">
+          <div class="set-panel-head-l">
+            <span class="h-ic lg" style="--h:142">{{ icon('activity') }}</span>
+            <div>
+              <h2>Site monitor</h2>
+              <p>Opens every live site every 5 minutes</p>
+            </div>
+          </div>
+          {% if watched %}<span class="pill pill-ok">Watching {{ watched|length }}</span>{% else %}<span class="pill pill-muted">Nothing watched</span>{% endif %}
+        </div>
+        <div class="set-body">
       <p class="hint">Every 5 minutes each watched project's live site is opened once. Down twice in a row (about 10 minutes) or the home page text changed twice in a row → red + alert. It only reads the home page; it never changes anything on the server.</p>
       <p class="hint meta">Last check: <strong>{{ mon_last[:16].replace("T", " ") ~ " UTC" if mon_last else "never" }}</strong> · Watching <strong>{{ watched|length }}</strong> site{{ "" if watched|length == 1 else "s" }}. Turn watching on / off in each project's Settings tab.</p>
       {% if watched %}
@@ -396,6 +713,39 @@
         </div>
       {% endif %}
       <form method="post" action="{{ url_for('settings.monitor_run') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-primary" type="submit">{{ icon('sync') }}Check all sites now</button></form>
-    </div></details>
+    </div>
+      </section>
+    </div>
   </div>
+<script>
+document.addEventListener("click", function (e) {
+  var t = e.target.closest("[data-toggle-pw]");
+  if (t) {
+    var inp = document.getElementById(t.getAttribute("data-toggle-pw"));
+    if (inp) inp.type = inp.type === "password" ? "text" : "password";
+    return;
+  }
+  if (e.target.closest("#sec-gen-pw")) {
+    var chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*-_";
+    var arr = new Uint32Array(16);
+    window.crypto.getRandomValues(arr);
+    var pw = "";
+    for (var i = 0; i < arr.length; i++) pw += chars[arr[i] % chars.length];
+    var p1 = document.getElementById("sec-new-pw"), p2 = document.getElementById("sec-new-pw2"), cp = document.getElementById("sec-copy-pw");
+    if (p1 && p2) { p1.value = pw; p2.value = pw; p1.type = "text"; p2.type = "text"; }
+    if (cp) cp.hidden = false;
+    return;
+  }
+  if (e.target.closest("#sec-copy-pw")) {
+    var p1 = document.getElementById("sec-new-pw");
+    if (!p1 || !p1.value) return;
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(p1.value).then(function () { if (window.UI) window.UI.toast("New password copied"); });
+    }
+  }
+});
+window.addEventListener("DOMContentLoaded", function () { if (window.Passkey) Passkey.initManage(); });
+var secOtp = document.getElementById("sec-otp");
+if (secOtp) secOtp.addEventListener("input", function () { this.value = this.value.replace(/\D/g, "").slice(0, 6); });
+</script>
 {% endblock %}

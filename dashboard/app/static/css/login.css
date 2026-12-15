@@ -44,3 +44,26 @@
 .demo-row .mono { color: var(--muted); font-size: 13px; }
 
 .theme-corner { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); right: 8px; }
+
+.brand-mark { overflow: hidden; padding: 0; }
+.brand-mark img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
+
+.login-wrap .brand-mark { width: 52px !important; height: 52px !important; border-radius: 13px !important; flex: none; }
+
+.trust-check {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--surface-2); font-size: 13.5px; cursor: pointer;
+}
+.trust-check input[type="checkbox"] { width: 16px; height: 16px; margin-top: 2px; flex: none; accent-color: var(--accent); }
+.trust-check span { display: grid; gap: 2px; font-weight: 500; }
+.trust-check small { font-size: 12px; font-weight: 400; color: var(--muted); }
+
+.trust-box { display: grid; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.trust-box .trust-check { padding: 0; border: 0; background: transparent; border-radius: 0; }
+.trust-name-field { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.trust-name-field label { font-size: 12.5px; font-weight: 600; }
+.trust-name-field input { background: var(--surface); }
+
+.pk-login-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.msg-warn { background: var(--warn-soft, #fef3c7); color: var(--warn, #92400e); }

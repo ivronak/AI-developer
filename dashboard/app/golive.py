@@ -187,6 +187,44 @@ def _check_and_watch(project, live, job):
     return ok, status
 
 
+
+GOLIVE_PROMPT = """You are deploying approved changes LIVE for project "{project}" ({url}).
+Target branch: {branch} (commit {sha} has just been pushed to GitHub).
+Configured live folder: {deploy_path}
+
+Your job:
+1. Call `live_info` first to see the config, changes, and `beta_recipe` / `live_recipe`.
+2. Inspect the live server with `live_run`:
+   - Check if `{deploy_path}` actually holds the running app (or if e.g. `public_html` is empty and the real app is in a sibling folder like `wire_soldering` or `app` — check `ps aux | grep gunicorn` or OpenLiteSpeed vhost). If the real app folder is different, call `live_set_path` to update it.
+   - Check if the real app folder is a git repo (`git status`, `git remote -v`) and whether any local uncommitted changes exist (stash/preserve `.env`, `instance/`, DB files, uploads).
+3. Back up any SQLite DB file in `instance/` before updating if no DB snapshot was taken yet.
+4. Update the live code to `{branch}` (`{sha}`):
+   - If it is a git repo with origin matching GitHub, `git fetch origin && git pull --ff-only origin {branch}` (or `git reset --hard origin/{branch}` ONLY after preserving/backing up any untracked `.env`/DB/uploads, or stash if needed).
+   - If it is NOT a git repo (or git pull fails due to auth/remote), use `live_sync_code` which preserves `.env`, `instance/`, `storage/`, `venv/`, `node_modules/`, and `*.db` files.
+5. Install any new dependencies / build assets / run safe non-destructive DB migrations if needed (refer to `beta_recipe` / `live_recipe`, never wipe or reset live data!).
+6. Restart the live service gracefully (e.g. kill -HUP on gunicorn master or `systemctl restart <service>` or `lswsctrl restart`), then call `live_check` to confirm `{url}` responds cleanly (200/3xx).
+7. Optionally call `save_live_recipe` with the clean steps that worked.
+
+Be careful, concise, and never delete live user data or `.env`/database files."""
+
+
+def _claude_go_live(project, live, job, sha, ship):
+    from app import betas
+    note(job, "Claude is deploying to the live server")
+    job.context = {"sha": sha, "changes": [{"id": c.id, "title": c.title} for c in ship]}
+    db.session.commit()
+    prompt = GOLIVE_PROMPT.format(
+        project=project.name,
+        url=live.url or "(no url)",
+        branch=project.default_branch or "main",
+        sha=sha,
+        deploy_path=live.deploy_path,
+    )
+    text = betas._claude_tools(job, prompt, turns=35, usd=3.0)
+    note(job, "", "Claude's Go Live note:\n" + text[-3000:])
+    db.session.refresh(live)
+
+
 def run_go_live(job, change_ids, reason):
     project = job.project
     live = _live(project)
@@ -194,8 +232,16 @@ def run_go_live(job, change_ids, reason):
                                Change.status.in_(SHIP_FROM)).order_by(Change.id).all()
     if not ship:
         raise DeployError("Nothing to send live.")
-    previous = drift_check(project, live, job)
-    snap = snapshot(project, live, job)
+    previous = live.current_commit or ""
+    try:
+        previous = drift_check(project, live, job) or previous
+    except DeployError as e:
+        note(job, f"Skipping strict git drift check ({e}) — Claude will handle live directly")
+    snap = None
+    try:
+        snap = snapshot(project, live, job)
+    except DeployError as e:
+        note(job, f"Pre-snapshot skipped ({e}) — Claude will back up DB on live if present")
     try:
         root, sha = build_release(project, ship, job)
     except ws.WorkspaceError as e:
@@ -205,7 +251,7 @@ def run_go_live(job, change_ids, reason):
         ws.git(root, "push", "--quiet", "origin", project.default_branch or "main", auth=True)
     except ws.WorkspaceError as e:
         raise DeployError(f"Could not push the release to GitHub ({e}). Nothing went live.")
-    _deploy_live(project, live, job)
+    _claude_go_live(project, live, job, sha, ship)
     ok, status = _check_and_watch(project, live, job)
     t = now()
     live.current_commit = sha

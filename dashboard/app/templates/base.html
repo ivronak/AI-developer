@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}{{ title }}{% endblock %} · {{ APP_NAME }}</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo.png', v=3) }}">
   <script>try { if (localStorage.getItem("apd.side") === "1") document.documentElement.classList.add("side-collapsed"); } catch (e) {}</script>
   <script>try { var t = localStorage.getItem("apd.theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,12 +18,12 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/v2.css') }}">
   {% block head %}{% endblock %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/v3.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/v3.css', v=5) }}">
   <script src="{{ url_for('static', filename='js/ui.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/ux.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ux.js', v=4) }}" defer></script>
   {% block scripts %}{% endblock %}
 </head>
-<body>
+<body data-idle-mins="{{ idle_timeout_mins or 0 }}">
   <a class="skip-link" href="#main">Skip to content</a>
 {% set owner = current_user.is_owner %}
 {% set sections = {"projects": ("All Projects", "main.projects"), "backups": ("Backups", "main.backups"), "users": ("Users", "users.index"), "account": ("My account", "auth.account"), "settings": ("Settings", "settings.index")} %}
@@ -30,7 +31,7 @@
   <header class="topbar">
     <div class="topbar-in">
       <a class="brand" href="{{ url_for('main.projects') }}" aria-label="{{ APP_NAME }} — home">
-        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 7h14M5 12h10M5 17h6"/></svg></span>
+        <span class="brand-mark" aria-hidden="true"><img src="{{ url_for('static', filename='img/logo.png', v=3) }}" alt=""></span>
         <span class="brand-name">{{ APP_NAME }}</span>
       </a>
       <button class="side-search" type="button" data-cmdk aria-label="Search and jump (Ctrl K)">{{ icon('search') }}<span>Search…</span><kbd>Ctrl K</kbd></button>

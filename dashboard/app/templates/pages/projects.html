@@ -3,217 +3,220 @@
 {% block scripts %}<script src="{{ url_for('static', filename='js/projects.js') }}" defer></script>{% endblock %}
 {% macro ago_of(dt) %}{{ dt|ago if dt else "Never" }}{% endmacro %}
 {% block content %}
-  {% set n_bad = rows|selectattr('level', 'equalto', 'bad')|list|length %}{% set n_warn = rows|selectattr('level', 'equalto', 'warn')|list|length %}
-  <div class="page-head ov-title"><h1>Projects</h1>
-    <p>{{ rows|length }} project{{ "s" if rows|length != 1 }}{% if n_bad %} · <span class="t-bad">{{ n_bad }} down</span>{% endif %}{% if n_warn %} · <span class="t-warn">{{ n_warn }} need attention</span>{% endif %}{% if not n_bad and not n_warn %} · all healthy{% endif %}</p></div>
+<div class="ov-clean">
+  {% set n_bad = rows|selectattr('level', 'equalto', 'bad')|list|length %}
+  {% set n_warn = rows|selectattr('level', 'equalto', 'warn')|list|length %}
+  {% set n_ok = rows|selectattr('level', 'equalto', 'ok')|list|length %}
+
+  <header class="ov-clean-head">
+    <div>
+      <h1>Projects</h1>
+      <p class="ov-clean-sub">
+        <span>{{ rows|length }} total</span>
+        <span>·</span>
+        <span class="t-ok">{{ n_ok }} healthy</span>
+        {% if n_warn %}<span>·</span><span class="t-warn">{{ n_warn }} attention</span>{% endif %}
+        {% if n_bad %}<span>·</span><span class="t-bad">{{ n_bad }} down</span>{% endif %}
+      </p>
+    </div>
+    <div class="ov-clean-actions">
+      {% if current_user.is_owner and ai %}
+        <a class="ai-pill{% if ai.near %} is-warn{% endif %}" href="{{ url_for('ai_cost.index') }}" title="View AI Cost details">
+          {{ icon('coin') }}
+          <span>${{ "%.2f"|format(ai.today) }} today</span>
+          <span class="sep">·</span>
+          <span>${{ "%.2f"|format(ai.month) }} mo</span>
+        </a>
+      {% endif %}
+      {% if current_user.is_owner %}
+        <a class="btn btn-sm" href="{{ url_for('main.manage_projects') }}">{{ icon('list') }}Quick Toggle</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <section class="ov-kpis" aria-label="Key metrics">
+    <button type="button" class="ov-kpi" data-filter="all" aria-pressed="true">
+      <span class="ov-kpi-l">Total Projects</span>
+      <strong class="ov-kpi-v">{{ rows|length }}</strong>
+      <span class="ov-kpi-s">{{ rows|selectattr("p.is_active")|list|length }} active</span>
+    </button>
+    <button type="button" class="ov-kpi" data-filter="active" aria-pressed="false">
+      <span class="ov-kpi-l"><span class="fdot fdot-ok"></span>Healthy</span>
+      <strong class="ov-kpi-v t-ok">{{ n_ok }}</strong>
+      <span class="ov-kpi-s">Online &amp; running</span>
+    </button>
+    <button type="button" class="ov-kpi" data-filter="{{ 'bad' if counts.bad else 'warn' }}" aria-pressed="false">
+      <span class="ov-kpi-l"><span class="fdot {{ 'fdot-bad' if counts.bad else 'fdot-warn' }}"></span>Issues</span>
+      <strong class="ov-kpi-v {{ 't-bad' if counts.bad else ('t-warn' if counts.warn else '') }}">{{ counts.bad + counts.warn }}</strong>
+      <span class="ov-kpi-s">{{ counts.bad }} down · {{ counts.warn }} attention</span>
+    </button>
+    <button type="button" class="ov-kpi" data-filter="approval" aria-pressed="false">
+      <span class="ov-kpi-l"><span class="fdot fdot-info"></span>Approvals</span>
+      <strong class="ov-kpi-v">{{ total_waiting }}</strong>
+      <span class="ov-kpi-s">{{ total_open }} open changes</span>
+    </button>
+  </section>
+
   <div class="ov-body">
-  <div class="ov-col">
-  <div class="toolbar">
-    <div class="search">
-      {{ icon('search') }}
-      <input id="q" type="search" placeholder="Search projects or clients…" autocomplete="off" aria-label="Search projects or clients" data-find>
-    </div>
-    <div class="view-toggle" role="group" aria-label="View">
-      <button type="button" data-view="grid" aria-label="Card view" aria-pressed="true">{{ icon('grid') }}</button>
-      <button type="button" data-view="list" aria-label="List view" aria-pressed="false">{{ icon('list') }}</button>
-    </div>
-    {% if current_user.is_owner %}<button class="btn btn-primary" type="button" id="add-new" data-soon="Adding a project from the dashboard is planned for v2 (S10).">{{ icon('plus') }}Add New…</button>{% endif %}
-  </div>
-
-  {% set needs_rows = rows|selectattr('level', 'ne', 'ok')|list %}{% set needs_total = needs_rows|length + pending|length %}
-  {% if needs_total %}
-  <details class="needs" id="needs">
-    <summary class="needs-head"><span class="needs-title">Needs you now</span><span class="needs-n">{{ needs_total }}</span>
-      <span class="needs-peek">{% set peek = (needs_rows|map(attribute='p.name')|list) + (pending|map(attribute='project.name')|list) %}{{ peek[:2]|join(", ") }}{% if needs_total > 2 %} +{{ needs_total - 2 }} more{% endif %}</span></summary>
-    <ul class="needs-list">
-      {% for r in needs_rows[:4] %}
-        <li class="nd-{{ r.level }}"><span class="nd-ic">{{ icon('alert') }}</span>
-          <span class="nd-t"><strong>{{ r.p.name }}</strong><span>{{ r.reason }}</span></span>
-          <a class="btn btn-sm" href="{{ url_for('projects.detail', project_id=r.p.id) }}">Open</a></li>
-      {% endfor %}
-      {% for c in pending[:3] %}{% set a = c.approval %}
-        <li class="nd-wait"><span class="nd-ic">{{ icon('send') }}</span>
-          <span class="nd-t"><strong>{{ c.project.name }}</strong><span>Waiting for the client: {{ c.title }}{% if a %} · sent {{ a.sent_at|ago }}{% endif %}</span></span>
-          <a class="btn btn-sm" href="{{ url_for('projects.detail', project_id=c.project_id) }}">Review</a></li>
-      {% endfor %}
-    </ul>
-    {% if needs_rows|length > 4 or pending|length > 3 %}<p class="needs-more">Showing the most urgent. Use the filters below for the rest.</p>{% endif %}
-  </details>
-  {% else %}
-  <section class="needs is-clear" aria-label="Needs you now"><span class="nd-ic ok">{{ icon('check') }}</span><span><strong>All clear.</strong> Nothing needs you right now.</span></section>
-  {% endif %}
-  <div class="kpis" id="kpis" role="group" aria-label="Summary — tap to filter">
-    {% for key, h, ic, val, label in [("all", 240, "grid", rows|length, "Projects"), ("bad", 0, "bell", counts.bad, "Down now"),
-        ("warn", 35, "activity", counts.warn, "Need attention"), ("approval", 215, "send", total_waiting, "Waiting approval"),
-        ("open", 265, "list", total_open, "Open changes")] %}
-      <button class="kpi" type="button" style="--h:{{ h }}" data-filter="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}">
-        <span class="kpi-ic">{{ icon(ic) }}</span><b>{{ val }}</b><span class="l">{{ label }}</span></button>
-    {% endfor %}
-  </div>
-
-  <div class="overview">
-    <section class="ov-main" aria-labelledby="h-projects">
-      <div class="ov-main-head">
-        <h2 id="h-projects">Projects</h2>
-        <div class="tabs-sm" role="group" aria-label="Filter projects" id="chips">
-          {% for key, label, n in [("all", "All", rows|length), ("bad", "Down", counts.bad), ("warn", "Attention", counts.warn),
-              ("approval", "Approval pending", rows|selectattr("waiting")|list|length), ("open", "Open changes", rows|selectattr("open")|list|length),
-              ("active", "Active", rows|selectattr("p.is_active")|list|length)] %}
-            <button type="button" data-filter="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}">{{ label }} <span class="n">{{ n }}</span></button>
-          {% endfor %}
+    <div class="ov-col">
+      <div class="toolbar ov-clean-bar">
+        <div class="search">
+          {{ icon('search') }}
+          <input id="q" type="search" placeholder="Search projects or clients…" autocomplete="off" aria-label="Search projects or clients" data-find>
+        </div>
+        <div class="view-toggle" role="group" aria-label="View">
+          <button type="button" data-view="grid" aria-label="Card view" aria-pressed="true">{{ icon('grid') }}</button>
+          <button type="button" data-view="list" aria-label="List view" aria-pressed="false">{{ icon('list') }}</button>
         </div>
       </div>
-      {% if not current_user.is_owner %}<p class="scope-note">You see only the {{ rows|length }} projects assigned to you.</p>{% endif %}
 
-      <div class="pgrid" id="grid">
-        {% for r in rows %}{% set p = r.p %}
-          <a class="pcard" href="{{ url_for('projects.detail', project_id=p.id) }}" style="--h:{{ hue(p) }}"
+      <div class="ov-filter-bar" role="group" aria-label="Filter projects" id="chips">
+        {% for key, label, n, dot in [
+          ("all", "All", rows|length, ""),
+          ("bad", "Down", counts.bad, "bad"),
+          ("warn", "Attention", counts.warn, "warn"),
+          ("approval", "Approvals", rows|selectattr("waiting")|list|length, "info"),
+          ("open", "Open", rows|selectattr("open")|list|length, ""),
+          ("active", "Active", rows|selectattr("p.is_active")|list|length, "ok")
+        ] %}
+          <button type="button" class="ov-pill" data-filter="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}">
+            {% if dot %}<span class="fdot fdot-{{ dot }}"></span>{% endif %}
+            <span>{{ label }}</span>
+            <span class="n">{{ n }}</span>
+          </button>
+        {% endfor %}
+      </div>
+
+      <div class="pgrid ov-clean-grid" id="grid">
+        {% for r in rows %}{% set p = r.p %}{% set locked = (not p.is_active and not current_user.is_owner) %}
+          <{{ 'div' if locked else 'a' }} class="pcard ov-pcard{% if locked %} pcard-inactive{% endif %}"{% if not locked %} href="{{ url_for('projects.detail', project_id=p.id) }}"{% endif %} style="--h:{{ hue(p) }}"
              data-item data-name="{{ (p.name ~ ' ' ~ p.client_name)|lower }}" data-level="{{ r.level }}" data-waiting="{{ r.waiting }}" data-open="{{ r.open }}" data-active="{{ 1 if p.is_active else 0 }}">
-            <div class="pc-top"><span class="pav{% if not p.is_active %} off{% endif %}">{{ pav_inner(p) }}</span>
-              <span class="pc-id"><strong>{{ p.name }}</strong><span>{{ r.live.url.replace("https://", "") if r.live and r.live.url else "No live address yet" }}</span></span>
-              <span class="hpill s-{{ r.level }}"{% if r.level != "ok" %} data-reason="{{ r.reason }}" tabindex="0" aria-label="{{ r.label }}: {{ r.reason }}"{% endif %}>{{ r.label }}</span></div>
-            <div class="pc-body">
-              <div class="pc-deploy">{{ icon('rocket') }}<span>{{ r.last_deploy.note if r.last_deploy else "No live release yet" }}</span></div>
-              <div class="pc-meta"><span>{{ icon('branch') }}<span class="mono">{{ r.live.current_commit if r.live and r.live.current_commit else "—" }}</span></span>
-                <span>{{ icon('upload') }}{% if r.last_deploy %}Deployed {{ ago_of(r.last_deploy.created_at) }}{% else %}Never deployed{% endif %}</span></div>
-              <div class="chip-row"><span class="repo">{{ icon('github') }}<span>{{ p.github_repo or "No repo yet" }}</span></span>
-                {% for t in p.tech_stack %}<span class="tech" style="--h:{{ tech_hue(t) }}">{{ t }}</span>{% endfor %}
-                {% if not p.is_active %}<span class="tag-off">Dormant</span>{% endif %}
-                {% if p.needs_setup %}<span class="pill pill-warn">Needs setup</span>{% endif %}{% if p.repo_missing %}<span class="pill pill-bad">Repo missing</span>{% endif %}</div>
+            <div class="ov-card-top">
+              <span class="pav{% if p.logo_file %} has-logo{% endif %}{% if not p.is_active %} off{% endif %}">{{ pav_inner(p) }}</span>
+              <div class="ov-card-id pc-id">
+                <strong>{{ p.name }}</strong>
+                <span>{{ r.live.url.replace("https://", "").replace("http://", "") if r.live and r.live.url else "No live URL" }}</span>
+              </div>
+              <span class="hpill s-{{ r.level }}"{% if r.level != "ok" %} data-reason="{{ r.reason }}" tabindex="0" aria-label="{{ r.label }}: {{ r.reason }}"{% endif %}>{{ r.label }}</span>
             </div>
-            <div class="pc-foot"><span class="pc-client">{{ p.client_name }} · {{ "VPS" if p.host_type == "vps" else "cPanel" }}</span>
-              <span class="pc-counts">{% if r.open or r.waiting %}{% if r.open %}<span class="cnt">{{ icon('list') }}{{ r.open }} open</span>{% endif %}{% if r.waiting %}<span class="cnt cnt-wait">{{ icon('send') }}{{ r.waiting }} waiting</span>{% endif %}{% else %}<span class="cnt-none">No open changes</span>{% endif %}</span>
-              <span class="open">Open →</span></div>
-          </a>
+
+            <div class="ov-card-mid">
+              {% if r.last_deploy %}
+                <span class="ov-deploy">{{ icon('upload') }} Deployed {{ ago_of(r.last_deploy.created_at) }}</span>
+                {% if r.live and r.live.current_commit %}<span class="ov-commit">{{ r.live.current_commit[:7] }}</span>{% endif %}
+              {% else %}
+                <span class="ov-deploy muted">Not deployed yet</span>
+              {% endif %}
+            </div>
+
+            <div class="ov-card-foot">
+              <span class="ov-client">{{ p.client_name }}</span>
+              <div class="ov-badges">
+                {% if not p.is_active %}<span class="tag-off">{{ "Inactive" if locked else "Dormant" }}</span>{% endif %}
+                {% if r.waiting %}<span class="ov-cnt wait">{{ r.waiting }} waiting</span>{% endif %}
+                {% if r.open %}<span class="ov-cnt">{{ r.open }} open</span>{% endif %}
+                {% if not locked %}<span class="ov-go">→</span>{% endif %}
+              </div>
+            </div>
+          </{{ 'div' if locked else 'a' }}>
         {% endfor %}
       </div>
 
       <div class="plist" id="list" hidden>
         <div class="plist-head"><span>Project</span><span>Status</span><span>Live version</span><span>Last deploy</span></div>
-        {% for r in rows %}{% set p = r.p %}
-          <a class="prow" href="{{ url_for('projects.detail', project_id=p.id) }}" style="--h:{{ hue(p) }}"
+        {% for r in rows %}{% set p = r.p %}{% set locked = (not p.is_active and not current_user.is_owner) %}
+          <{{ 'div' if locked else 'a' }} class="prow{% if locked %} prow-inactive{% endif %}"{% if not locked %} href="{{ url_for('projects.detail', project_id=p.id) }}"{% endif %} style="--h:{{ hue(p) }}"
              data-item data-name="{{ (p.name ~ ' ' ~ p.client_name)|lower }}" data-level="{{ r.level }}" data-waiting="{{ r.waiting }}" data-open="{{ r.open }}" data-active="{{ 1 if p.is_active else 0 }}">
-            <span class="who"><span class="pav{% if not p.is_active %} off{% endif %}">{{ pav_inner(p) }}</span><span class="nm"><strong>{{ p.name }}</strong><span>{{ p.client_name }}{% if p.tech_stack %} · {{ p.tech_stack|join(" + ") }}{% endif %}</span></span></span>
+            <span class="who"><span class="pav{% if p.logo_file %} has-logo{% endif %}{% if not p.is_active %} off{% endif %}">{{ pav_inner(p) }}</span><span class="nm"><strong>{{ p.name }}{% if not p.is_active %} <span class="tag-off">{{ "Inactive" if locked else "Dormant" }}</span>{% endif %}</strong><span>{{ p.client_name }}{% if p.tech_stack %} · {{ p.tech_stack|join(" + ") }}{% endif %}</span></span></span>
             <span class="col"><span class="st s-{{ r.level }}"><span class="ldot s-{{ r.level }}"></span>{{ r.label }}</span>{% if r.reason %}<span class="sub">{{ r.reason }}</span>{% endif %}</span>
             <span class="col col-hide"><span class="commit">{{ icon('branch') }}<span class="mono">{{ r.live.current_commit if r.live else "—" }}</span></span><span class="sub">{{ r.last_deploy.note if r.last_deploy else "" }}</span></span>
-            {# HIDDEN until backups are worked on <span class="col col-hide"><span class="sub{% if r.backup_stale %} stale{% endif %}">{{ r.last_backup.created_at|ago if r.last_backup else "missing" }}</span></span> #}
             <span class="col col-hide"><span>{{ ago_of(r.last_deploy.created_at if r.last_deploy else None) }}</span><span class="sub">{{ r.open }} open · {{ r.waiting }} waiting</span></span>
-          </a>
+          </{{ 'div' if locked else 'a' }}>
         {% endfor %}
       </div>
+
       <div class="empty" id="empty" {% if rows %}hidden{% endif %}>No projects match. Clear the search or pick another filter.</div>
-    </section>
-  </div>
+      <nav class="ov-pager" id="pager" aria-label="Projects pagination" hidden></nav>
+    </div>
 
-  {% if current_user.is_owner %}
-  </div>
-  <aside class="ov-side" aria-label="Summary">
-  {% if ai %}{% set is_low = false %}
-  <a class="ai-strip{% if is_low or ai.near %} is-warn{% endif %}" href="{{ url_for('ai_cost.index') }}" aria-label="AI cost — open the AI cost page">
-    <span class="h-ic" style="--h:150">{{ icon('coin') }}</span>
-    <span class="ai-k"><b>${{ "%.2f"|format(ai.today) }}</b><small>AI today</small></span>
-    <span class="ai-k"><b>${{ "%.2f"|format(ai.month) }}</b><small>AI this month</small></span>
-    {% if is_low %}<span class="pill pill-bad">Balance low — add credit</span>{% endif %}
-    {% for r in ai.near %}<span class="pill {{ 'pill-bad' if r.pct >= 100 else 'pill-warn' }}">{{ r.p.name }} {{ r.pct }}% of AI limit</span>{% endfor %}
-    <span class="ai-go">Details →</span>
-  </a>
-  {% endif %}
-
-  <div class="panels">
-    <section class="ov-card panel" aria-labelledby="h-health">
-      <div class="ov-head"><h2 id="h-health"><span class="h-ic" style="--h:150">{{ icon('activity') }}</span>Health</h2><span class="hint">Checked {{ now|ago }}</span></div>
-      {% set tot = rows|length or 1 %}{% set pb = (counts.bad / tot * 100)|round(1) %}{% set pw = (counts.warn / tot * 100)|round(1) %}
-      <div class="hring-wrap">
-        <div class="hring" role="img" aria-label="{{ counts.ok }} of {{ rows|length }} projects healthy" style="background:conic-gradient(var(--bad) 0 {{ pb }}%, var(--warn) {{ pb }}% {{ pb + pw }}%, var(--ok) {{ pb + pw }}% 100%)">
-          <div class="hring-c"><b>{{ (counts.ok / tot * 100)|round|int }}%</b><span>healthy</span></div></div>
-        <ul class="hlegend">
-          {% for k, label in (("ok", "Healthy"), ("warn", "Attention"), ("bad", "Down")) %}<li class="s-{{ k }}"><span class="ldot s-{{ k }}"></span><span class="hl-l">{{ label }}</span><b>{{ counts[k] }}</b></li>{% endfor %}
-        </ul>
-      </div>
-      <ul class="att-list panel-scroll">
-        {% for r in rows if r.level != "ok" %}
-          <li><a class="s-{{ r.level }}" href="{{ url_for('projects.detail', project_id=r.p.id) }}" title="{{ r.reason }}"><span class="pav xs" style="--h:{{ hue(r.p) }}">{{ initials(r.p.name) }}</span><span class="att-t"><strong>{{ r.p.name }}</strong><span class="r">{{ r.reason }}</span></span><span class="att-go" aria-hidden="true">→</span></a></li>
-        {% else %}
-          <li class="att-ok">{{ icon('check') }}<span><strong>All clear</strong><small>Every project is healthy right now.</small></span></li>
-        {% endfor %}
-      </ul>
-    </section>
-
-    <section class="ov-card panel" aria-labelledby="h-act">
-      <div class="ov-head"><h2 id="h-act"><span class="h-ic" style="--h:265">{{ icon('sync') }}</span>Activity log</h2>
-        {% if current_user.is_owner %}<a class="hint-link" href="{{ url_for('users.activity') }}">Full log →</a>{% endif %}</div>
-      <ul class="act-list panel-scroll">
-        {% set ns = namespace(day="") %}
-        {% for l in activity %}
-          {% set lt = l.created_at|local %}{% set day = lt.strftime("%-d %b %Y") %}
-          {% if day != ns.day %}<li class="act-day">{{ "Today" if day == (now|local).strftime("%-d %b %Y") else day }}</li>{% set ns.day = day %}{% endif %}
-          {% set ic = ACTIVITY_ICON.get(l.action, ("activity", 240)) %}
-          <li><span class="act-ic" style="--h:{{ ic[1] }}">{{ icon(ic[0]) }}</span><span>
-            <span class="t"><b>{{ l.user.name if l.user else ("Client" if l.action.startswith("Client") else "Monitor") }}</b> · {{ l.action }} · {{ l.project.name if l.project else "" }}</span>
-            {% if l.details %}<span class="act-det">{{ l.details }}</span>{% endif %}
-            <time>{{ l.created_at|ago }}</time></span></li>
-        {% else %}
-          <li class="mini-empty">Nothing yet.</li>
-        {% endfor %}
-      </ul>
-    </section>
-
-    <section class="ov-card panel" aria-labelledby="h-appr">
-      <div class="ov-head"><h2 id="h-appr"><span class="h-ic" style="--h:215">{{ icon('check') }}</span>Approvals</h2>
-        <div class="seg-sm" role="group" aria-label="Approval list">
-          <button type="button" data-appr="waiting" aria-pressed="true">Pending {{ pending|length }}</button>
-          <button type="button" data-appr="ready" aria-pressed="false">Approved {{ approved|length }}</button>
-        </div></div>
-      <ul class="appr-list panel-scroll" data-appr-list="waiting">
-        {% for c in pending %}
-          {% set a = c.approval %}
-          <li class="appr" style="--h:{{ hue(c.project) }}">
-            <div class="appr-top"><a href="{{ url_for('projects.detail', project_id=c.project_id) }}">{{ c.title }}</a>
-              <span class="appr-age{% if a and now - a.sent_at > slow_after %} slow{% endif %}">sent {{ a.sent_at|ago if a else "—" }}</span></div>
-            <div class="appr-meta"><span class="pdot" style="--h:{{ hue(c.project) }}"></span>{{ c.project.name }} · {{ c.project.client_name }}</div>
-            {% if current_user.is_owner %}
+    {% if current_user.is_owner %}
+    <aside class="ov-side ov-clean-side" aria-label="Workspace feed">
+      <section class="ov-card panel" aria-labelledby="h-appr">
+        <div class="ov-head">
+          <h2 id="h-appr"><span class="h-ic" style="--h:215">{{ icon('check') }}</span>Approvals</h2>
+          <div class="seg-sm" role="group" aria-label="Approval list">
+            <button type="button" data-appr="waiting" aria-pressed="true">Pending {{ pending|length }}</button>
+            <button type="button" data-appr="ready" aria-pressed="false">Approved {{ approved|length }}</button>
+          </div>
+        </div>
+        <ul class="appr-list panel-scroll" data-appr-list="waiting">
+          {% for c in pending %}
+            {% set a = c.approval %}
+            <li class="appr" style="--h:{{ hue(c.project) }}">
+              <div class="appr-top"><a href="{{ url_for('projects.detail', project_id=c.project_id) }}">{{ c.title }}</a>
+                <span class="appr-age{% if a and now - a.sent_at > slow_after %} slow{% endif %}">{{ a.sent_at|ago if a else "—" }}</span></div>
+              <div class="appr-meta"><span class="pdot" style="--h:{{ hue(c.project) }}"></span>{{ c.project.name }} · {{ c.project.client_name }}</div>
               <div class="appr-acts">
                 <button class="btn btn-ok" type="button" data-answer="{{ url_for('main.record_answer', change_id=c.id) }}" data-decision="approved" data-title="{{ c.title }}" data-project="{{ c.project.name }} · {{ c.project.client_name }}">{{ icon('check') }}Approve</button>
                 <button class="btn btn-no" type="button" data-answer="{{ url_for('main.record_answer', change_id=c.id) }}" data-decision="changes" data-title="{{ c.title }}" data-project="{{ c.project.name }} · {{ c.project.client_name }}">{{ icon('x') }}Reject</button>
               </div>
-            {% else %}
-              <p class="hint">Waiting for the client. Only the owner can record an answer.</p>
-            {% endif %}
-          </li>
-        {% else %}
-          <li class="mini-empty"><strong>No approvals pending.</strong><small>When a client is asked to approve a change, it shows up here.</small></li>
-        {% endfor %}
-      </ul>
-      <ul class="appr-list panel-scroll" data-appr-list="ready" hidden>
-        {% for c in approved %}
-          {% set a = c.approval %}
-          <li class="appr" style="--h:{{ hue(c.project) }}">
-            <div class="appr-top"><a href="{{ url_for('projects.detail', project_id=c.project_id) }}">{{ c.title }}</a>
-              <span class="appr-age">approved {{ a.decided_at|ago if a and a.decided_at else "—" }}</span></div>
-            <div class="appr-meta"><span class="pdot" style="--h:{{ hue(c.project) }}"></span>{{ c.project.name }} · {{ c.project.client_name }}{% if a and a.comment %} · “{{ a.comment }}”{% endif %}</div>
-            <div class="appr-acts"><a class="btn btn-primary" href="{{ url_for('projects.detail', project_id=c.project_id) }}">{{ icon('rocket') }}Go Live…</a></div>
-          </li>
-        {% else %}
-          <li class="mini-empty"><strong>Nothing approved and waiting to go live.</strong><small>Approved changes wait here for your Go Live.</small></li>
-        {% endfor %}
-      </ul>
-    </section>
-  </div>
+            </li>
+          {% else %}
+            <li class="mini-empty"><strong>All caught up</strong><small>No pending client approvals.</small></li>
+          {% endfor %}
+        </ul>
+        <ul class="appr-list panel-scroll" data-appr-list="ready" hidden>
+          {% for c in approved %}
+            {% set a = c.approval %}
+            <li class="appr" style="--h:{{ hue(c.project) }}">
+              <div class="appr-top"><a href="{{ url_for('projects.detail', project_id=c.project_id) }}">{{ c.title }}</a>
+                <span class="appr-age">{{ a.decided_at|ago if a and a.decided_at else "—" }}</span></div>
+              <div class="appr-meta"><span class="pdot" style="--h:{{ hue(c.project) }}"></span>{{ c.project.name }}</div>
+              <div class="appr-acts"><a class="btn btn-primary" href="{{ url_for('projects.detail', project_id=c.project_id) }}">{{ icon('rocket') }}Go Live…</a></div>
+            </li>
+          {% else %}
+            <li class="mini-empty"><strong>Nothing waiting</strong><small>Approved changes appear here.</small></li>
+          {% endfor %}
+        </ul>
+      </section>
 
-  </aside>
+      <section class="ov-card panel" aria-labelledby="h-act">
+        <div class="ov-head">
+          <h2 id="h-act"><span class="h-ic" style="--h:240">{{ icon('activity') }}</span>Recent Activity</h2>
+        </div>
+        <ul class="act-list panel-scroll">
+          {% for a in activity[:8] %}
+            <li class="act-row">
+              <span class="act-dot"></span>
+              <div class="act-body">
+                <div class="act-title"><strong>{{ a.project.name if a.project else "System" }}</strong> · {{ a.action }}</div>
+                {% if a.details %}<div class="act-sub">{{ a.details }}</div>{% endif %}
+              </div>
+              <span class="act-time">{{ a.created_at|ago }}</span>
+            </li>
+          {% else %}
+            <li class="mini-empty"><strong>No recent activity</strong></li>
+          {% endfor %}
+        </ul>
+      </section>
+    </aside>
+    {% endif %}
   </div>
-  <dialog class="dlg" id="dlg-answer">
-    <form method="post" id="answer-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="decision" id="answer-decision">
-      <div class="dlg-head"><h2 id="answer-title">Approve for the client</h2><button type="button" class="icon-btn" data-close aria-label="Close">{{ icon('x') }}</button></div>
-      <div class="dlg-body">
-        <p><strong id="answer-change"></strong><br><span class="hint" id="answer-project"></span></p>
-        <div class="field"><label for="answer-note" id="answer-label">How did the client approve? (kept in the activity log)</label>
-          <textarea id="answer-note" name="note" required></textarea></div>
-      </div>
-      <div class="dlg-foot"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit" id="answer-go">Approve</button></div>
-    </form>
-  </dialog>
-  {% endif %}
+</div>
+
+{% if current_user.is_owner %}
+<dialog class="dlg" id="dlg-answer">
+  <form method="post" id="answer-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="decision" id="answer-decision">
+    <div class="dlg-head"><h2 id="answer-title">Approve for the client</h2><button type="button" class="icon-btn" data-close aria-label="Close">{{ icon('x') }}</button></div>
+    <div class="dlg-body">
+      <p><strong id="answer-change"></strong><br><span class="hint" id="answer-project"></span></p>
+      <div class="field"><label for="answer-note" id="answer-label">How did the client approve? (kept in the activity log)</label>
+        <textarea id="answer-note" name="note" required></textarea></div>
+    </div>
+    <div class="dlg-foot"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit" id="answer-go">Approve</button></div>
+  </form>
+</dialog>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="theme-color" content="#18181b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Projects">
+  <link rel="manifest" href="{{ url_for('main.manage_manifest') }}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='pwa/icon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='pwa/icon-192.png') }}">
+  <title>Control Panel · {{ APP_NAME }}</title>
+  <script>try { var t = localStorage.getItem("apd.theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: var(--font-ui); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+    [data-theme="dark"] {
+      --bg: #09090b; --surface: #18181b; --surface-2: #27272a; --line: #27272a; --line-strong: #3f3f46;
+      --fg: #fafafa; --muted: #a1a1aa; --faint: #71717a; --accent: #fafafa; --accent-fg: #09090b;
+      --ok: #22c55e; --ok-soft: rgba(34, 197, 94, .14);
+      --warn: #f59e0b; --warn-soft: rgba(245, 158, 11, .14);
+    }
+
+    .app-shell { min-height: 100dvh; display: flex; flex-direction: column; padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--line);
+      padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+    }
+    .topbar-inner { max-width: 720px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+    .icon-btn {
+      width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line);
+      background: var(--surface); color: var(--fg); display: inline-flex; align-items: center; justify-content: center;
+      text-decoration: none; cursor: pointer; flex-shrink: 0; transition: background .15s, border-color .15s;
+    }
+    .icon-btn:active { transform: scale(.96); }
+    .icon-btn svg { width: 18px; height: 18px; }
+    .title-wrap { flex: 1; min-width: 0; }
+    .title-wrap h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.015em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .title-sub { font-size: 12px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+    .dot-ok { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); display: inline-block; }
+
+    .install-btn {
+      display: none; align-items: center; gap: 6px; height: 36px; padding: 0 12px;
+      border-radius: 10px; border: 0; background: var(--accent); color: var(--accent-fg);
+      font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0;
+    }
+    .install-btn.show { display: inline-flex; }
+    .install-btn svg { width: 15px; height: 15px; }
+
+    .main { width: 100%; max-width: 720px; margin: 0 auto; padding: 12px 14px 0; display: flex; flex-direction: column; gap: 12px; }
+
+    .seg-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      padding: 4px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line);
+    }
+    .seg-tab {
+      height: 36px; border: 0; border-radius: 9px; background: transparent; color: var(--muted);
+      font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px; transition: all .15s;
+    }
+    .seg-tab .cnt { font-family: var(--font-mono); font-size: 11.5px; opacity: .75; }
+    .seg-tab[aria-selected="true"] { background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
+
+    .ios-tip {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line);
+      background: var(--surface); font-size: 12.5px; color: var(--muted); line-height: 1.4;
+    }
+    .ios-tip.show { display: flex; }
+    .ios-tip strong { color: var(--fg); }
+    .ios-tip button { border: 0; background: transparent; color: var(--muted); padding: 4px; cursor: pointer; font-size: 16px; line-height: 1; }
+
+    .controls { display: flex; flex-direction: column; gap: 10px; }
+    .search-box {
+      position: relative; display: flex; align-items: center;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+      height: 44px; padding: 0 12px; box-shadow: var(--shadow);
+    }
+    .search-box:focus-within { border-color: var(--line-strong); box-shadow: var(--focus); }
+    .search-box svg { width: 17px; height: 17px; color: var(--faint); flex-shrink: 0; }
+    .search-box input {
+      flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg);
+      font-family: inherit; font-size: 15px; padding: 0 8px; outline: none;
+    }
+    .search-clear {
+      display: none; border: 0; background: var(--surface-2); color: var(--muted);
+      width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 13px; align-items: center; justify-content: center;
+    }
+    .search-clear.show { display: inline-flex; }
+
+    .filters { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+    .filters::-webkit-scrollbar { display: none; }
+    .fchip {
+      border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+      border-radius: 999px; height: 34px; padding: 0 13px; font-family: inherit; font-size: 13px; font-weight: 500;
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; transition: all .15s;
+    }
+    .fchip .cnt { font-family: var(--font-mono); font-size: 11.5px; opacity: .8; }
+    .fchip[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+
+    .plist { display: flex; flex-direction: column; gap: 8px; }
+    .pitem {
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px 14px; border-radius: 14px;
+      background: var(--surface); border: 1px solid var(--line);
+      box-shadow: var(--shadow); transition: opacity .18s, border-color .18s;
+    }
+    .pitem.is-off { opacity: .76; background: var(--surface-2); }
+
+    .pav {
+      width: 42px; height: 42px; border-radius: 11px; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 15px; color: #fff;
+      background: hsl(var(--h, 220) 68% 46%); overflow: hidden;
+    }
+    .pav svg { width: 20px; height: 20px; }
+    .pav.has-logo { background: #ffffff !important; border: 1px solid var(--line); overflow: hidden; padding: 0; }
+    .pav .pav-logo, .pav img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; background: #ffffff; padding: 2px; box-sizing: border-box; }
+    .pitem.is-off .pav { filter: grayscale(.65); }
+
+    .pinfo { flex: 1; min-width: 0; }
+    .pname-row { display: flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap; }
+    .pname {
+      font-size: 15px; font-weight: 600; color: var(--fg); text-decoration: none;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+    }
+    .pbadge {
+      font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; flex-shrink: 0;
+      background: var(--ok-soft); color: var(--ok);
+    }
+    .pitem.is-off .pbadge { background: var(--surface); color: var(--faint); border: 1px solid var(--line); }
+    .pitem.is-paused .pbadge { background: var(--warn-soft); color: var(--warn); border: 0; }
+    .ptimer {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: var(--ok);
+      background: var(--ok-soft); padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .pitem.is-off .ptimer { display: none; }
+    .pmeta {
+      margin-top: 3px; font-size: 12.5px; color: var(--muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .switch-wrap { display: inline-flex; align-items: center; justify-content: center; padding: 6px 2px; flex-shrink: 0; cursor: pointer; }
+    .switch {
+      position: relative; width: 50px; height: 30px; border-radius: 999px;
+      border: 0; padding: 0; background: var(--line-strong); cursor: pointer;
+      transition: background .2s ease, opacity .15s ease;
+    }
+    .switch::after {
+      content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px;
+      border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+      transition: transform .2s cubic-bezier(.34, 1.56, .64, 1);
+    }
+    .switch[aria-checked="true"] { background: #16a34a; }
+    .switch[aria-checked="true"]::after { transform: translateX(20px); }
+    .switch.is-busy { opacity: .6; pointer-events: none; }
+
+    .empty {
+      text-align: center; padding: 40px 16px; color: var(--muted); font-size: 14px;
+      background: var(--surface); border: 1px dashed var(--line); border-radius: 14px;
+    }
+    [hidden] { display: none !important; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
+      background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 999px;
+      font-size: 13px; font-weight: 500; box-shadow: var(--shadow-pop);
+      transition: opacity .18s, transform .18s; z-index: 50; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="icon-btn" href="{{ url_for('main.projects') }}" aria-label="Back to Dashboard" title="Back to Dashboard">
+          {{ icon('back') }}
+        </a>
+        <div class="title-wrap">
+          <h1>Control Panel</h1>
+          <div class="title-sub">
+            <span class="dot-ok"></span>
+            <span id="summary-text">{{ active_count }} active · {{ inactive_count }} inactive</span>
+          </div>
+        </div>
+        <button class="install-btn" id="install-btn" type="button">
+          {{ icon('upload') }}<span>Install</span>
+        </button>
+        <button class="icon-btn" id="theme-btn" type="button" aria-label="Toggle theme" title="Toggle theme">
+          {{ icon('moon') }}
+        </button>
+      </div>
+    </header>
+
+    <main class="main">
+      <div class="ios-tip" id="ios-tip">
+        <span>Install as app: tap <strong>Share</strong> then <strong>Add to Home Screen</strong>.</span>
+        <button type="button" id="ios-tip-close" aria-label="Dismiss">×</button>
+      </div>
+
+      <div class="seg-tabs" role="tablist" aria-label="Section">
+        <button class="seg-tab" type="button" role="tab" data-tab="projects" aria-selected="true">
+          Projects <span class="cnt" id="tab-proj-cnt">{{ total_count }}</span>
+        </button>
+        <button class="seg-tab" type="button" role="tab" data-tab="servers" aria-selected="false">
+          Servers <span class="cnt" id="tab-srv-cnt">{{ srv_total }}</span>
+        </button>
+      </div>
+
+      <div id="pane-projects">
+        <section class="controls" aria-label="Search and filter projects">
+          <div class="search-box">
+            {{ icon('search') }}
+            <input id="q" type="search" placeholder="Search projects, clients, or domains…" autocomplete="off" aria-label="Search projects">
+            <button class="search-clear" id="q-clear" type="button" aria-label="Clear search">×</button>
+          </div>
+          <div class="filters" role="group" aria-label="Filter projects">
+            <button class="fchip" type="button" data-filter="all" aria-pressed="true">All <span class="cnt" id="cnt-all">{{ total_count }}</span></button>
+            <button class="fchip" type="button" data-filter="active" aria-pressed="false">Active <span class="cnt" id="cnt-active">{{ active_count }}</span></button>
+            <button class="fchip" type="button" data-filter="inactive" aria-pressed="false">Inactive <span class="cnt" id="cnt-inactive">{{ inactive_count }}</span></button>
+          </div>
+        </section>
+
+        <section class="plist" id="plist" aria-label="Projects list" style="margin-top:10px">
+          {% for item in items %}{% set p = item.p %}
+            <article class="pitem{% if not p.is_active %} is-off{% endif %}"
+                     data-id="{{ p.id }}"
+                     data-name="{{ p.name|lower }}"
+                     data-active="{{ 1 if p.is_active else 0 }}"
+                     data-since="{{ item.active_since }}"
+                     data-search="{{ (p.name ~ ' ' ~ p.client_name ~ ' ' ~ item.live_host)|lower }}">
+              <span class="pav{% if p.logo_file %} has-logo{% endif %}" style="--h:{{ hue(p) }}">{{ pav_inner(p) }}</span>
+              <div class="pinfo">
+                <div class="pname-row">
+                  <a class="pname" href="{{ url_for('projects.detail', project_id=p.id) }}">{{ p.name }}</a>
+                  <span class="pbadge" data-badge>{{ "Active" if p.is_active else "Inactive" }}</span>
+                  <span class="ptimer" data-timer></span>
+                </div>
+                <div class="pmeta">{{ p.client_name }}{% if item.live_host %} · {{ item.live_host }}{% endif %}</div>
+              </div>
+              <label class="switch-wrap" title="Toggle {{ p.name }}">
+                <button class="switch" type="button" role="switch"
+                        aria-checked="{{ 'true' if p.is_active else 'false' }}"
+                        aria-label="Toggle {{ p.name }} active status"
+                        data-toggle="{{ p.id }}"></button>
+              </label>
+            </article>
+          {% endfor %}
+        </section>
+        <div class="empty" id="empty" hidden style="margin-top:10px">No projects match your filter.</div>
+      </div>
+
+      <div id="pane-servers" hidden>
+        <section class="controls" aria-label="Search and filter servers">
+          <div class="search-box">
+            {{ icon('search') }}
+            <input id="sq" type="search" placeholder="Search servers or hosts…" autocomplete="off" aria-label="Search servers">
+            <button class="search-clear" id="sq-clear" type="button" aria-label="Clear search">×</button>
+          </div>
+          <div class="filters" role="group" aria-label="Filter servers">
+            <button class="fchip" type="button" data-sfilter="all" aria-pressed="true">All <span class="cnt" id="scnt-all">{{ srv_total }}</span></button>
+            <button class="fchip" type="button" data-sfilter="active" aria-pressed="false">Connected <span class="cnt" id="scnt-active">{{ srv_active }}</span></button>
+            <button class="fchip" type="button" data-sfilter="paused" aria-pressed="false">Paused <span class="cnt" id="scnt-paused">{{ srv_paused }}</span></button>
+          </div>
+        </section>
+
+        <section class="plist" id="slist" aria-label="Servers list" style="margin-top:10px">
+          {% for item in servers %}{% set s = item.s %}
+            <article class="pitem{% if s.paused %} is-off is-paused{% endif %}"
+                     data-sid="{{ s.id }}"
+                     data-name="{{ s.name|lower }}"
+                     data-paused="{{ 1 if s.paused else 0 }}"
+                     data-search="{{ (s.name ~ ' ' ~ s.host ~ ' ' ~ s.ssh_user)|lower }}">
+              <span class="pav" style="--h:215">{{ icon('db') }}</span>
+              <div class="pinfo">
+                <div class="pname-row">
+                  <span class="pname">{{ s.name }}</span>
+                  <span class="pbadge" data-sbadge>{{ "Paused" if s.paused else "Connected" }}</span>
+                </div>
+                <div class="pmeta">{{ s.ssh_user }}@{{ s.host }}{% if s.port != 22 %}:{{ s.port }}{% endif %} · {{ item.env_count }} site{{ "s" if item.env_count != 1 }}</div>
+              </div>
+              <label class="switch-wrap" title="Pause / Resume {{ s.name }}">
+                <button class="switch" type="button" role="switch"
+                        aria-checked="{{ 'false' if s.paused else 'true' }}"
+                        aria-label="Pause or resume {{ s.name }}"
+                        data-stoggle="{{ s.id }}"></button>
+              </label>
+            </article>
+          {% endfor %}
+        </section>
+        <div class="empty" id="sempty" {% if servers %}hidden{% endif %} style="margin-top:10px">No servers match your filter.</div>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      const csrf = document.querySelector('meta[name="csrf-token"]').content;
+      const toastEl = document.getElementById("toast");
+      const summaryEl = document.getElementById("summary-text");
+      let activeTab = "projects";
+      let projCounts = { active: {{ active_count }}, inactive: {{ inactive_count }} };
+      let srvCounts = { active: {{ srv_active }}, paused: {{ srv_paused }} };
+      let toastTimer = null;
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+      }
+
+      function refreshSummary() {
+        if (activeTab === "projects") {
+          summaryEl.textContent = `${projCounts.active} active · ${projCounts.inactive} inactive`;
+        } else {
+          summaryEl.textContent = `${srvCounts.active} connected · ${srvCounts.paused} paused`;
+        }
+      }
+
+      const tabBtns = Array.from(document.querySelectorAll("[data-tab]"));
+      tabBtns.forEach((b) => {
+        b.addEventListener("click", () => {
+          activeTab = b.dataset.tab;
+          tabBtns.forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+          document.getElementById("pane-projects").hidden = activeTab !== "projects";
+          document.getElementById("pane-servers").hidden = activeTab !== "servers";
+          refreshSummary();
+        });
+      });
+
+      const plist = document.getElementById("plist");
+      const qInput = document.getElementById("q");
+      const qClear = document.getElementById("q-clear");
+      const chips = Array.from(document.querySelectorAll("[data-filter]"));
+      const emptyEl = document.getElementById("empty");
+      let activeFilter = "all";
+
+      function getProjectItems() { return Array.from(plist.querySelectorAll(".pitem")); }
+
+      function sortProjects() {
+        const list = getProjectItems();
+        list.sort((a, b) => {
+          const ao = a.dataset.active === "1" ? 0 : 1;
+          const bo = b.dataset.active === "1" ? 0 : 1;
+          if (ao !== bo) return ao - bo;
+          return (a.dataset.name || "").localeCompare(b.dataset.name || "");
+        });
+        list.forEach((el) => plist.appendChild(el));
+      }
+
+      function applyProjectFilters() {
+        const q = qInput.value.trim().toLowerCase();
+        qClear.classList.toggle("show", q.length > 0);
+        let visible = 0;
+        for (const el of getProjectItems()) {
+          const isAct = el.dataset.active === "1";
+          const matchFilter = activeFilter === "all" || (activeFilter === "active" && isAct) || (activeFilter === "inactive" && !isAct);
+          const matchQuery = !q || el.dataset.search.includes(q);
+          const show = matchFilter && matchQuery;
+          el.hidden = !show;
+          if (show) visible++;
+        }
+        emptyEl.hidden = visible > 0;
+      }
+
+      function fmtDuration(sec) {
+        if (sec < 0) sec = 0;
+        const d = Math.floor(sec / 86400);
+        const h = Math.floor((sec % 86400) / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        const pad = (n) => String(n).padStart(2, "0");
+        if (d > 0) return `${d}d ${pad(h)}h ${pad(m)}m ${pad(s)}s`;
+        if (h > 0) return `${h}h ${pad(m)}m ${pad(s)}s`;
+        return `${pad(m)}m ${pad(s)}s`;
+      }
+
+      function updateTimers() {
+        const nowMs = Date.now();
+        for (const el of getProjectItems()) {
+          const tEl = el.querySelector("[data-timer]");
+          if (!tEl) continue;
+          const since = el.dataset.since;
+          if (el.dataset.active !== "1" || !since) { tEl.textContent = ""; continue; }
+          const ms = Date.parse(since);
+          tEl.textContent = Number.isNaN(ms) ? "" : fmtDuration(Math.floor((nowMs - ms) / 1000));
+        }
+      }
+      updateTimers();
+      setInterval(updateTimers, 1000);
+
+      qInput.addEventListener("input", applyProjectFilters);
+      qClear.addEventListener("click", () => { qInput.value = ""; applyProjectFilters(); qInput.focus(); });
+      chips.forEach((chip) => {
+        chip.addEventListener("click", () => {
+          activeFilter = chip.dataset.filter;
+          chips.forEach((c) => c.setAttribute("aria-pressed", c === chip ? "true" : "false"));
+          applyProjectFilters();
+        });
+      });
+
+      plist.addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-toggle]");
+        if (!btn) return;
+        const card = btn.closest(".pitem");
+        const badge = card.querySelector("[data-badge]");
+        const pid = btn.dataset.toggle;
+        const prev = btn.getAttribute("aria-checked") === "true";
+        const next = !prev;
+
+        btn.classList.add("is-busy");
+        btn.setAttribute("aria-checked", String(next));
+        card.dataset.active = next ? "1" : "0";
+        card.classList.toggle("is-off", !next);
+        badge.textContent = next ? "Active" : "Inactive";
+
+        try {
+          const res = await fetch(`/manage/projects/${pid}/toggle`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+            body: JSON.stringify({ active: next }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || "Failed");
+          card.dataset.since = data.active_since || "";
+          projCounts = { active: data.counts.active, inactive: data.counts.inactive };
+          document.getElementById("cnt-all").textContent = data.counts.total;
+          document.getElementById("cnt-active").textContent = data.counts.active;
+          document.getElementById("cnt-inactive").textContent = data.counts.inactive;
+          document.getElementById("tab-proj-cnt").textContent = data.counts.total;
+          refreshSummary();
+          sortProjects();
+          updateTimers();
+          applyProjectFilters();
+          showToast(`${data.name}: ${data.is_active ? "Active" : "Inactive"}`);
+        } catch (err) {
+          btn.setAttribute("aria-checked", String(prev));
+          card.dataset.active = prev ? "1" : "0";
+          card.classList.toggle("is-off", !prev);
+          badge.textContent = prev ? "Active" : "Inactive";
+          showToast("Could not update project");
+        } finally {
+          btn.classList.remove("is-busy");
+        }
+      });
+
+      const slist = document.getElementById("slist");
+      const sqInput = document.getElementById("sq");
+      const sqClear = document.getElementById("sq-clear");
+      const schips = Array.from(document.querySelectorAll("[data-sfilter]"));
+      const semptyEl = document.getElementById("sempty");
+      let srvFilter = "all";
+
+      function getServerItems() { return Array.from(slist.querySelectorAll(".pitem")); }
+
+      function sortServers() {
+        const list = getServerItems();
+        list.sort((a, b) => {
+          const ap = a.dataset.paused === "1" ? 1 : 0;
+          const bp = b.dataset.paused === "1" ? 1 : 0;
+          if (ap !== bp) return ap - bp;
+          return (a.dataset.name || "").localeCompare(b.dataset.name || "");
+        });
+        list.forEach((el) => slist.appendChild(el));
+      }
+
+      function applyServerFilters() {
+        const q = sqInput.value.trim().toLowerCase();
+        sqClear.classList.toggle("show", q.length > 0);
+        let visible = 0;
+        for (const el of getServerItems()) {
+          const isPaused = el.dataset.paused === "1";
+          const matchFilter = srvFilter === "all" || (srvFilter === "active" && !isPaused) || (srvFilter === "paused" && isPaused);
+          const matchQuery = !q || el.dataset.search.includes(q);
+          const show = matchFilter && matchQuery;
+          el.hidden = !show;
+          if (show) visible++;
+        }
+        semptyEl.hidden = visible > 0;
+      }
+
+      sqInput.addEventListener("input", applyServerFilters);
+      sqClear.addEventListener("click", () => { sqInput.value = ""; applyServerFilters(); sqInput.focus(); });
+      schips.forEach((chip) => {
+        chip.addEventListener("click", () => {
+          srvFilter = chip.dataset.sfilter;
+          schips.forEach((c) => c.setAttribute("aria-pressed", c === chip ? "true" : "false"));
+          applyServerFilters();
+        });
+      });
+
+      slist.addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-stoggle]");
+        if (!btn) return;
+        const card = btn.closest(".pitem");
+        const badge = card.querySelector("[data-sbadge]");
+        const sid = btn.dataset.stoggle;
+        const wasConnected = btn.getAttribute("aria-checked") === "true";
+        const nextPaused = wasConnected;
+
+        btn.classList.add("is-busy");
+        btn.setAttribute("aria-checked", String(!nextPaused));
+        card.dataset.paused = nextPaused ? "1" : "0";
+        card.classList.toggle("is-off", nextPaused);
+        card.classList.toggle("is-paused", nextPaused);
+        badge.textContent = nextPaused ? "Paused" : "Connected";
+
+        try {
+          const res = await fetch(`/manage/servers/${sid}/toggle`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+            body: JSON.stringify({ paused: nextPaused }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || "Failed");
+          srvCounts = { active: data.counts.active, paused: data.counts.paused };
+          document.getElementById("scnt-all").textContent = data.counts.total;
+          document.getElementById("scnt-active").textContent = data.counts.active;
+          document.getElementById("scnt-paused").textContent = data.counts.paused;
+          document.getElementById("tab-srv-cnt").textContent = data.counts.total;
+          refreshSummary();
+          sortServers();
+          applyServerFilters();
+          showToast(`${data.name}: ${data.paused ? "Paused" : "Resumed"}`);
+        } catch (err) {
+          btn.setAttribute("aria-checked", String(wasConnected));
+          card.dataset.paused = wasConnected ? "0" : "1";
+          card.classList.toggle("is-off", !wasConnected);
+          card.classList.toggle("is-paused", !wasConnected);
+          badge.textContent = wasConnected ? "Connected" : "Paused";
+          showToast("Could not update server");
+        } finally {
+          btn.classList.remove("is-busy");
+        }
+      });
+
+      document.getElementById("theme-btn").addEventListener("click", () => {
+        const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", cur);
+        try { localStorage.setItem("apd.theme", cur); } catch (e) {}
+      });
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("{{ url_for('main.manage_sw') }}", { scope: "/manage/" }).catch(() => {});
+      }
+
+      let deferredPrompt = null;
+      const installBtn = document.getElementById("install-btn");
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        installBtn.classList.add("show");
+      });
+      installBtn.addEventListener("click", async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        installBtn.classList.remove("show");
+      });
+      window.addEventListener("appinstalled", () => {
+        installBtn.classList.remove("show");
+        showToast("App installed");
+      });
+
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+      if (isIos && !isStandalone && !localStorage.getItem("apd.ios_tip_closed")) {
+        const tip = document.getElementById("ios-tip");
+        tip.classList.add("show");
+        document.getElementById("ios-tip-close").addEventListener("click", () => {
+          tip.classList.remove("show");
+          try { localStorage.setItem("apd.ios_tip_closed", "1"); } catch (e) {}
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

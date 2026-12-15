@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from flask import Blueprint, abort, jsonify, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 
-from app.auth import log, new_setup_link, owner_required, reset_totp
+from app.auth import clear_trusted_devices, log, new_setup_link, owner_required, reset_totp
 from app.clock import local_day_start_utc
 from app.crypto import decrypt_secret, encrypt_secret
 from app.extensions import db
@@ -195,6 +195,7 @@ def access(uid):
     u.is_active = turn_on
     if not turn_on:
         u.session_version += 1          # signs them out everywhere right now
+        clear_trusted_devices(u)
     log("Access on" if turn_on else "Access off", details=f"{u.name} — access turned {'on' if turn_on else 'off'}")
     db.session.commit()
     flash(f"{u.name}: access {'on' if turn_on else 'off'}.", "ok")
@@ -208,6 +209,7 @@ def reset_2fa(uid):
     u = _user_or_404(uid)
     _guard_other(u)
     reset_totp(u)
+    clear_trusted_devices(u)
     u.session_version += 1
     log("Authenticator reset", details=f"{u.name} — sets it up again at next sign-in")
     db.session.commit()
@@ -223,6 +225,7 @@ def setup_link(uid):
     u = _user_or_404(uid)
     _guard_other(u)
     u.password_hash = None
+    clear_trusted_devices(u)
     u.session_version += 1
     token = new_setup_link(u)
     log("Setup link", details=f"{u.name} — new set-password link, old password stopped")

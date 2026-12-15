@@ -1,15 +1,15 @@
 """Settings (Owner only). Step 5: the GitHub connection — account / organization, token (encrypted), test, sync now."""
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
-from flask_login import login_required
+from flask_login import current_user, login_required, login_user
 
 from app import cc_accounts, cc_logins, cc_models, code_guard, reminders, rootd, telegram
 from app.alerts import raise_alert
-from app.auth import log, owner_required
+from app.auth import check_totp, clear_trusted_cookie, clear_trusted_devices, current_trusted_token_hash, idle_timeout_minutes, log, owner_required, passkeys_enabled
 from app.crypto import decrypt_secret, encrypt_secret
 from app.extensions import db
 from app.github import GitHubError, check_token, sync
 from app.ai_models import MODELS, PRESETS, preset
-from app.models import AiUsage, ClaudeAccount, Project, Server
+from app.models import AiUsage, ClaudeAccount, Project, Server, TrustedDevice, User, WebAuthnCredential
 from app.models.setting import get_setting, set_setting
 from app.monitor import run_all
 
@@ -63,7 +63,14 @@ def index():
                            code_guard=code_guard.load(), rootd_state=rootd.status(), rootd_runner_ok=_runner_is_separate(),
                            cm_token_mask=_mask(decrypt_secret(get_setting("codemagic_token_enc") or "")),
                            cm_last=get_setting("codemagic_last_test") or "",
-                           cc_projects=Project.query.filter_by(ai_engine="claude_code").order_by(Project.name).all())
+                           cc_projects=Project.query.filter_by(ai_engine="claude_code").order_by(Project.name).all(),
+                           sec_users=User.query.order_by(db.case((User.role == "owner", 0), else_=1), User.name).all(),
+                           sec_devices=TrustedDevice.query.filter(TrustedDevice.expires_at > t).order_by(TrustedDevice.last_used_at.desc()).all(),
+                           sec_cur_hash=current_trusted_token_hash(),
+                           sec_now=t,
+                           idle_mins=idle_timeout_minutes(),
+                           passkeys_on=passkeys_enabled(),
+                           sec_passkeys=WebAuthnCredential.query.order_by(WebAuthnCredential.created_at.desc()).all())
 
 
 def _runner_is_separate():
@@ -306,6 +313,9 @@ def server_test(server_id):
     from app import remote
     from app.clock import now
     s = db.session.get(Server, server_id) or abort(404)
+    if s.paused:
+        flash(f"Server “{s.name}” is paused — resume it first.", "bad")
+        return redirect(_tab("servers"))
     try:
         if not s.host_key:
             s.host_key = remote.keyscan(s)
@@ -333,6 +343,19 @@ def server_forget_key(server_id):
     flash("Host key forgotten. Only do this if you know the server was rebuilt or moved.", "ok")
     return redirect(url_for("settings.index") + "#servers")
 
+
+
+
+@bp.post("/settings/servers/<int:server_id>/pause")
+@login_required
+@owner_required
+def server_pause(server_id):
+    s = db.session.get(Server, server_id) or abort(404)
+    s.paused = not s.paused
+    log("Settings", details=f"Server {s.name}: {'paused' if s.paused else 'resumed'}")
+    db.session.commit()
+    flash(f"Server “{s.name}” {'paused — deploys & commands blocked' if s.paused else 'resumed'}.", "ok")
+    return redirect(_tab("servers"))
 
 @bp.post("/settings/servers/<int:server_id>/delete")
 @login_required
@@ -644,3 +667,122 @@ def test_codemagic():
         flash(str(e), "bad")
     db.session.commit()
     return redirect(url_for("settings.index") + "#codemagic")
+
+
+# ---------- Login Security (admin password + authenticators + 30-day trusted devices) ----------
+@bp.post("/settings/login-security/password")
+@login_required
+@owner_required
+def security_password():
+    u = current_user._get_current_object()
+    cur = request.form.get("current", "")
+    code = request.form.get("code", "")
+    pw = request.form.get("password", "")
+    pw2 = request.form.get("password2", "")
+    if not u.check_password(cur):
+        flash("Current password is not right.", "bad")
+    elif not u.totp_enabled:
+        flash("Turn on Google Authenticator on your account before changing the admin password here.", "bad")
+    elif not check_totp(u, code):
+        flash("That Google Authenticator PIN is not right. Use the current 6-digit code.", "bad")
+    elif len(pw) < 10:
+        flash("New password must be at least 10 characters.", "bad")
+    elif pw != pw2:
+        flash("The two new passwords do not match.", "bad")
+    else:
+        u.set_password(pw)
+        u.session_version += 1
+        clear_trusted_devices(u)
+        log("Admin password changed", details="Changed from Login Security with authenticator verification")
+        db.session.commit()
+        login_user(u)
+        raise_alert("security", f"{u.name} changed the admin password — all other sessions & trusted devices signed out", None)
+        flash("Admin password updated. All other sessions and trusted devices were signed out.", "ok")
+        resp = redirect(url_for("settings.index") + "#login-security")
+        return clear_trusted_cookie(resp)
+    return redirect(url_for("settings.index") + "#login-security")
+
+
+@bp.post("/settings/login-security/authenticator/<int:uid>")
+@login_required
+@owner_required
+def security_authenticator(uid):
+    u = db.session.get(User, uid) or abort(404)
+    if u.is_owner or u.id == current_user.id:
+        flash("The main admin authenticator stays ON by default and cannot be turned off.", "bad")
+        return redirect(url_for("settings.index") + "#login-security")
+    turn_on = request.form.get("on") == "1"
+    if turn_on:
+        u.totp_blocked = False
+        log("Authenticator enabled", details=f"{u.name} ({u.email}) — enabled by owner")
+        db.session.commit()
+        flash(f"{u.name}: authenticator access turned ON.", "ok")
+    else:
+        u.totp_blocked = True
+        u.session_version += 1
+        clear_trusted_devices(u)
+        log("Authenticator turned off", details=f"{u.name} ({u.email}) — blocked by owner & sessions ended")
+        db.session.commit()
+        raise_alert("security", f"{u.name}'s authenticator & login access turned OFF by {current_user.name}", None)
+        flash(f"{u.name}: authenticator turned OFF and active sessions signed out.", "ok")
+    return redirect(url_for("settings.index") + "#login-security")
+
+
+@bp.post("/settings/login-security/devices/<int:did>/revoke")
+@login_required
+@owner_required
+def security_device_revoke(did):
+    td = db.session.get(TrustedDevice, did) or abort(404)
+    label = f"{td.user.name} · {td.device_label}"
+    db.session.delete(td)
+    log("Trusted device revoked", details=label)
+    db.session.commit()
+    flash(f"Removed trusted device: {label}.", "ok")
+    return redirect(url_for("settings.index") + "#login-security")
+
+
+@bp.post("/settings/login-security/devices/revoke-all")
+@login_required
+@owner_required
+def security_devices_revoke_all():
+    count = TrustedDevice.query.delete()
+    log("All trusted devices revoked", details=f"{count} device(s) removed")
+    db.session.commit()
+    flash(f"Removed all {count} trusted device(s). Every login will ask for Google Authenticator.", "ok")
+    return redirect(url_for("settings.index") + "#login-security")
+
+
+@bp.post("/settings/login-security/devices/<int:did>/rename")
+@login_required
+@owner_required
+def security_device_rename(did):
+    td = db.session.get(TrustedDevice, did) or abort(404)
+    name = " ".join((request.form.get("device_name") or "").split())[:80]
+    if not name:
+        flash("Enter a device name.", "bad")
+        return redirect(url_for("settings.index") + "#login-security")
+    old = td.device_name or td.device_label
+    td.device_name = name
+    log("Trusted device renamed", details=f"{td.user.name}: {old} → {name}")
+    db.session.commit()
+    flash(f"Device renamed to {name}.", "ok")
+    return redirect(url_for("settings.index") + "#login-security")
+
+
+@bp.post("/settings/login-security/session")
+@login_required
+@owner_required
+def security_session():
+    raw_mins = request.form.get("idle_timeout_minutes", "30")
+    try:
+        mins = int(raw_mins)
+    except (TypeError, ValueError):
+        mins = 30
+    mins = 0 if mins <= 0 else max(5, min(480, mins))
+    pk_on = request.form.get("passkeys_enabled") == "1"
+    set_setting("idle_timeout_minutes", mins)
+    set_setting("passkeys_enabled", pk_on)
+    log("Login security updated", details=f"Idle timeout: {mins}m · Biometrics: {'on' if pk_on else 'off'}")
+    db.session.commit()
+    flash(f"Saved: auto-logout {'off' if mins == 0 else f'after {mins} min'}, biometrics {'ON' if pk_on else 'OFF'}.", "ok")
+    return redirect(url_for("settings.index") + "#login-security")

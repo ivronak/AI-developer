@@ -28,6 +28,7 @@ class User(UserMixin, TimestampMixin, db.Model):
     # authenticator app (TOTP): secret is Fernet-encrypted; recovery codes are stored as sha256 hashes
     totp_secret_enc = db.Column(db.Text, nullable=False, default="")
     totp_enabled = db.Column(db.Boolean, nullable=False, default=False)
+    totp_blocked = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
     totp_last_step = db.Column(db.Integer, nullable=False, default=0)      # blocks re-use of the same 30-second code
     recovery_codes = db.Column(db.JSON, nullable=False, default=list)
     # one-time "set your password" link (new user / owner reset), stored as a sha256 hash
@@ -43,6 +44,10 @@ class User(UserMixin, TimestampMixin, db.Model):
     profile_notes = db.Column(db.Text, nullable=False, default="")
 
     memberships = db.relationship("ProjectMember", back_populates="user", cascade="all, delete-orphan")
+    trusted_devices = db.relationship("TrustedDevice", back_populates="user", cascade="all, delete-orphan",
+                                      order_by="TrustedDevice.last_used_at.desc()")
+    passkeys = db.relationship("WebAuthnCredential", back_populates="user", cascade="all, delete-orphan",
+                               order_by="WebAuthnCredential.created_at.desc()")
 
     @property
     def is_owner(self):
@@ -67,6 +72,25 @@ class User(UserMixin, TimestampMixin, db.Model):
         return f"<User {self.email} {self.role}>"
 
 
+class TrustedDevice(TimestampMixin, db.Model):
+    """A PC or phone trusted for 30 days so sign-in skips the authenticator code step only."""
+    __tablename__ = "trusted_devices"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    device_name = db.Column(db.String(120), nullable=False, default="", server_default="")
+    device_type = db.Column(db.String(20), nullable=False, default="computer", server_default="computer")
+    device_label = db.Column(db.String(120), nullable=False, default="")
+    ua_hash = db.Column(db.String(64), nullable=False, default="")
+    location = db.Column(db.String(120), nullable=False, default="", server_default="")
+    ip = db.Column(db.String(64), nullable=False, default="")
+    expires_at = db.Column(db.DateTime, nullable=False)
+    last_used_at = db.Column(db.DateTime, nullable=False)
+
+    user = db.relationship("User", back_populates="trusted_devices")
+
+
 class ProjectMember(TimestampMixin, db.Model):
     """A developer assigned to a project (F02). expires_at = temporary access for an on-call expert (F21, v2)."""
     __tablename__ = "project_members"
@@ -79,3 +103,20 @@ class ProjectMember(TimestampMixin, db.Model):
 
     user = db.relationship("User", back_populates="memberships")
     project = db.relationship("Project", back_populates="members")
+
+
+class WebAuthnCredential(TimestampMixin, db.Model):
+    """A Face ID / Touch ID / fingerprint passkey saved on a user's phone or laptop."""
+    __tablename__ = "webauthn_credentials"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    credential_id = db.Column(db.String(512), nullable=False, unique=True, index=True)
+    public_key = db.Column(db.LargeBinary, nullable=False)
+    sign_count = db.Column(db.Integer, nullable=False, default=0)
+    label = db.Column(db.String(120), nullable=False, default="")
+    device_type = db.Column(db.String(20), nullable=False, default="computer", server_default="computer")
+    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default="1")
+    last_used_at = db.Column(db.DateTime)
+
+    user = db.relationship("User", back_populates="passkeys")

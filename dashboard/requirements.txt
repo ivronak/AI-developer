@@ -43,3 +43,4 @@ Werkzeug==3.1.9
 WTForms==3.2.1
 zipp==3.23.1
 gunicorn==23.0.0
+webauthn==2.7.1

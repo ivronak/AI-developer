@@ -6,4 +6,4 @@ from .ops import Alert, AppBuild, Backup, Deployment  # noqa: F401
 from .project import Environment, Project  # noqa: F401
 from .server import Job, Server  # noqa: F401
 from .setting import AppSetting  # noqa: F401
-from .user import ProjectMember, User  # noqa: F401
+from .user import ProjectMember, TrustedDevice, User, WebAuthnCredential  # noqa: F401
