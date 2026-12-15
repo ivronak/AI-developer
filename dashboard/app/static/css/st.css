@@ -44,6 +44,8 @@
 .set-panel .btn-primary { box-shadow: none; }
 
 @media (max-width: 820px) {
+  .set-panel .set-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; justify-content: flex-start; -webkit-overflow-scrolling: touch; }
+  .set-panel .set-tabs button { flex: none; }
   .set-shell { grid-template-columns: minmax(0, 1fr); }
   .rail-item.is-on::before { display: none; }
   .rail-item.is-on { background: var(--brand); color: var(--brand-fg); }

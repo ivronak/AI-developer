@@ -288,6 +288,14 @@ with app.app_context():
     ok(Project.query.count() == 13, "no project was deleted")
     c.post("/settings/github/sync")
     ok(Project.query.count() == 13, "a second sync adds nothing twice")
+    # a repo the owner removed on purpose does not become a project again (Test Site came back 2 minutes after it was deleted, 2026-12-15)
+    fake.append({"full_name": "company-org/test-site", "name": "test-site", "private": False, "default_branch": "main",
+                 "language": "JavaScript", "archived": False, "pushed_at": "2026-10-14T09:30:00Z"})
+    gh.ignore_repo("Company-Org/Test-Site")
+    c.post("/settings/github/sync")
+    ok(Project.query.filter_by(github_repo="company-org/test-site").first() is None and Project.query.count() == 13,
+       "a repo on the ignore list is not made into a project again")
+    fake.pop()
     ok(b"New Crm" in c.get("/projects").data, "new project shows on the overview")   # the live overview no longer prints a 'Needs setup' label (2026-12 redesign)
     ok(c.get(f"/projects/{newp.id}").status_code == 200, "the new project's page opens before setup")
     r = c.post(f"/projects/{newp.id}/details", data={"name": "New CRM", "client": "", "live_url": "crm.example.com", "beta_url": "beta.crm.example.com"})

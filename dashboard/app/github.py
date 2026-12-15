@@ -111,6 +111,19 @@ def _parse_time(s):
         return None
 
 
+IGNORED_KEY = "github_ignored_repos"     # setting: lower-case "owner/name" of repos that must NOT become a project again (owner removed the project on purpose)
+
+
+def ignored_repos():
+    v = get_setting(IGNORED_KEY)
+    return {str(x).lower() for x in v} if isinstance(v, list) else set()
+
+
+def ignore_repo(full_name):
+    cur = sorted(ignored_repos() | {full_name.strip().lower()})
+    set_setting(IGNORED_KEY, cur)
+
+
 def sync(user=None):
     """Bring projects in line with GitHub. Returns (new, missing, total) — or raises GitHubError (also saved as the result)."""
     owner, kind = get_setting("github_owner"), get_setting("github_owner_type")
@@ -136,6 +149,8 @@ def sync(user=None):
             moved.append(f"{p.github_repo} → {r['full_name']}")
             seen.add((p.github_repo or "").lower())
             p.github_repo = r["full_name"]
+        if p is None and key in ignored_repos():
+            continue                                    # removed on purpose: the repo stays on GitHub, the project stays gone
         if p is None:
             tech = LANG_TO_TECH.get(r["language"], r["language"])
             p = Project(name=_nice_name(r["name"]), slug=_unique_slug(r["name"]), client_name="Not set yet",
