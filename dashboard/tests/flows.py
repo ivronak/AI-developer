@@ -2650,6 +2650,69 @@ with app.app_context():
     term_mod.set_setting("old_flow_hidden", None)
     db.session.commit()
 
+    # Backup status from the IV CRM (owner 2026-12-15): linked by the CRM's id, read-only, never guessed from names
+    from app import crm_backups as cb
+    import requests as _rq
+    class _Resp:
+        def __init__(self, code, body): self.status_code, self._b = code, body
+        def json(self):
+            if self._b is None: raise ValueError("no json")
+            return self._b
+    crm_calls = []
+    def fake_get(url, headers=None, timeout=None):
+        crm_calls.append((url, dict(headers or {}), timeout))
+        if url.endswith("/p_missing"): return _Resp(404, {"error": "Project not found"})
+        if url.endswith("/p_down"): raise _rq.ConnectionError("down")
+        if url.endswith("/p_empty"): return _Resp(200, {"id": "p_empty", "name": "Empty", "backups": [], "nowMs": 2_000_000_000_000})
+        now = 2_000_000_000_000
+        return _Resp(200, {"id": "p_ok", "name": "CRM Project", "nowMs": now, "backups": [
+            {"label": "DB", "what": "DATABASE", "frequency": "Daily", "status": "OK", "lastRunMs": now - 3 * 3600_000, "neverRun": False, "late": False, "lastRunError": None},
+            {"label": "Code", "what": "FILES", "frequency": "Manual", "status": "OK", "lastRunMs": None, "neverRun": True, "late": False, "lastRunError": None},
+            {"label": "Old", "what": "DATABASE", "frequency": "Daily", "status": "OK", "lastRunMs": now - 5 * 86400_000, "neverRun": False, "late": True, "lastRunError": None},
+            {"label": "Broken", "what": "DATABASE", "frequency": "Daily", "status": "FAIL", "lastRunMs": now - 600_000, "neverRun": False, "late": False, "lastRunError": "ssh refused"}]})
+    real_get = cb.requests.get
+    cb.requests.get = fake_get
+    cb.set_link(tp.id, None)
+    cb._cache.clear()
+    db.session.commit()
+    ok(c.get(f"/projects/{tp.id}/crm-backup").get_json() == {"linked": False}, "a project with no CRM link says 'not linked' (nothing is guessed from names)")
+    ok(crm_calls == [], "and the CRM is not asked at all")
+    cb.set_link(tp.id, "p_ok")
+    cb.set_token("tok-secret-1", "https://crm.example.test/")
+    db.session.commit()
+    from app.models.setting import get_setting as _gs
+    ok("tok-secret-1" not in str(_gs(cb.TOKEN_KEY)) and cb.decrypt_secret(_gs(cb.TOKEN_KEY)) == "tok-secret-1", "the CRM token is kept encrypted")
+    j = c.get(f"/projects/{tp.id}/crm-backup").get_json()
+    lv = {b["label"]: b for b in j["backups"]}
+    ok(j["linked"] and j["name"] == "CRM Project" and lv["DB"]["level"] == "ok" and lv["DB"]["last"] == "3 h ago", "a linked project shows the CRM's name and 'DB 3 h ago'")
+    ok(lv["Code"]["level"] == "never" and lv["Old"]["level"] == "late" and lv["Broken"]["level"] == "bad" and lv["Broken"]["note"] == "ssh refused",
+       "never run / late / failed backups are told apart")
+    ok(crm_calls[0][0] == "https://crm.example.test/api/backup-status/p_ok" and crm_calls[0][1] == {"X-Backup-Token": "tok-secret-1"} and crm_calls[0][2] == cb.TIMEOUT,
+       "the call goes to the configured CRM with the token and a short time-out")
+    n_calls = len(crm_calls)
+    c.get(f"/projects/{tp.id}/crm-backup")
+    ok(len(crm_calls) == n_calls, "the answer is kept for a minute (the page does not hammer the CRM)")
+    cb.set_link(tp.id, "p_down"); db.session.commit()
+    ok(c.get(f"/projects/{tp.id}/crm-backup").get_json() == {"linked": True, "error": "The CRM did not answer."}, "when the CRM is down the page says so, nothing breaks")
+    cb.set_link(tp.id, "p_missing"); db.session.commit()
+    ok("no project" in c.get(f"/projects/{tp.id}/crm-backup").get_json()["error"], "a wrong CRM id is reported, not hidden")
+    cb.set_link(tp.id, "p_empty"); db.session.commit()
+    ok(c.get(f"/projects/{tp.id}/crm-backup").get_json()["backups"] == [], "a CRM project with no backup entries shows an empty list")
+    try:
+        cb.set_link(tp.id, "../x?y=1")
+        bad_id = False
+    except ValueError:
+        bad_id = True
+    ok(bad_id, "a CRM id with odd characters is refused")
+    ok(app.test_client().get(f"/projects/{tp.id}/crm-backup").status_code in (302, 401), "nobody without a login can read it")
+    ok(b'id="crmbk"' in c.get(f"/projects/{tp.id}").data, "the project page has the 'Backups (CRM)' card")
+    cb.requests.get = real_get
+    cb.set_link(tp.id, None)
+    cb.set_setting(cb.TOKEN_KEY, "")
+    cb.set_setting(cb.URL_KEY, None)
+    cb._cache.clear()
+    db.session.commit()
+
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
     ok(app.test_client().post("/login", data={"login": "x", "password": "y"}).status_code == 400, "POST without CSRF token is refused")

@@ -8,7 +8,7 @@ from pathlib import Path
 from flask import Blueprint, abort, current_app, flash, jsonify, make_response, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 
-from app import health
+from app import crm_backups, health
 from app.auth import log, owner_required, project_or_404
 from app.extensions import db
 from app import logos
@@ -155,6 +155,15 @@ def _url(v):
     if v and not v.startswith(("http://", "https://")):
         v = "https://" + v
     return v
+
+
+@bp.get("/projects/<int:project_id>/crm-backup")
+@login_required
+@owner_required
+def crm_backup(project_id):
+    """Backup status of this project from the IV CRM (read only; the page asks for it after it has loaded)."""
+    p = project_or_404(project_id)
+    return jsonify(crm_backups.view(p))
 
 
 @bp.post("/projects/<int:project_id>/details")

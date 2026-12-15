@@ -521,6 +521,33 @@
     {% endif %}
   </section>
   {% endif %}
+    {% if owner %}
+    <section class="rail-card" aria-label="Backups from the CRM" id="crmbk" data-url="{{ url_for('projects.crm_backup', project_id=p.id) }}">
+      <div class="rc-head"><h3>Backups (CRM)</h3></div>
+      <ul id="crmbk-list"><li class="rc-row"><span class="rc-t">Checking…</span></li></ul>
+    </section>
+    <script>
+    (function () {
+      var box = document.getElementById('crmbk'); if (!box) return;
+      var list = document.getElementById('crmbk-list');
+      function row(t, m, cls) {
+        var li = document.createElement('li'); li.className = 'rc-row';
+        var a = document.createElement('span'); a.className = 'rc-t'; a.textContent = t;
+        var b = document.createElement('span'); b.className = 'rc-m' + (cls ? ' bk-' + cls : ''); b.textContent = m || '';
+        li.appendChild(a); li.appendChild(b); return li;
+      }
+      fetch(box.dataset.url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+        list.textContent = '';
+        if (!d.linked) { list.appendChild(row('Not linked to the CRM', '', '')); return; }
+        if (d.error) { list.appendChild(row('CRM backup status unavailable', d.error, 'late')); return; }
+        if (!d.backups.length) { list.appendChild(row('No backup set up in the CRM (' + d.name + ')', '', 'late')); return; }
+        d.backups.forEach(function (b) {
+          list.appendChild(row(b.label + ' · ' + b.frequency, b.last + (b.note ? ' · ' + b.note : ''), b.level));
+        });
+      }).catch(function () { list.textContent = ''; list.appendChild(row('CRM backup status unavailable', '', 'late')); });
+    })();
+    </script>
+    {% endif %}
     {% if open_changes and not hide_old %}
     <section class="rail-card" aria-label="Open changes">
       <div class="rc-head"><h3>Open changes</h3><span class="rc-n">{{ open_changes|length }}</span></div>

@@ -624,3 +624,6 @@ a.pcard .pc-foot { border-radius: 0 0 11px 11px; }
   html.chat-docked .composer:not(.opts-open) .chip-row > .mic-btn:not([hidden]) { display: inline-grid !important; }
   html.chat-docked .composer:not(.opts-open) .chip-row > .mic-lang:not([hidden]) { display: inline-block !important; }
 }
+.bk-ok { color: var(--ok); }
+.bk-late, .bk-never { color: var(--warn); }
+.bk-bad { color: var(--bad); }
