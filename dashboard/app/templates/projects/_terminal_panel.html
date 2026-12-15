@@ -67,6 +67,23 @@
   .ti-act li.ti-none{display:block;color:var(--muted);font-size:13.5px;padding:14px 0}
   .ti-note{margin:0;font-size:12.5px;color:var(--faint)}
   @media (max-width:560px){.ti-hero{flex-direction:column;padding:18px}}
+  .tmin{display:none}.tmin .lbl{display:inline!important}
+  .tmini{display:none;align-items:center;gap:12px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-card)}
+  .tmini-ic{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand-ink)}
+  .tmini-ic svg{width:20px;height:20px}
+  .tmini-t{display:grid;gap:2px;min-width:0;margin-right:auto}.tmini-t strong{font-size:14px}.tmini-t small{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media (max-width:1099px){
+    .tmin{display:inline-flex}
+    html.tm-full,html.tm-full body{overflow:hidden}
+    html.tm-full .chat-panel{position:fixed!important;inset:0;z-index:900;width:auto!important;max-width:none!important;height:100vh!important;height:100dvh!important;max-height:none!important;margin:0!important;padding:0!important;background:var(--bg);display:flex!important;flex-direction:column}
+    html.tm-full .chat-panel .tpanel{border:0;border-radius:0;flex:1;min-height:0}
+    html.tm-full .tbar{padding-top:calc(6px + env(safe-area-inset-top,0px));flex-wrap:nowrap}
+    html.tm-full .tcomp{padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+    html.tm-full .dock-fab{display:none!important}
+    html.tm-min .chat-panel .tpanel{display:none}
+    html.tm-min .tmini{display:flex}
+  }
+  @media (min-width:1100px){.tmin,.tmini{display:none!important}}
   .dock-fab{position:fixed;right:16px;bottom:20px;z-index:60;height:42px;padding:0 18px;border:0;border-radius:999px;background:var(--brand);color:var(--brand-fg);font:600 13.5px var(--font-ui);box-shadow:var(--shadow-hover);cursor:pointer;align-items:center;gap:8px}
   .dock-fab:not([hidden]){display:inline-flex}
   .dock-fab:disabled{opacity:.7;cursor:progress}
@@ -76,6 +93,7 @@
 {% if s %}
 <div class="tpanel" id="tpanel">
   <div class="tbar">
+    <button type="button" class="tb tmin" id="tmin" title="Minimize: keep Claude running, go back to the page" aria-label="Minimize the terminal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><span class="lbl">Minimize</span></button>
     <span class="who" title="Root terminal. Builds on this project are paused while it is open. The firewall is open for your address only and closes by itself after 2 hours.">Root</span>
     <form method="post" action="{{ url_for('terminal.switch', project_id=p.id) }}" id="tswitch" class="tacc" style="margin:0">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -102,6 +120,11 @@
       <button type="button" class="tb tsend" id="tsend" title="Put the file path into the terminal" aria-label="Put the file path into the terminal">Insert in terminal &#8629;</button>
     </div>
   </div>
+</div>
+<div class="tmini" id="tmini">
+  <span class="tmini-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 10l3 2-3 2M12 15h5"/></svg></span>
+  <div class="tmini-t"><strong>Claude terminal is running</strong><small>{{ cur.name if cur else "Default account" }} · in {{ p.name }}'s folder</small></div>
+  <button type="button" class="btn btn-primary btn-sm" id="tmax">Open full screen</button>
 </div>
 {% else %}
 {% set dacc = (accounts|selectattr("is_default")|first) or (accounts|first) %}

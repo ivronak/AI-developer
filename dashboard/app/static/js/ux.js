@@ -173,6 +173,13 @@
       root.classList.toggle("chat-docked", on); root.classList.toggle("dock-left", on && mode === "left");
       root.style.setProperty("--dock-w", (view === "wide" ? Math.max(w, 620) : w) + "px"); fab.hidden = !(idle || (mq.matches && mode === "off"));
       root.classList.toggle("chat-focus", on && view === "focus");
+      // phone: a running terminal opens full screen; "Minimize" folds it into a small card, the Open terminal button brings it back
+      var phone = !mq.matches, running = !!panel.querySelector("#tpanel");
+      if (idle) put("apd.tmmin", "0");
+      var minned = get("apd.tmmin", "0") === "1";
+      root.classList.toggle("tm-full", phone && running && !minned);
+      root.classList.toggle("tm-min", phone && running && minned);
+      fab.hidden = !(idle || (mq.matches && mode === "off") || (phone && running && minned));
       var ab = bar.querySelector('[data-dock-act="wide"]'); if (ab) { var tt = view === "normal" ? "Make it wider" : view === "wide" ? "Focus: Claude only" : "Back to the side dock (Esc)"; ab.title = tt; ab.setAttribute("aria-label", tt); }
       var ob2 = document.querySelectorAll(".ccard-acts a.btn"); for (var oi = 0; oi < ob2.length; oi++) if (!ob2[oi].title) ob2[oi].title = ob2[oi].textContent.trim() || "Open";
       var pref = get("apd.side", "0") === "1";
@@ -203,8 +210,12 @@
       apply();
       if (mode === "off") { var c2 = document.querySelector('[data-tab="chat"]'); if (c2) c2.click(); }
     });
+    function tmSet(v) { put("apd.tmmin", v ? "1" : "0"); apply(); if (!v) { var fr = document.getElementById("tframe"); if (fr) try { fr.focus(); } catch (e) {} } }
+    var tmin = panel.querySelector("#tmin"); if (tmin) tmin.addEventListener("click", function () { tmSet(true); });
+    var tmax = panel.querySelector("#tmax"); if (tmax) tmax.addEventListener("click", function () { tmSet(false); });
     fab.addEventListener("click", function () {
       mode = "right"; put("apd.dock", mode);
+      if (!mq.matches && !idle && panel.querySelector("#tpanel")) { tmSet(false); return; }
       if (idle) {                                    // start the terminal with the default account; the page comes back with it docked beside the work
         fab.disabled = true; fab.textContent = "Opening…"; document.getElementById("tstart-form").submit(); return;
       }
