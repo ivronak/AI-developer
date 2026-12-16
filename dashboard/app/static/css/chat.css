@@ -188,3 +188,12 @@
 .cxp-frame { width: 420px; max-width: 100%; height: min(78vh, 780px); margin-inline: auto; border: 1px solid var(--line-strong, var(--line)); border-radius: 18px; overflow: hidden; background: var(--bg); box-shadow: var(--shadow-hover); transition: width .3s var(--ease); }
 .cxp-frame > .cx { height: 100%; }
 @media (max-width: 820px) { .cxp-frame { height: calc(100vh - 290px); height: calc(100dvh - 290px); min-height: 420px; } }
+
+/* ---- summary card at the end of an answer ---- */
+.cx-sum { margin: 14px 0 2px; padding: 12px 14px 12px 16px; border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-card); animation: cx-in .3s var(--ease) backwards; }
+.cx-sum-h { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--brand-ink); }
+.cx-sum-h svg { width: 14px; height: 14px; }
+.cx-body .cx-sum ul { margin: 0; padding-left: 1.15em; }
+.cx-body .cx-sum li { margin: .2em 0; font-size: 13.5px; line-height: 1.5; }
+.cx-body .cx-sum li::marker { color: var(--brand); }
+@media (prefers-reduced-motion: reduce) { .cx-sum { animation: none; } }

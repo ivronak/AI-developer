@@ -2921,6 +2921,13 @@ with app.app_context():
     ok(_h.pane_state("older text\n" * 30 + _prompt) == "ready", "an old dialog far up the screen does not block typing")
     ok(_h.RID_RE.match("1797400273244348971") and not _h.RID_RE.match("../x") and "Escape" in _h.CHAT_KEYS and "y" not in _h.CHAT_KEYS, "chat-decide / chat-key only accept a numeric request id and a short list of keys")
     _hk = _load(os.path.join(os.path.dirname(__file__), "..", "deploy", "aidash-chat-hook"), "achook_t")
+    _pd = _tf.mkdtemp(); open(os.path.join(_pd, "ping"), "w").close()
+    _pc = _hk.prompt_context(_pd, {"prompt": "explain rebase"})
+    ok(_pc and "**Summary**" in _pc["hookSpecificOutput"]["additionalContext"] and "Hinglish" in _pc["hookSpecificOutput"]["additionalContext"] and _pc["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit",
+       "while the chat page is open the hook adds the 'end with a Hinglish > **Summary** block' note to the prompt")
+    ok(_hk.prompt_context(_pd, {"prompt": "/compact"}) is None, "no summary note for a slash command")
+    os.utime(os.path.join(_pd, "ping"), (0, 0))
+    ok(_hk.prompt_context(_pd, {"prompt": "explain rebase"}) is None, "chat closed (ping old): the terminal's Claude gets no extra note, the terminal stays as plain as before")
     _um = os.umask(0o077); _hd = _tf.mkdtemp(); _hs = os.path.join(_hd, "s.jsonl")
     open(_hs, "w").write(""); _hk.TRANSCRIPT_ROOTS = (_hd,); _hk.sync_transcript(_hd, _hs)
     open(_hs, "a").write(json.dumps({"type": "assistant", "uuid": "z", "timestamp": "2026-12-16T05:01:00.000Z", "message": {"content": [{"type": "text", "text": "hi"}]}}) + "\n")

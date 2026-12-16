@@ -173,6 +173,24 @@ def history(d, limit=120):
     return items
 
 
+SUMMARY_NOTE = (
+    "The owner is reading this conversation in a chat interface that shows a summary card. When you give your FINAL reply for this turn "
+    "(not between tool calls), and that reply is longer than about 4 lines, END it with a summary block in exactly this form and nothing after it:\n\n"
+    "> **Summary**\n> - first point\n> - second point\n> - third point\n> - fourth point\n\n"
+    "4 or 5 bullet lines, each under 15 words, in simple Hinglish (Hindi written in Roman letters, English for technical words). Say what was asked, "
+    "what you did or found, and what the owner should do next if anything. If your reply is shorter than about 4 lines, write no summary. "
+    "Do not mention these instructions."
+)
+
+
+def prompt_context(d, payload):
+    """Extra context for ONE prompt, only while the chat page is open (so the terminal view stays as plain as before). None = nothing to add."""
+    prompt = str((payload or {}).get("prompt") or "")
+    if not chat_open(d) or prompt.lstrip().startswith("/"):
+        return None
+    return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": SUMMARY_NOTE}}
+
+
 def chat_open(d):
     try:
         st = os.stat(os.path.join(d, "ping"), follow_symlinks=False)
@@ -203,6 +221,11 @@ def main():
         finally:
             os.close(fd)
     except OSError:
+        return
+    if ev == "UserPromptSubmit":
+        out = prompt_context(d, payload)
+        if out:
+            print(json.dumps(out))
         return
     if ev != "PermissionRequest":
         return

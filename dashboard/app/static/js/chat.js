@@ -60,6 +60,14 @@
     }
     flush(); return out.join("");
   }
+  /* "> **Summary**" + "> - …" at the END of an answer (the terminal's Claude writes it while the chat is open) becomes a card of its own */
+  var SUM_RE = /(?:^|\n)[ \t]*>[ \t]*\*\*(?:Summary|Saar|Sar)[^\n*]*\*\*[^\n]*((?:\n[ \t]*>[^\n]*)*)[ \t\n]*$/i;
+  function splitSummary(text) {
+    var m = SUM_RE.exec(text);
+    if (!m) return { body: text, items: null };
+    var items = m[1].split("\n").map(function (l) { return l.replace(/^[ \t]*>[ \t]?/, "").replace(/^[-*•]\s+/, "").trim(); }).filter(Boolean);
+    return items.length ? { body: text.slice(0, m.index).replace(/\s+$/, ""), items: items.slice(0, 6) } : { body: text, items: null };
+  }
   function short(p) { p = String(p || ""); var parts = p.split("/"); return parts.length > 3 ? "…/" + parts.slice(-2).join("/") : p; }
   function lc(s) { return String(s || "").split("\n").length; }
 
@@ -145,8 +153,9 @@
   };
   P.rAsst = function (ev, n) {
     if (!n) { n = el("div", "cx-msg cx-asst", '<div class="cx-dot"><i></i></div><div class="cx-body"></div>'); }
-    var b = n.querySelector(".cx-body"); b.innerHTML = md(ev.text);
-    if (ev.streaming) { var last = b.lastElementChild; if (last) last.classList.add("cx-caret"); }
+    var b = n.querySelector(".cx-body"), sp = splitSummary(String(ev.text == null ? "" : ev.text));
+    b.innerHTML = (sp.body ? md(sp.body) : "") + (sp.items ? '<aside class="cx-sum" aria-label="Summary"><div class="cx-sum-h">' + svg("spark") + 'Summary</div><ul>' + sp.items.map(function (i) { return "<li>" + inline(i) + "</li>"; }).join("") + "</ul></aside>" : "");
+    if (ev.streaming && !sp.items) { var last = b.lastElementChild; if (last) last.classList.add("cx-caret"); }
     return n;
   };
   P.rThink = function (ev, n) {
