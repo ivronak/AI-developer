@@ -119,21 +119,30 @@ class Feed:
         self.sid = None
         self.pane = {"at": 0.0, "dialog": None, "working": False, "label": ""}
         self.problem = ""
-        self.history = None                # chat events of the conversation that was in the session before the terminal opened
+        self.history = None                # chat events of the conversation that was in the session before the terminal opened (None = not known yet)
+        self.history_at = 0.0
+        self.first_t = 0.0                 # time of the session's first hook event
 
     def load_history(self):
         """Once per session: what the conversation already contained (root reads the transcript; see `aidash-term chat-history`)."""
         if self.history is not None:
             return self.history
-        self.history = []
+        now = time.time()
+        if now - self.history_at < 3:
+            return None
+        self.history_at = now
+        data = []
         rc, out = terminal.run_helper_input(["chat-history", str(self.port)], "")
         if rc == 0:
             try:
-                data = json.loads(out)
-                if isinstance(data, list):
-                    self.history = [x for x in data if isinstance(x, dict) and x.get("type") in ("user", "assistant", "tool", "note")][:300]
+                d = json.loads(out)
+                if isinstance(d, list):
+                    data = [x for x in d if isinstance(x, dict) and x.get("type") in ("user", "assistant", "tool", "note")][:300]
             except ValueError:
                 pass
+        # an empty answer right after the terminal opened only means "the hook has not written its state yet": ask again for a while
+        if data or (self.first_t and now - self.first_t > 30) or (not self.first_t and now - self.history_at > 30):
+            self.history = data
         return self.history
 
     def available(self):
@@ -247,6 +256,7 @@ class Feed:
         self.last_t = max(self.last_t, t)
         self._take_meta(p)
         if ev == "SessionStart":
+            self.first_t = self.first_t or t
             sid = p.get("session_id")
             if self.sid and sid and sid != self.sid:                       # /clear or a new conversation in the same terminal
                 self.running.clear()
@@ -329,6 +339,14 @@ class Feed:
         self.update()                                                        # chat-pane also brought the transcript copy up to date
         dlg = None if self.open else parse_dialog(text)
         self.pane["dialog"] = dlg
+        mm = re.search(r"(Opus|Sonnet|Haiku)[\w. ]*?(?: with (\w+) effort)? · ", text)
+        if mm and not self.meta["model"]:
+            self.meta["model"] = mm.group(1).lower()
+        if mm and mm.group(2) and not self.meta["effort"]:
+            self.meta["effort"] = mm.group(2)
+        mo = re.findall(r"(auto mode|manual mode|plan mode|accept edits) on", text)
+        if mo:                                                    # the status line under the prompt: also follows a shift+tab pressed in the terminal
+            self.meta["mode"] = {"auto mode": "auto", "manual mode": "default", "plan mode": "plan", "accept edits": "edits"}[mo[-1]]
         m = re.search(r"([A-Z][a-zé]+)…\s*\((?:[^)]*?)esc to interrupt", text)
         self.pane["working"], self.pane["label"] = bool(m) or "esc to interrupt" in text, (m.group(1) if m else "")
         if self.status["state"] == "working" and not self.pane["working"] and now - self.last_t > STALE_WORKING and not dlg:

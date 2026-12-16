@@ -122,6 +122,15 @@
     if (stick || ev.type === "user") this.toBottom(false); else this.jump.classList.add("is-on");
     return node;
   };
+  /* the earlier conversation, put IN FRONT of the rows that are already shown (it can arrive after the first live events) */
+  P.history = function (items, label) {
+    var anchor = this.list.firstChild, emp = this.list.querySelector("#cx-empty"); if (emp) { emp.remove(); anchor = this.list.firstChild; }
+    var self = this, made = [];
+    items.forEach(function (h, i) { made.push(self.push(Object.assign({}, h, { id: "h" + i, type: h.type })) ); });
+    var sep = this.push({ type: "note", id: "h-end", text: label || "Earlier messages are above" }); made.push(sep);
+    made.forEach(function (n) { if (n && anchor) self.list.insertBefore(n, anchor); });
+    if (anchor === null) return;
+  };
   P.rUser = function (ev, n) {
     n = n || el("div", "cx-msg cx-user");
     n.innerHTML = esc(ev.text) + ((ev.files && ev.files.length) ? '<div class="cx-atts">' + ev.files.map(function (f) { return '<span class="cx-att">' + svg("clip") + esc(f.name) + "</span>"; }).join("") + "</div>" : "");
@@ -312,7 +321,7 @@
     var self = this, o = this.opts, list = kind === "model" ? o.models : kind === "effort" ? o.efforts : o.modes, cur = this.meta[kind];
     if (!this.menu.hidden && this.menu.dataset.kind === kind) { this.closeMenu(); return; }
     this.closeMenu(); if (!list) return;
-    var title = kind === "model" ? "Model" : kind === "effort" ? "Effort (how long Claude thinks)" : "How Claude asks for permission";
+    var title = kind === "model" ? "Model · also saved as your default for new sessions" : kind === "effort" ? "Effort (how long Claude thinks) · also saved as your default" : "How Claude asks for permission";
     this.menu.innerHTML = '<div class="cx-menu-h">' + title + "</div>" + list.map(function (m) { return '<button type="button" data-v="' + esc(m.id) + '" class="' + (m.id === cur ? "is-cur" : "") + '" role="option" aria-selected="' + (m.id === cur) + '"><span><b>' + esc(m.label) + "</b>" + (m.sub ? "<small>" + esc(m.sub) + "</small>" : "") + "</span>" + svg("check", "tick") + "</button>"; }).join("");
     this.menu.dataset.kind = kind; this.menu.hidden = false; this.root.querySelector("#cx-" + kind).setAttribute("aria-expanded", "true");
     this.menu.onclick = function (e) { var b = e.target.closest("button"); if (!b) return; self.closeMenu(); var v = b.dataset.v; if (self.opts.onMeta) self.opts.onMeta(kind, v); };

@@ -2939,11 +2939,12 @@ with app.app_context():
     _chp = Project.query.first()
     _tm.open_for = lambda pid: {"project_id": _chp.id, "port": 7681, "token": "t" * 48}
     _calls = []
-    _pane = {"text": "❯ \n────\n  ⏵⏵ auto mode on (shift+tab to cycle)\n", "rc": 0}
+    _hist = {"data": [{"type": "user", "text": "earlier question"}, {"type": "assistant", "text": "earlier answer"}, {"type": "tool", "name": "Bash", "input": {"command": "ls"}, "status": "done", "summary": "ok", "output": "a"}]}
+    _pane = {"text": "❯ \n────\n  ⏸ manual mode on · ? for shortcuts\n", "rc": 0}      # (the screen agrees with the "default" mode the fake hooks report)
     def _fake_helper(args, data="", timeout=30):
         _calls.append((list(args), data))
         if args[0] == "chat-pane": return 0, _pane["text"]
-        if args[0] == "chat-history": return 0, json.dumps([{"type": "user", "text": "earlier question"}, {"type": "assistant", "text": "earlier answer"}, {"type": "tool", "name": "Bash", "input": {"command": "ls"}, "status": "done", "summary": "ok", "output": "a"}])
+        if args[0] == "chat-history": return 0, json.dumps(_hist["data"])
         if args[0] == "chat-send" and _pane["rc"] == 3: return 3, "Claude is waiting in a dialog; answer it first"
         return 0, "sent"
     _tm.run_helper_input = _fake_helper
@@ -2972,8 +2973,8 @@ with app.app_context():
     _tr({"k": "text", "t": 4.5, "id": "uu:0", "text": "Done, it printed hi."})
     _tr({"k": "usage", "t": 4.6, "used": 50000})
     _ev("Stop", 5, {"last_assistant_message": "Done, it printed hi.", "permission_mode": "default", "effort": {"level": "high"}, "context_window": {"context_window_size": 200000}})
-    j2 = _poll(after=j["seq"], epoch=j["epoch"])
-    ok(j2["history"] == [] and not j2["reset"], "later polls do not repeat the history")
+    j2 = _poll(after=j["seq"], epoch=j["epoch"], hist=1)
+    ok(j2["history"] == [] and not j2["reset"], "later polls (the chat says hist=1) do not repeat the history")
     k2 = [(e["type"], e["id"][:1]) for e in j2["events"]]
     ok([e for e in j2["events"] if e["type"] == "permission"][0]["state"] == "allowed", "the answered permission card is marked allowed")
     tool_done = [e for e in j2["events"] if e["type"] == "tool"][-1]
@@ -2994,6 +2995,19 @@ with app.app_context():
     _poll(after=j3["seq"], epoch=j3["epoch"])
     c.post(f"/projects/{_chp.id}/chat/answer", json={"id": "1000000000000000003", "behavior": "deny"})
     ok(json.loads([d for a, d in _calls if a[0] == "chat-decide"][-1])["behavior"] == "deny", "deny sends a deny decision")
+    # history asked too early (the hook has not written its state yet) is asked AGAIN instead of being taken as "no history" for ever
+    _f = chat_mod.feed_for(7681); _f.history = None; _f.history_at = 0.0; _f.first_t = time.time(); _hist["data"] = []
+    _jh1 = _poll(after=_f.seq, epoch=_f.epoch, hist=0)
+    ok(_jh1["history_ready"] is False and _jh1["history"] == [], "history asked right after the session started and still empty: 'not ready', not 'none'")
+    _hist["data"] = [{"type": "user", "text": "the old question"}]; _f.history_at = 0.0
+    _jh2 = _poll(after=_f.seq, epoch=_f.epoch, hist=0)
+    ok(_jh2["history_ready"] and [h["text"] for h in _jh2["history"]] == ["the old question"], "...and arrives on a later poll once it exists")
+    # the screen is the truth for the permission mode and fills model / effort before a hook has said them
+    _pane["text"] = " ▐▛███▛█   Claude Code v2\n▝▜██████▀  Haiku 5.5 with high effort · Claude Pro\n❯ \n  ⏸ manual mode on · ? for shortcuts\n"
+    _f.meta["model"] = ""; _f.meta["effort"] = ""; _f.look(force=True)
+    ok(_f.meta["model"] == "haiku" and _f.meta["effort"] == "high" and _f.meta["mode"] == "default", "model, effort and permission mode are read from the screen when no hook has told them (and the mode follows shift+tab pressed in the terminal)")
+    _pane["text"] = "❯ \n  ⏵⏵ auto mode on (shift+tab to cycle)\n"; _f.look(force=True)
+    ok(_f.meta["mode"] == "auto", "the mode chip follows the terminal's status line")
     # the same answer must not appear twice: Stop is read first (fallback text), the transcript copy of that text arrives a moment later
     _ev("UserPromptSubmit", 7.2, {"prompt": "say hi", "permission_mode": "default"})
     _ev("Stop", 7.3, {"last_assistant_message": "Hi there!", "permission_mode": "default"})

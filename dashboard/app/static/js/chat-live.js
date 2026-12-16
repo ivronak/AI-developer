@@ -31,9 +31,10 @@
     if (!j.running) { say("The terminal is closed. Open it again to chat with Claude."); return; }
     if (j.supported === false) { say("This terminal was opened before the chat existed. Close it and open it again (Close, then Open terminal).", true); running = false; return; }
     say(j.problem || "", !!j.problem);
-    if (j.reset) { chat.list.innerHTML = ""; chat.nodes = {}; chat.showEmpty(); pending = []; lastStatus = ""; lastMeta = ""; }
+    if (j.reset) { chat.list.innerHTML = ""; chat.nodes = {}; chat.showEmpty(); pending = []; lastStatus = ""; lastMeta = ""; histDone = false; }
     epoch = j.epoch;
-    if (j.reset && j.history && j.history.length) { j.history.forEach(function (h, i) { chat.push(Object.assign({}, h, { id: "h" + i })); }); chat.push({ type: "note", id: "h-end", text: "Earlier messages are above" }); }
+    if (j.reset) histDone = false;
+    if (!histDone && j.history_ready) { histDone = true; if (j.history && j.history.length) chat.history(j.history); }
     (j.events || []).forEach(apply); after = j.seq;
     var sig = JSON.stringify([j.status.state, j.status.label, j.status.since]);
     if (sig !== lastStatus) { lastStatus = sig; chat.setStatus(j.status.state === "ended" ? { state: "idle" } : j.status); }
@@ -42,12 +43,12 @@
     chat.setDialog(j.dialog || null); lastDialog = j.dialog || null;
     if (pendingModel && !j.dialog && Date.now() - pendingModel.at > 6000) pendingModel = null;       // the menu never came / was closed in the terminal
   }
-  var slow = false, fails = 0;
+  var slow = false, fails = 0, histDone = false;
   function tick() {
     if (!running || busy) return;
     if (document.hidden) { timer = setTimeout(tick, 1000); return; }          // a hidden page must not keep the chat "open" for the permission hooks
     busy = true;
-    fetch(cfg.poll + "?after=" + after + "&epoch=" + encodeURIComponent(epoch), { credentials: "same-origin" })
+    fetch(cfg.poll + "?after=" + after + "&epoch=" + encodeURIComponent(epoch) + (histDone ? "&hist=1" : ""), { credentials: "same-origin" })
       .then(function (r) { return r.json(); }).then(function (j) { fails = 0; handle(j); }).catch(function () { if (++fails >= 2) say("Lost the connection to the dashboard. Trying again…", true); })
       .then(function () { busy = false; if (running) timer = setTimeout(tick, slow ? 3000 : 450); });
   }
