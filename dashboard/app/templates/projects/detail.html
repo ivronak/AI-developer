@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/project.js') }}" defer></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=2) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/project.js') }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=1) }}" defer></script>{% endblock %}
 {% macro pill(c) %}{% set si = status_info(c) %}<span class="pill{% if si[1] %} pill-{{ si[1] }}{% endif %}">{{ si[0] }}</span>{% endmacro %}
 {% block content %}
 {% set owner = current_user.is_owner %}
@@ -12,7 +12,7 @@
   {% include "projects/_overview.html" %}
   {% if setup.first %}
     <section class="setup-card" id="setup-steps">
-      <h2>Before changes<small>{{ setup.done }} of 3 done</small></h2>
+      <h2>Before changes<small>{{ setup.done }} of {{ setup.steps|length }} done</small></h2>
       <ol>
         {% for st in setup.steps %}
           <li class="{{ 'done' if st.done else ('now' if st.now else '') }}">
@@ -46,7 +46,7 @@
   {% endif %}
 
 
-  <div class="p-body">
+  <div class="p-body{% if hide_old %} p-solo{% endif %}">
   <div class="p-main">
   {% if running_job %}
     <div class="agent-run" data-job-poll="{{ url_for('projects.job_status', job_id=running_job.id) }}">
@@ -266,6 +266,37 @@
   {# ---------- Settings (F13) ---------- #}
   <section class="tab-panel" data-panel="settings" hidden>
     {% if owner %}
+    {% set connected = live and live.server_id and live.deploy_path %}
+    {% set gitslug = (live.git_origin if live else "") or "" %}
+    <section class="card cn" id="set-connect" data-url="{{ url_for('projects.auto_setup', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">
+      <div class="cn-head">
+        <span class="h-ic" style="--h:{{ hue(p) }}">{{ icon('db') }}</span>
+        <div class="cn-t"><h2>Server</h2><p>{% if connected %}This project is connected. Everything below was found on the server.{% else %}Pick the server this project runs on. The dashboard looks at it and fills in the rest by itself.{% endif %}</p></div>
+        {% if connected %}<span class="pill pill-ok">{{ icon('check') }}Connected</span>{% else %}<span class="pill pill-warn">Needs a server</span>{% endif %}
+      </div>
+      {% if connected %}
+      <dl class="cn-kv">
+        <div><dt>Server</dt><dd>{{ live.server.name if live.server else live.server_host }}{% if live.server %} <span class="mono cn-dim">{{ live.server.host }}</span>{% endif %}</dd></div>
+        <div><dt>Live site</dt><dd><a href="{{ live.url }}" target="_blank" rel="noopener" class="mono">{{ live.url.replace("https://", "").replace("http://", "") }}</a></dd></div>
+        <div><dt>Folder</dt><dd class="mono">{{ live.deploy_path }}</dd></div>
+        <div><dt>Database</dt><dd>{% if live.db_name %}<span class="mono">{{ live.db_name }}</span> <span class="cn-dim">{{ {"mysql": "MySQL", "postgres": "PostgreSQL", "sqlite": "SQLite"}.get(p.db_engine, p.db_engine) }}</span>{% else %}<span class="cn-dim">None found</span>{% endif %}</dd></div>
+        <div><dt>Code</dt><dd>{% if p.github_repo and gitslug == p.github_repo.lower() %}<span class="cn-ok">{{ icon('check') }}Comes from {{ p.github_repo }}</span>
+          {% elif gitslug %}<span class="cn-warn">{{ icon('alert') }}Comes from {{ gitslug }}, not this project's repo</span>
+          {% else %}<span class="cn-dim">Not a git folder yet (files were put there by hand)</span>{% endif %}</dd></div>
+      </dl>
+      <div class="cn-acts"><button type="button" class="btn btn-sm" id="cn-again" data-server="{{ live.server_id }}">{{ icon('sync') }}Find again</button>
+        <button type="button" class="btn btn-sm" id="cn-change">Use another server</button></div>
+      {% endif %}
+      <div class="cn-servers" id="cn-servers"{% if connected %} hidden{% endif %} role="group" aria-label="Server">
+        {% for s in servers %}<button type="button" class="cn-srv" data-server="{{ s.id }}"><span class="cn-srv-n">{{ s.name }}</span><span class="cn-srv-h mono">{{ s.host }}</span></button>
+        {% else %}<p class="hint">No server added yet. Add one in <a href="{{ url_for('settings.index') }}#servers">Settings → Servers</a> first.</p>{% endfor %}
+      </div>
+      <p class="cn-status" id="cn-status" role="status" aria-live="polite" hidden></p>
+      <div class="cn-pick" id="cn-pick" hidden></div>
+    </section>
+    <details class="adv" id="set-advanced">
+      <summary><span>Advanced</span><small>Name, client, GitHub repo, folder and database by hand, memory, logo</small></summary>
+      <div class="adv-body">
     <details class="card set" id="set-details">
       <summary class="set-sum"><span class="h-ic" style="--h:{{ hue(p) }}">{{ icon('activity') }}</span><span class="set-t"><strong>Project details</strong><small>Name, client, addresses and the GitHub repo</small></span>{% if p.is_active %}<span class="pill pill-ok">Active</span>{% else %}<span class="pill pill-muted">Dormant</span>{% endif %}</summary>
       <div class="set-body">
@@ -400,6 +431,8 @@
     </form>
       </div></details>
     {% endif %}
+      </div>
+    </details>
     {% endif %}
     {% if beta and not hide_old %}
     <form class="set-grid" method="post" action="{{ url_for('projects.save_settings', project_id=p.id) }}">

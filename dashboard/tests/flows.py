@@ -298,9 +298,9 @@ with app.app_context():
     fake.pop()
     ok(b"New Crm" in c.get("/projects").data, "new project shows on the overview")   # the live overview no longer prints a 'Needs setup' label (2026-12 redesign)
     ok(c.get(f"/projects/{newp.id}").status_code == 200, "the new project's page opens before setup")
-    r = c.post(f"/projects/{newp.id}/details", data={"name": "New CRM", "client": "", "live_url": "crm.example.com", "beta_url": "beta.crm.example.com"})
+    r = c.post(f"/projects/{newp.id}/details", data={"name": "New CRM", "client": "", "live_url": "", "beta_url": ""})
     db.session.refresh(newp)
-    ok(newp.needs_setup, "details without a client are refused")
+    ok(newp.needs_setup, "details without a live address are refused (the client is optional now, owner 2026-12-16)")
     c.post(f"/projects/{newp.id}/details", data={"name": "New CRM", "client": "Client M", "live_url": "crm.example.com",
                                                  "beta_url": "beta.crm.example.com", "host_type": "vps", "repo": "company-org/new-crm",
                                                  "tech": "Laravel, Flutter", "active": "1"})
@@ -773,6 +773,63 @@ with app.app_context():
     ok(dv.post(f"/projects/{newp.id}/detect-live", data={"server": str(s1.id)}).status_code == 403, "developer can't run auto-detect")
     ok(newp.env("live").deploy_path == "/home/live/crm", "auto-detect saves nothing")
     remote_mod.run = _det_keep
+
+    # AUTO SETUP (owner 2026-12-16): pick only the server; the site, folder and database are found by one read-only look
+    import app.monitor as _mon_as
+    from app import autosetup as _as
+    _mon_keep = _mon_as.fetch; _mon_as.fetch = lambda url: (200, 50, "<html>ok</html>")
+    _as_lines = ("SITE\tpramanbhutkhabar.com\t/home/pramanbhutkhabar.com/public_html\tgit@github-x:ivronak/pramanbhutkhabar.git\tLaravel\tmysql\tpram_db\n"
+                 "SITE\tother-site.com\t/home/other-site.com/public_html\thttps://github.com/ivronak/something-else.git\tPHP\t\t\n"
+                 "SITE\tnogit.org\t/home/nogit.org/public_html\t\tHTML\t\t\n"
+                 "SITE\tbad domain;rm\t/home/x/public_html\t\t\t\t\n"
+                 "SITE\tevil.com\t/home/../etc\t\t\t\t\n"
+                 "SITE\tcyberpanel\t/home/cyberpanel/public_html\t\t\t\t\n"
+                 "noise line\n")
+    _as_calls = []
+    def _as_run(server, script, timeout=900):
+        _as_calls.append(script); return 0, _as_lines
+    remote_mod.run = _as_run
+    _sites = _as.parse_sites(_as_lines)
+    ok([x["domain"] for x in _sites] == ["pramanbhutkhabar.com", "other-site.com", "nogit.org"],
+       "the server's site list: odd domains, paths with .. and the server's own folders are dropped")
+    ok(_sites[0]["git"] == "ivronak/pramanbhutkhabar" and _sites[0]["db"] == "pram_db" and _sites[0]["engine"] == "mysql" and _sites[0]["stack"] == "Laravel",
+       "a git alias remote, the database name, type and stack are read")
+    _ap = Project(name="Pramanbhutkhabar", slug="pramanbhutkhabar-t", client_name="Not set yet", tech_stack=[], github_repo="ivronak/pramanbhutkhabar",
+                  host_type="vps", is_active=True, needs_setup=True); db.session.add(_ap); db.session.commit()
+    ok(_ap.env("live") is None, "a project fresh from GitHub has no live / beta rows")
+    ok(dv.post(f"/projects/{_ap.id}/auto-setup", data={"server": str(s2.id)}).status_code == 403, "a developer cannot run auto setup")
+    ok("Pick a server" in c.post(f"/projects/{_ap.id}/auto-setup", data={}).get_json()["error"], "no server picked is explained")
+    ja = c.post(f"/projects/{_ap.id}/auto-setup", data={"server": str(s2.id)}).get_json()
+    db.session.refresh(_ap)
+    ok(ja.get("done") and ja["site"]["domain"] == "pramanbhutkhabar.com" and "GitHub repo" in ja["reason"], "the site whose git origin is this repo is found and saved by itself")
+    _lv = _ap.env("live")
+    ok(_lv.url == "https://pramanbhutkhabar.com" and _lv.server_id == s2.id and _lv.deploy_path == "/home/pramanbhutkhabar.com/public_html" and _lv.db_name == "pram_db"
+       and _lv.git_origin == "ivronak/pramanbhutkhabar" and _ap.db_engine == "mysql" and _ap.tech_stack == ["Laravel"] and not _ap.needs_setup and _ap.env("beta") is not None,
+       "address, server, folder, database, engine, git link and tech are all filled; needs_setup is off")
+    ok(_lv.last_http_status == 200, "the live address is checked once right away")
+    ok("DB_PASSWORD" not in _as_calls[0] and "PASS" not in _as_calls[0].upper().replace("PASSWD", "") and "pramanbhutkhabar" in _as_calls[0] and "rm -rf" not in _as_calls[0],
+       "the script is read-only, only knows the repo name, and never reads a password")
+    _ap2 = Project(name="Second", slug="second-t", client_name="Not set yet", tech_stack=[], github_repo="ivronak/second", host_type="vps", is_active=True, needs_setup=True)
+    db.session.add(_ap2); db.session.commit()
+    ja = c.post(f"/projects/{_ap2.id}/auto-setup", data={"server": str(s2.id)}).get_json()
+    ok(ja.get("done") is False and len(ja["sites"]) == 3,
+       "no confident match: the sites come back as a pick list and nothing is saved")
+    ok(next(x for x in ja["sites"] if x["domain"] == "pramanbhutkhabar.com")["taken"] == "Pramanbhutkhabar", "a site another project already uses is marked as taken")
+    ok(next(x for x in ja["sites"] if x["domain"] == "other-site.com")["why"].startswith("its code comes from another repo"), "a site pulling from another repo says so")
+    ok(_ap2.env("live") is None, "the pick list saved nothing")
+    ja = c.post(f"/projects/{_ap2.id}/auto-setup", data={"server": str(s2.id), "domain": "pramanbhutkhabar.com"}).get_json()
+    ok("belongs to Pramanbhutkhabar" in ja.get("error", "") and _ap2.env("live") is None, "choosing a taken site is refused")
+    ja = c.post(f"/projects/{_ap2.id}/auto-setup", data={"server": str(s2.id), "domain": "nogit.org"}).get_json()
+    db.session.refresh(_ap2)
+    ok(ja.get("done") and _ap2.env("live").url == "https://nogit.org" and _ap2.env("live").deploy_path == "/home/nogit.org/public_html" and _ap2.tech_stack == ["HTML"],
+       "the owner's pick from the list is saved")
+    ok("can't be used" in c.post(f"/projects/{_ap2.id}/auto-setup", data={"server": str(s2.id), "domain": "nope.example"}).get_json()["error"], "a site that is not on the server is refused")
+    _as_lines = "noise only\n"
+    ok("No website folders" in c.post(f"/projects/{_ap2.id}/auto-setup", data={"server": str(s2.id)}).get_json()["error"], "an empty server is explained")
+    def _as_down(server, script, timeout=900): raise remote_mod.RemoteError("Could not sign in to the server over SSH")
+    remote_mod.run = _as_down
+    ok("sign in" in c.post(f"/projects/{_ap2.id}/auto-setup", data={"server": str(s2.id)}).get_json()["error"], "an unreachable server is explained, nothing breaks")
+    remote_mod.run = _det_keep; _mon_as.fetch = _mon_keep
     r = c.post(f"/settings/servers/{s1.id}/delete", follow_redirects=True)
     ok(b"still used by 2" in r.data and db.session.get(Server, s1.id) is not None, "a server in use can't be removed")
 
@@ -2693,6 +2750,11 @@ with app.app_context():
     term_mod.set_setting("old_flow_hidden", "all")
     db.session.commit()
     ok(b'<span class="lbl">Go Live</span>' not in c.get(f"/projects/{tp.id}").data, 'the setting "all" hides the old flow on every project')
+    _pg = c.get(f"/projects/{tp.id}").data
+    ok(b"p-solo" in _pg and b'id="set-connect"' in _pg and b'id="set-advanced"' in _pg and b'id="cn-servers"' in _pg,
+       "with the old flow off the Settings tab starts with the Server card (pick a server, the rest is found) and keeps the old forms under Advanced; the page uses its full width")
+    from app.blueprints.projects import setup_steps as _ss
+    ok(len(_ss(db.session.get(Project, tp.id))["steps"]) == 2 and b"of 2 done" in _pg or b"Before changes" not in _pg, "no 'make the beta' step when the old flow is off")
     term_mod.set_setting("old_flow_hidden", None)
     db.session.commit()
 

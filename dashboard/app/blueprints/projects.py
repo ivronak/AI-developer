@@ -250,7 +250,8 @@ def save_details(project_id):
             live0 = p.env("live")
             beta_server = live0.server if live0 is not None else None
         beta_url = "https://" + names(p, server=beta_server)["host"]
-    err = (not name and "Enter the project name.") or (not client and "Enter the client name.") or \
+    client = client or p.client_name or "Not set yet"                       # the client is optional now (owner 2026-12-16)
+    err = (not name and "Enter the project name.") or \
           (not live_url and "Enter the live address.") or \
           (repo and repo.count("/") != 1 and "GitHub repo looks like owner/name.") or None
     if err:
@@ -381,14 +382,16 @@ def setup_steps(p, running_job=None):
     live, beta = p.env("live"), p.env("beta")
     making = bool(running_job and running_job.kind == "beta_setup")
     steps = [
-        {"title": "Fill in the project details", "done": bool(not p.needs_setup and p.client_name and live and live.url),
-         "hint": "Settings tab → Project details: client, server and live address, then Save.", "go": "settings"},
+        {"title": "Fill in the project details", "done": bool(not p.needs_setup and live and live.url),
+         "hint": "Settings tab → pick the server: the dashboard finds the site, folder and database by itself.", "go": "settings"},
         {"title": "Set the live folder and database", "done": bool(live and live.server_id and live.deploy_path),
-         "hint": "Settings tab → Servers & deploy: press Auto-detect from the server, check, then Save.", "go": "settings"},
+         "hint": "Settings tab → pick the server (or Advanced → Servers & deploy to type the folder).", "go": "settings"},
         {"title": "Make the beta (test) site", "done": bool(beta and beta.server_id and beta.deploy_path),
          "hint": "Claude is making it now — a few minutes." if making else "Starts by itself once step 2 is saved. Owner can also start it.",
          "go": "", "making": making},
     ]
+    if old_flow_hidden(p):                      # the beta (test site) belongs to the retired flow: it is no step any more (owner 2026-12-16)
+        steps = steps[:2]
     first = next((x for x in steps if not x["done"]), None)
     if first:
         first["now"] = True
@@ -771,6 +774,45 @@ def detect_live(project_id):
     log("Project settings", project_id=p.id, details=f"Live folder detected on {s.name}: {found['path']}")
     db.session.commit()
     return jsonify(**found)
+
+
+@bp.post("/projects/<int:project_id>/auto-setup")
+@login_required
+@owner_required
+def auto_setup(project_id):
+    """Owner picks only the server: the dashboard looks at it (read-only), finds this project's site, folder and database and saves them.
+    One confident match is saved at once; otherwise the sites are returned as a pick list and the owner's choice comes back as `domain`."""
+    from app import autosetup, remote
+    from app.models import Server
+    p = project_or_404(project_id)
+    server = db.session.get(Server, request.form.get("server", type=int) or 0)
+    if server is None:
+        return jsonify(error="Pick a server first.")
+    try:
+        res = autosetup.find(p, server)
+    except remote.RemoteError as e:
+        return jsonify(error=str(e))
+    if not res["sites"]:
+        return jsonify(error=f"No website folders found on {server.name}. Check that this is the right server, or fill the folder in under Advanced.")
+    domain = (request.form.get("domain") or "").strip().lower()
+    if domain:
+        site = next((s for s in res["sites"] if s["domain"] == domain), None)
+        if site is None or site["taken"]:
+            return jsonify(error=f"{domain} can't be used for this project" + (f" (it belongs to {site['taken']})." if site else " (not found on that server)."))
+    elif res["confident"]:
+        site = res["best"]
+    else:
+        return jsonify(done=False, server=server.name, sites=[autosetup.summary(s) for s in res["sites"][:40]])
+    autosetup.apply(p, server, site)
+    log("Project settings", project_id=p.id, details=f"Connected to {server.name}: {site['domain']} · {site['path']}" + (f" · database {site['db']}" if site["db"] else ""))
+    db.session.commit()
+    try:
+        from app import monitor
+        monitor.check(p)                               # first look at the live address, so the page shows a status at once
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+    return jsonify(done=True, server=server.name, site=autosetup.summary(site), reason=site["why"] or "chosen by you")
 
 
 @bp.post("/projects/<int:project_id>/deploy-settings")

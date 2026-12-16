@@ -346,14 +346,14 @@
             <span class="h-ic lg" style="--h:34">{{ icon('plus') }}</span>
             <div>
               <h2>New from GitHub</h2>
-              <p>Repos that still need client and hosting details</p>
+              <p>Repos that are not connected to a server yet</p>
             </div>
           </div>
           {% if new_projects %}<span class="pill pill-warn">{{ new_projects|length }} to set up</span>{% else %}<span class="pill pill-ok">All set</span>{% endif %}
         </div>
         <div class="set-body">
       {% if new_projects %}
-        <p class="hint">Fill in client, hosting and the beta / live addresses so the dashboard can work with them.</p>
+        <p class="hint">Open the project and pick its server on the Settings tab. The dashboard finds the site, folder and database by itself.</p>
         <div class="rows">
           {% for p in new_projects %}
             <a class="row row-btn" href="{{ url_for('projects.detail', project_id=p.id) }}#settings">
