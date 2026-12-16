@@ -386,8 +386,9 @@ def cmd_run(a):
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if r.returncode != 0:
             die("could not start the session: " + r.stdout.strip()[:200])
-        for opt in (("status", "off"), ("mouse", "on"), ("history-limit", "50000"), ("escape-time", "10"), ("focus-events", "on"),
-                    ("default-terminal", "xterm-256color")):
+        # prefix None: tmux must not swallow Ctrl+B (Claude Code uses it to send a command to the background) or any other key
+        for opt in (("status", "off"), ("prefix", "None"), ("prefix2", "None"), ("mouse", "on"), ("history-limit", "50000"), ("escape-time", "10"),
+                    ("focus-events", "on"), ("default-terminal", "xterm-256color")):
             tmux(port, "set-option", "-g", *opt)
         tmux(port, "set-option", "-ga", "terminal-overrides", ",xterm-256color:Tc")
     os.execv(TMUX, [TMUX, "-S", tmux_sock(port), "attach-session", "-t", name])
