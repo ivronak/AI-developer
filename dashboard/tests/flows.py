@@ -2868,6 +2868,10 @@ with app.app_context():
     r = pc.get("/login")
     ok(b'rel="manifest"' in r.data and b"apple-touch-icon" in r.data and b"data-install" in r.data and b"js/pwa.js" in r.data, "login page has the PWA head + install button")
 
+    # Claude plan usage (session / week) is the owner's: the route only served the retired chat before
+    ok(dv.get("/claude-usage").status_code in (302, 403), "a developer cannot read a Claude account's plan usage")
+    ok(c.get("/claude-usage").status_code == 200, "the owner can")
+
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
     ok(app.test_client().post("/login", data={"login": "x", "password": "y"}).status_code == 400, "POST without CSRF token is refused")

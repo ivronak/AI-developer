@@ -548,6 +548,7 @@ def _cc_picker():
 
 @bp.get("/claude-usage")
 @login_required
+@owner_required
 def claude_usage():
     from app import cc_logins
     acc = cc_logins.pick(request.args.get("account", type=int))

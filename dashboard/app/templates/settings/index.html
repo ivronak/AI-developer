@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block head_late %}<link rel="stylesheet" href="{{ url_for('static', filename='css/st.css', v=1) }}">{% endblock %}
+{% block head_late %}<link rel="stylesheet" href="{{ url_for('static', filename='css/st.css', v=2) }}">{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/passkey.js', v=2) }}" defer></script>{% endblock %}
 {% block content %}
   <div class="page-head">
@@ -449,6 +449,12 @@
                 {% if a.checked_at %}<div><dt>Checked</dt><dd>{{ a.checked_at|stamp }}</dd></div>{% endif %}
                 {% if not a.slug %}<div><dt>Type</dt><dd>Server user's own login</dd></div>{% endif %}
               </dl>
+              {% if a.status == "ok" %}
+                <div class="acc-use" data-url="{{ url_for('projects.claude_usage', account=a.id) }}">
+                  <div class="acc-use-h"><span>Plan usage</span><button type="button" class="acc-use-r" aria-label="Read the usage again">Refresh</button></div>
+                  <div class="acc-use-body"><span class="acc-use-skel"></span><span class="acc-use-skel"></span></div>
+                </div>
+              {% endif %}
               {% if a.last_error %}<p class="acc-err">{{ a.last_error }}</p>{% endif %}
               {% if a.status == "ok" and a.connectors %}<div class="acc-conn"><span class="acc-conn-l">Connectors</span>{% for c in a.connectors %}<span class="acc-chip">{{ c.name }}</span>{% endfor %}</div>{% endif %}
               {% if row.login_url %}
@@ -765,6 +771,51 @@ document.addEventListener("click", function (e) {
   }
 });
 window.addEventListener("DOMContentLoaded", function () { if (window.Passkey) Passkey.initManage(); });
+// Claude account plan usage (session = last 5 hours, week = last 7 days): read one account at a time, only when the Claude Code tab is open
+(function () {
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".acc-use")), started = false;
+  if (!boxes.length) return;
+  function when(iso, long) {
+    if (!iso) return "";
+    var ms = new Date(iso).getTime() - Date.now(); if (isNaN(ms)) return "";
+    if (ms <= 0) return "resets now";
+    var m = Math.round(ms / 60000);
+    if (m < 90) return "resets in " + m + " min";
+    if (m < 60 * 36) return "resets in " + Math.floor(m / 60) + " h " + (m % 60) + " min";
+    return "resets " + new Date(iso).toLocaleString("en-GB", {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata"});
+  }
+  function meter(label, pct, resets) {
+    var p = Math.max(0, Math.min(100, Math.round(pct))), lvl = p >= 90 ? "bad" : p >= 70 ? "warn" : "ok";
+    var d = document.createElement("div"); d.className = "acc-m lvl-" + lvl;
+    var top = document.createElement("div"); top.className = "acc-m-top";
+    var l = document.createElement("span"); l.textContent = label;
+    var v = document.createElement("span"); v.textContent = p + "% used" + (lvl === "bad" ? " · almost full" : lvl === "warn" ? " · high" : "");
+    top.appendChild(l); top.appendChild(v);
+    var tr = document.createElement("div"); tr.className = "acc-m-track"; tr.setAttribute("role", "progressbar"); tr.setAttribute("aria-valuenow", String(p)); tr.setAttribute("aria-valuemin", "0"); tr.setAttribute("aria-valuemax", "100"); tr.setAttribute("aria-label", label);
+    var f = document.createElement("div"); f.className = "acc-m-fill"; tr.appendChild(f);
+    var sub = document.createElement("div"); sub.className = "acc-m-sub"; sub.textContent = when(resets);
+    d.appendChild(top); d.appendChild(tr); d.appendChild(sub);
+    setTimeout(function () { f.style.width = p + "%"; }, 30);
+    return d;
+  }
+  function load(box) {
+    var body = box.querySelector(".acc-use-body"); body.textContent = "";
+    body.appendChild(Object.assign(document.createElement("span"), {className: "acc-use-skel"}));
+    return fetch(box.dataset.url, {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (d) {
+      body.textContent = "";
+      if (!d || d.session == null && d.week == null) { var n = document.createElement("p"); n.className = "acc-use-none"; n.textContent = "The usage could not be read right now."; body.appendChild(n); return; }
+      if (d.session != null) body.appendChild(meter("5-hour session", d.session, d.session_resets));
+      if (d.week != null) body.appendChild(meter("This week", d.week, d.week_resets));
+    }).catch(function () { body.textContent = ""; var n = document.createElement("p"); n.className = "acc-use-none"; n.textContent = "The usage could not be read right now."; body.appendChild(n); });
+  }
+  function run() {
+    if (started) return; var sec = document.getElementById("claude-code"); if (!sec || sec.hidden) return; started = true;
+    boxes.reduce(function (p, b) { return p.then(function () { return load(b); }); }, Promise.resolve());
+  }
+  boxes.forEach(function (b) { var r = b.querySelector(".acc-use-r"); if (r) r.addEventListener("click", function () { load(b); }); });
+  document.addEventListener("click", function (e) { if (e.target.closest('[data-set-nav="claude-code"]')) setTimeout(run, 50); });
+  window.addEventListener("load", function () { setTimeout(run, 400); });
+})();
 var secOtp = document.getElementById("sec-otp");
 if (secOtp) secOtp.addEventListener("input", function () { this.value = this.value.replace(/\D/g, "").slice(0, 6); });
 </script>
