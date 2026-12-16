@@ -89,6 +89,7 @@
     this.scroll.addEventListener("scroll", function () { self.jump.classList.toggle("is-on", !self.nearBottom()); });
     this.jump.addEventListener("click", function () { self.toBottom(true); });
     root.addEventListener("click", function (e) { self.onClick(e); });
+    root.addEventListener("keydown", function (e) { if (e.key === "Escape" && !self.menu.hidden) { self.closeMenu(); e.stopPropagation(); } });
     $("cx-comp").addEventListener("submit", function (e) { e.preventDefault(); self.submit(); });
     this.ta.addEventListener("input", function () { self.grow(); self.updateSend(); self.slash(); });
     this.ta.addEventListener("keydown", function (e) { self.key(e); });
@@ -133,7 +134,13 @@
   };
   P.rUser = function (ev, n) {
     n = n || el("div", "cx-msg cx-user");
-    n.innerHTML = esc(ev.text) + ((ev.files && ev.files.length) ? '<div class="cx-atts">' + ev.files.map(function (f) { return '<span class="cx-att">' + svg("clip") + esc(f.name) + "</span>"; }).join("") + "</div>" : "");
+    var text = String(ev.text == null ? "" : ev.text), files = (ev.files || []).slice();
+    var lead = /^((?:@\/\S+\s+)+)/.exec(text);                       // attachments are typed into the terminal as "@/path/name.png "
+    if (lead && !files.length) {
+      lead[1].trim().split(/\s+/).forEach(function (t) { files.push({ name: t.slice(1).split("/").pop().replace(/^\d{8,}[-_]/, "") }); });
+      text = text.slice(lead[1].length);
+    }
+    n.innerHTML = (text ? esc(text) : "") + (files.length ? '<div class="cx-atts">' + files.map(function (f) { return '<span class="cx-att">' + svg("clip") + esc(f.name) + "</span>"; }).join("") + "</div>" : "");
     return n;
   };
   P.rAsst = function (ev, n) {
