@@ -3065,10 +3065,18 @@ with app.app_context():
     chat_mod.feed_for(7681).look(force=True)
     _jd = _poll()
     ok(_jd["dialog"] and [o["key"] for o in _jd["dialog"]["options"]] == ["1", "2"] and "auto-copies" in _jd["dialog"]["title"], "a menu that only shows on the screen becomes a dialog card with its numbered options")
-    _acct = "● Cooked for 2s\n────\n\n This session belongs to another account\n\n Started as    another account\n Logged in as  me@example.com\n\n ❯ Exit Claude Code\n   Change login\n   Copy to me@example.com and continue\n\n enter to confirm · esc to exit\n"
+    _acct = ("✻ Cogitated for 1s · done 9:51 AM\n" + "▔" * 80 + "\n  This session belongs to another account\n\n  Started as    another account         \n  Logged in as  me@example.com    \n\n"
+             "  ❯ Exit Claude Code\n    Change login    \n    Copy to me@example.com and continue                                   \n\n\n  enter to confirm · esc to exit        \n")
     _pd = chat_mod.parse_dialog(_acct)
-    ok(_pd and _pd["kind"] == "menu" and [o["label"] for o in _pd["options"]] == ["Exit Claude Code", "Change login", "Copy to me@example.com and continue"] and _pd["selected"] == 0 and "belongs to another account" in _pd["title"],
-       "an un-numbered menu (this session belongs to another account) is parsed into its entries with the highlighted one")
+    ok(_pd and _pd["kind"] == "menu" and [o["label"] for o in _pd["options"]] == ["Exit Claude Code", "Change login", "Copy to me@example.com and continue"] and _pd["selected"] == 0,
+       "the REAL 'this session belongs to another account' screen is parsed into its three entries with the highlighted one")
+    ok(_pd["title"] == "This session belongs to another account" and "Logged in as me@example.com" in _pd["detail"] and "Cogitated" not in _pd["title"] + _pd["detail"] and _pd["primary"] == 2 and _pd["hint"],
+       "its title is the menu's own heading (not a line of the conversation above), the details follow, and 'Copy to … and continue' is the recommended entry")
+    _acct2 = ("✻ Cogitated for 1s · done 9:51 AM\n" + "▔" * 80 + "\n  Copy this session to me@example.com?\n\n  Continuing this conversation in a new account shares its history, including\n  the files that Claude read, with that account.\n\n"
+              "    Continue        \n  ❯ Go Back                                                 \n\n\n  enter to confirm · esc to cancel      \n")
+    _pd2 = chat_mod.parse_dialog(_acct2)
+    ok(_pd2["title"] == "Copy this session to me@example.com?" and [o["label"] for o in _pd2["options"]] == ["Continue", "Go Back"] and _pd2["selected"] == 1 and _pd2["primary"] == 0,
+       "the REAL second confirmation ('Copy this session to …?', Go Back is highlighted) is parsed too; Continue is the recommended entry")
     _pane["text"] = _acct; chat_mod.feed_for(7681).look(force=True); _n1 = len(_calls)
     c.post(f"/projects/{_chp.id}/chat/choose", json={"index": 2})
     ok([a[0][2] for a in _calls[_n1:] if a[0][0] == "chat-key"] == ["Down", "Down", "Enter"], "choosing the third entry presses Down, Down, Enter")

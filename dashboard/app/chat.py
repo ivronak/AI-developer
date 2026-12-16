@@ -60,6 +60,29 @@ def summarize(name, inp, resp):
 
 
 SEL_RE = re.compile(r"^\s*[❯>]\s+(\S.*?)\s*$")
+DIVIDER_RE = re.compile(r"^\s*[─╌━▔▁═\-_]{8,}\s*$")
+
+
+def _menu_head(lines_before):
+    """Title + detail of a menu from the lines above its options: only what comes AFTER the last divider line (the conversation above it
+    is not part of the menu), blanks and decoration dropped, runs of spaces folded. -> (title, detail)"""
+    cut = max((i for i, l in enumerate(lines_before) if DIVIDER_RE.match(l)), default=-1)
+    keep = [re.sub(r"\s+", " ", re.sub(r"[─╌━│▔▁]+", "", l)).strip() for l in lines_before[cut + 1:]]
+    keep = [l for l in keep if re.search(r"[A-Za-z]{3}", l)][-6:]
+    detail = ""
+    for l in keep[1:]:                                   # a line that goes on in lower case is a wrapped sentence: join with a space; else a new fact: " · "
+        detail += (" " if detail and not re.search(r"[.?!:]$", detail) and l[:1].islower() else " · " if detail else "") + l
+    return (keep[0] if keep else "")[:200], detail[:300]
+
+
+def _menu_hint(title, options):
+    """For menus whose right choice is obvious in this dashboard: (hint text, index of the recommended entry)."""
+    pick = lambda pre: next((i for i, o in enumerate(options) if o["label"].lower().startswith(pre)), None)
+    if re.search(r"belongs to another account", title, re.I):
+        return "To carry on this same conversation with the account you opened now, choose the “Copy to … and continue” entry.", pick("copy to")
+    if re.search(r"^copy this session to", title, re.I):
+        return "Choose Continue to carry on; Go Back cancels.", pick("continue")
+    return "", None
 
 
 def parse_dialog(text):
@@ -76,8 +99,8 @@ def parse_dialog(text):
     opts = [{"key": m.group(1), "label": m.group(2)} for m in (OPT_RE.match(l) for l in lines[-22:]) if m]
     if opts:
         first = next(i for i, l in enumerate(lines[-22:]) if OPT_RE.match(l))
-        title = [re.sub(r"[─╌━│]+", "", l).strip() for l in lines[-22:][max(0, first - 4):first]]
-        return {"title": " ".join(t for t in title if t)[:300], "options": opts[:9], "kind": "keys", "selected": 0}
+        t, det = _menu_head(lines[-22:][:first])
+        return {"title": t, "detail": det, "hint": "", "primary": None, "options": opts[:9], "kind": "keys", "selected": 0}
     # un-numbered menu: blocks are separated by blank lines; the block that holds the highlighted line is the option list
     blocks, cur = [], []
     for l in tail + [""]:
@@ -90,9 +113,10 @@ def parse_dialog(text):
         sel = next((i for i, l in enumerate(blk) if SEL_RE.match(l)), None)
         if sel is None or len(blk) < 2 or any(re.search(r"enter to|esc to", l, re.I) for l in blk):
             continue
-        options = [{"key": f"m{i}", "label": (SEL_RE.match(l).group(1) if SEL_RE.match(l) else l.strip())} for i, l in enumerate(blk)]
-        title = " ".join(re.sub(r"[─╌━│]+", "", l).strip() for b in blocks[max(0, bi - 2):bi] for l in b if re.search(r"[A-Za-z]{3}", l))
-        return {"title": title[:300], "options": options[:9], "kind": "menu", "selected": sel}
+        options = [{"key": f"m{i}", "label": re.sub(r"\s+", " ", (SEL_RE.match(l).group(1) if SEL_RE.match(l) else l.strip()))} for i, l in enumerate(blk)]
+        t, det = _menu_head([l for b in blocks[:bi] for l in b])
+        hint, primary = _menu_hint(t, options[:9])
+        return {"title": t, "detail": det, "hint": hint, "primary": primary, "options": options[:9], "kind": "menu", "selected": sel}
     return None
 
 

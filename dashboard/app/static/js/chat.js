@@ -243,8 +243,9 @@
     var stick = this.nearBottom(), emp = this.list.querySelector("#cx-empty"); if (emp) emp.remove();
     if (!n) { n = el("div", "cx-msg cx-perm"); this.list.appendChild(n); this.nodes[id] = n; }
     n._sig = sig;
-    n.innerHTML = '<div class="cx-dot"><i></i></div><div class="cx-card"><div class="cx-card-h">' + svg("ask") + "Claude shows a menu</div>" + (d.title ? "<p>" + esc(d.title) + "</p>" : "") +
-      '<div class="cx-acts" style="flex-direction:column;align-items:stretch">' + d.options.map(function (o) { return '<button type="button" class="cx-btn" data-dkey="' + esc(o.key) + '">' + esc(o.key + ". " + o.label) + "</button>"; }).join("") + "</div></div>";
+    n.innerHTML = '<div class="cx-dot"><i></i></div><div class="cx-card"><div class="cx-card-h">' + svg("ask") + "Claude shows a menu</div>" +
+      (d.title ? '<p class="cx-d-t"><b>' + esc(d.title) + "</b></p>" : "") + (d.detail ? "<p>" + esc(d.detail) + "</p>" : "") + (d.hint ? '<p class="cx-d-hint">' + esc(d.hint) + "</p>" : "") +
+      '<div class="cx-acts" style="flex-direction:column;align-items:stretch">' + d.options.map(function (o, i) { return '<button type="button" class="cx-btn' + (d.primary === i ? " primary" : "") + '" data-dkey="' + esc(o.key) + '">' + esc((/^\d$/.test(o.key) ? o.key + ". " : "") + o.label) + "</button>"; }).join("") + "</div></div>";
     if (stick) this.toBottom(false);
   };
 
