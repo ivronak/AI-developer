@@ -2574,7 +2574,7 @@ with app.app_context():
        and any("term-test" in a_ for a_ in seen["args"]), "the root helper is asked to start, for the owner's address and this project's folder only")
     ok("terminal is open" in jobs_mod.busy_reason(tp.id), "while the terminal is open nothing else starts Claude on that project")
     _run_pg = c.get(f"/projects/{tp.id}").data
-    ok(b'id="tchat"' in _run_pg and b'data-view="chat"' in _run_pg and b"chat.js" in _run_pg, "with the terminal open the panel has the Terminal | Chat toggle and the chat view (preview)")
+    ok(b'id="tchat"' in _run_pg and b'data-view="chat"' in _run_pg and b"chat-live.js" in _run_pg and b"/chat/poll" in _run_pg and b"chat-demo.js" not in _run_pg, "with the terminal open the panel has the Terminal | Chat toggle and the chat view (preview)")
     ok(b'data-panel="chat" data-idle="1"' not in c.get(f"/projects/{tp.id}").data and b'id="tstart-form"' not in c.get(f"/projects/{tp.id}").data,
        "with the terminal open the Claude tab shows it (no idle card, no start form)")
     ok(c.get(f"/projects/{tp.id}").data.count(b"/term/" + st_t["token"].encode()) >= 1, "the project page shows the terminal for the open session")
@@ -3009,6 +3009,9 @@ with app.app_context():
     _ji = _poll()
     ok(any(e["type"] == "note" and e["text"] == "Interrupted" for e in _ji["events"]) and _ji["status"]["state"] == "idle", "an interrupted turn (no Stop hook) shows 'Interrupted' and the chat goes idle")
     ok(dv.get(f"/projects/{_chp.id}/chat/poll").status_code in (302, 403, 404) and dv.post(f"/projects/{_chp.id}/chat/send", data={"text": "x"}).status_code in (302, 403, 404), "a developer can neither read nor type into the chat")
+    c.post(f"/projects/{_chp.id}/chat/poll") ; _ping = os.path.join(_port_dir, "ping"); os.utime(_ping, None)
+    c.post(f"/projects/{_chp.id}/chat/leave")
+    ok(os.path.getmtime(_ping) == 0, "leaving the chat view makes `ping` old at once, so a waiting permission hook gives the terminal's own dialog back")
     os.remove(os.path.join(_port_dir, "settings.json")); chat_mod._FEEDS.clear()
     ok(_poll().get("supported") is False and c.post(f"/projects/{_chp.id}/chat/send", data={"text": "x"}).status_code == 409, "a terminal opened before the chat existed says so instead of failing")
     _tm.open_for = lambda pid: None

@@ -48,6 +48,18 @@ def poll(project_id):
                    events=[e for e in feed.events if e["seq"] > after], status=feed.status, meta=feed.public_meta(), dialog=feed.pane["dialog"])
 
 
+@bp.post("/projects/<int:project_id>/chat/leave")
+@login_required
+@owner_required
+def leave(project_id):
+    """The chat view was hidden or the page closed: stop being "open" for the permission hooks right now."""
+    p = project_or_404(project_id)
+    s = terminal.open_for(p.id)
+    if s is not None:
+        chat.release_ping(int(s.get("port") or terminal.PORT))
+    return jsonify(ok=True)
+
+
 def _helper(args, data=""):
     rc, out = terminal.run_helper_input(args, data)
     if rc == 0:

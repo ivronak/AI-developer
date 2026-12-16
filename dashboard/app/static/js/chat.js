@@ -186,7 +186,7 @@
     var body = name === "Bash" ? '<code class="cx-cmd">' + esc(inp.command || "") + "</code>" : '<div class="cx-diff-f" style="border:1px solid var(--line);border-radius:10px">' + esc(toolArg(name, inp)) + "</div>";
     var wait = (ev.state || "wait") === "wait";
     n.innerHTML = '<div class="cx-dot"><i></i></div><div class="cx-card"><div class="cx-card-h">' + svg("shield") + (wait ? "Claude needs your permission" : "Permission") + "</div><p>" + esc(ev.description || ("Claude wants to use " + name + ".")) + "</p>" + body +
-      (wait ? '<div class="cx-acts"><button type="button" class="cx-btn primary" data-perm="allow">Allow</button><button type="button" class="cx-btn" data-perm="always">Always allow</button><button type="button" class="cx-btn danger" data-perm="deny">Deny</button></div>'
+      (wait ? '<div class="cx-acts"><button type="button" class="cx-btn primary" data-perm="allow">Allow</button>' + (ev.canAlways ? '<button type="button" class="cx-btn" data-perm="always">Always allow</button>' : "") + '<button type="button" class="cx-btn danger" data-perm="deny">Deny</button></div>'
             : '<div class="cx-done ' + (ev.state === "denied" ? "no" : "ok") + '">' + svg(ev.state === "denied" ? "x" : "check") + (ev.state === "denied" ? "Denied" : (ev.always ? "Allowed, and not asked again" : "Allowed")) + "</div>") + "</div>";
     n.dataset.id = ev.id; return n;
   };
@@ -210,9 +210,23 @@
     return n;
   };
 
+  /* a menu that only the terminal screen shows (first-run notice, /model confirm): {title, options:[{key,label}]} or null */
+  P.setDialog = function (d) {
+    var id = "cx-dialog", n = this.nodes[id], sig = d ? JSON.stringify(d) : "";
+    if (!d) { if (n) { n.remove(); delete this.nodes[id]; } return; }
+    if (n && n._sig === sig) return;
+    var stick = this.nearBottom(), emp = this.list.querySelector("#cx-empty"); if (emp) emp.remove();
+    if (!n) { n = el("div", "cx-msg cx-perm"); this.list.appendChild(n); this.nodes[id] = n; }
+    n._sig = sig;
+    n.innerHTML = '<div class="cx-dot"><i></i></div><div class="cx-card"><div class="cx-card-h">' + svg("ask") + "Claude shows a menu</div>" + (d.title ? "<p>" + esc(d.title) + "</p>" : "") +
+      '<div class="cx-acts" style="flex-direction:column;align-items:stretch">' + d.options.map(function (o) { return '<button type="button" class="cx-btn" data-dkey="' + esc(o.key) + '">' + esc(o.key + ". " + o.label) + "</button>"; }).join("") + "</div></div>";
+    if (stick) this.toBottom(false);
+  };
+
   /* ---- clicks inside the stream ---- */
   P.onClick = function (e) {
     var t = e.target, self = this, b;
+    if ((b = t.closest("[data-dkey]"))) { b.closest(".cx-acts").querySelectorAll("button").forEach(function (x) { x.disabled = true; }); if (this.opts.onKey) this.opts.onKey(b.getAttribute("data-dkey")); return; }
     if ((b = t.closest("[data-tool]"))) { b.closest(".cx-tool").classList.toggle("is-open"); return; }
     if ((b = t.closest("[data-think]"))) { b.closest(".cx-think").classList.toggle("is-open"); return; }
     if ((b = t.closest("[data-more]"))) { var h = b.parentNode.querySelector(".cx-hide"); if (h) { h.hidden = false; h.style.display = "contents"; } b.remove(); return; }

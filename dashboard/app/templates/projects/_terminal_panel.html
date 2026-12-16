@@ -111,7 +111,7 @@
   .tview button:focus-visible{outline:none;box-shadow:var(--focus)}
   .tchat{display:none;flex:1;min-height:0;flex-direction:column;background:var(--bg)}
   .tpanel.tv-chat .tchat{display:flex}.tpanel.tv-chat .tframe,.tpanel.tv-chat .tcomp{display:none}
-  .tchat-note{flex:none;padding:7px 12px;background:var(--warn-soft);color:var(--warn-ink);font-size:12.5px;line-height:1.4;border-bottom:1px solid var(--line)}
+  .tchat-note{flex:none;padding:7px 12px;background:var(--surface-2);color:var(--muted);font-size:12.5px;line-height:1.4;border-bottom:1px solid var(--line)}.tchat-note.is-bad{background:var(--warn-soft);color:var(--warn-ink)}.tchat-note[hidden]{display:none}
   .tchat-in{position:relative;flex:1;min-height:0}.tchat-in>#cx-root{position:absolute;inset:0}.tchat-in .cx{height:100%}
   .tmin{display:none}.tmin .lbl{display:inline!important}
   .tmini{display:none;align-items:center;gap:12px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-card)}
@@ -138,7 +138,7 @@
 </style>
 {% if s %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css', v=3) }}">
-<script src="{{ url_for('static', filename='js/chat.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/chat-demo.js', v=2) }}" defer></script>
+<script src="{{ url_for('static', filename='js/chat.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/chat-live.js', v=1) }}" defer></script>
 <div class="tpanel" id="tpanel">
   <div class="tbar">
     <button type="button" class="tb tmin" id="tmin" title="Minimize: keep Claude running, go back to the page" aria-label="Minimize the terminal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><span class="lbl">Minimize</span></button>
@@ -183,8 +183,10 @@
     <div class="tload" id="tload"><div class="tspin"></div><span id="tloadtxt">Loading terminal…</span></div>
     <iframe id="tframe" src="{{ src }}" title="Claude terminal" allow="clipboard-read; clipboard-write"></iframe>
   </div>
-  <div class="tchat" id="tchat" hidden>
-    <div class="tchat-note">Preview: this chat is not connected to the terminal yet. Nothing you type here reaches Claude.</div>
+  <div class="tchat" id="tchat" hidden data-poll="{{ url_for('chat.poll', project_id=p.id) }}" data-send="{{ url_for('chat.send', project_id=p.id) }}" data-stop="{{ url_for('chat.stop', project_id=p.id) }}"
+       data-key="{{ url_for('chat.key', project_id=p.id) }}" data-answer="{{ url_for('chat.answer', project_id=p.id) }}" data-meta="{{ url_for('chat.meta', project_id=p.id) }}"
+       data-leave="{{ url_for('chat.leave', project_id=p.id) }}" data-upload="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">
+    <div class="tchat-note" id="tchat-note" hidden></div>
     <div class="tchat-in"><div id="cx-root"></div></div>
   </div>
   <div class="tcomp" id="tcomp" data-url="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}" data-ping="{{ url_for('terminal.ping', project_id=p.id) }}">
@@ -246,13 +248,14 @@
   frame.addEventListener("load", veilOff);                                       // a fast terminal can finish loading before this script runs,
   window.addEventListener("load", function () { setTimeout(veilOff, 800); });    // so the page's own load (it waits for the frame) is the backup
   setTimeout(function () { loadtxt.textContent = "Still loading… if nothing comes, your network may block port 7681."; }, 9000);
-  // Terminal | Chat: the same panel shows either the terminal or the chat interface (today a preview with an example conversation)
+  // Terminal | Chat: the same panel shows either the terminal or the chat interface (the chat reads and types into THIS terminal's Claude)
   var tpanel = document.getElementById("tpanel"), tchat = document.getElementById("tchat"), tviews = tpanel.querySelectorAll(".tview button");
   function setView(v) {
     tpanel.classList.toggle("tv-chat", v === "chat"); tchat.hidden = v !== "chat";
     tviews.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.view === v)); });
     try { localStorage.setItem("apd.tview", v); } catch (e) {}
-    if (v === "chat") { var tries = 0; (function go() { if (window.cxDemo) window.cxDemo.init(); else if (tries++ < 25) setTimeout(go, 200); })(); }
+    var tries = 0;
+    (function go() { if (window.cxLive) { if (v === "chat") window.cxLive.start(); else window.cxLive.stop(); } else if (tries++ < 25) setTimeout(go, 200); })();
   }
   tviews.forEach(function (b) { b.addEventListener("click", function () { setView(b.dataset.view); }); });
   try { if (localStorage.getItem("apd.tview") === "chat") setView("chat"); } catch (e) {}

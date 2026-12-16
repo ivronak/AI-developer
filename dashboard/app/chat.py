@@ -299,6 +299,14 @@ def touch_ping(port):
         pass
 
 
+def release_ping(port):
+    """The chat view was closed: make `ping` old at once, so a permission hook stops waiting and the terminal's own dialog shows."""
+    try:
+        os.utime(os.path.join(STATE_DIR, f"chat-{int(port)}", "ping"), (0, 0))
+    except OSError:
+        pass
+
+
 def decision_for(feed, rid, behavior, answers=None):
     """The decision JSON the hook hands to Claude for an open request, or None when there is no such request."""
     o = feed.open.get(rid)
