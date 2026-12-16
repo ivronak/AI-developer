@@ -104,6 +104,15 @@
   .dock-bar strong::before{background:var(--ok)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 22%,transparent)}
   .dock-bar>span{padding:2px 10px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line);max-width:150px!important}
   .dock-bar button{width:32px!important;height:32px!important;border-radius:9px!important}
+  .tview{flex:none;display:inline-flex;padding:2px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+  .tview button{height:30px;padding:0 11px;border:0;border-radius:9px;background:none;color:var(--muted);font:600 12.5px var(--font-ui);cursor:pointer;transition:background .15s,color .15s}
+  .tview button:hover{color:var(--fg)}
+  .tview button[aria-pressed="true"]{background:var(--brand-soft);color:var(--brand-ink)}
+  .tview button:focus-visible{outline:none;box-shadow:var(--focus)}
+  .tchat{display:none;flex:1;min-height:0;flex-direction:column;background:var(--bg)}
+  .tpanel.tv-chat .tchat{display:flex}.tpanel.tv-chat .tframe,.tpanel.tv-chat .tcomp{display:none}
+  .tchat-note{flex:none;padding:7px 12px;background:var(--warn-soft);color:var(--warn-ink);font-size:12.5px;line-height:1.4;border-bottom:1px solid var(--line)}
+  .tchat-in{position:relative;flex:1;min-height:0}.tchat-in>#cx-root{position:absolute;inset:0}.tchat-in .cx{height:100%}
   .tmin{display:none}.tmin .lbl{display:inline!important}
   .tmini{display:none;align-items:center;gap:12px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-card)}
   .tmini-ic{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand-ink)}
@@ -128,9 +137,14 @@
   @media (max-width:560px){.tbar .who{display:none}.tb .lbl{display:none}}
 </style>
 {% if s %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css', v=3) }}">
+<script src="{{ url_for('static', filename='js/chat.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/chat-demo.js', v=2) }}" defer></script>
 <div class="tpanel" id="tpanel">
   <div class="tbar">
     <button type="button" class="tb tmin" id="tmin" title="Minimize: keep Claude running, go back to the page" aria-label="Minimize the terminal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><span class="lbl">Minimize</span></button>
+    <div class="tview" role="group" aria-label="Show the terminal or the chat">
+      <button type="button" data-view="term" aria-pressed="true">Terminal</button><button type="button" data-view="chat" aria-pressed="false">Chat</button>
+    </div>
     <span class="who" title="Root terminal. Builds on this project are paused while it is open. The firewall is open for your address only and closes by itself after 2 hours.">Root</span>
     <form method="post" action="{{ url_for('terminal.switch', project_id=p.id) }}" id="tswitch" class="tsw">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -168,6 +182,10 @@
   <div class="tframe">
     <div class="tload" id="tload"><div class="tspin"></div><span id="tloadtxt">Loading terminal…</span></div>
     <iframe id="tframe" src="{{ src }}" title="Claude terminal" allow="clipboard-read; clipboard-write"></iframe>
+  </div>
+  <div class="tchat" id="tchat" hidden>
+    <div class="tchat-note">Preview: this chat is not connected to the terminal yet. Nothing you type here reaches Claude.</div>
+    <div class="tchat-in"><div id="cx-root"></div></div>
   </div>
   <div class="tcomp" id="tcomp" data-url="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}" data-ping="{{ url_for('terminal.ping', project_id=p.id) }}">
     <div class="ttiles" id="ttiles"></div>
@@ -228,6 +246,16 @@
   frame.addEventListener("load", veilOff);                                       // a fast terminal can finish loading before this script runs,
   window.addEventListener("load", function () { setTimeout(veilOff, 800); });    // so the page's own load (it waits for the frame) is the backup
   setTimeout(function () { loadtxt.textContent = "Still loading… if nothing comes, your network may block port 7681."; }, 9000);
+  // Terminal | Chat: the same panel shows either the terminal or the chat interface (today a preview with an example conversation)
+  var tpanel = document.getElementById("tpanel"), tchat = document.getElementById("tchat"), tviews = tpanel.querySelectorAll(".tview button");
+  function setView(v) {
+    tpanel.classList.toggle("tv-chat", v === "chat"); tchat.hidden = v !== "chat";
+    tviews.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.view === v)); });
+    try { localStorage.setItem("apd.tview", v); } catch (e) {}
+    if (v === "chat") { var tries = 0; (function go() { if (window.cxDemo) window.cxDemo.init(); else if (tries++ < 25) setTimeout(go, 200); })(); }
+  }
+  tviews.forEach(function (b) { b.addEventListener("click", function () { setView(b.dataset.view); }); });
+  try { if (localStorage.getItem("apd.tview") === "chat") setView("chat"); } catch (e) {}
   // account switch: a small menu under the bar (name, plan, plan usage); pick one, confirm inline, the terminal restarts with it
   var sw = document.getElementById("sw-acc"), swBtn = document.getElementById("tsw-btn"), swPop = document.getElementById("tsw-pop"),
       swConf = document.getElementById("tsw-confirm"), pending = null, usageLoaded = false;

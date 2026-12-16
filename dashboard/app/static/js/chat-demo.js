@@ -59,8 +59,9 @@
     chat.setMeta({ ctx: { used: 41000, total: 200000 } });
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
-    var root = document.getElementById("cx-root"); if (!root) return;
+  var started = false;
+  function init() {
+    if (started) return; var root = document.getElementById("cx-root"); if (!root) return; started = true;
     chat = new CxChat(root, {
       models: MODELS, efforts: EFFORTS, modes: MODES, commands: CMDS,
       onSend: function (text, files, names) {
@@ -80,5 +81,7 @@
       document.querySelectorAll("[data-cxw]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
       document.getElementById("cxp-frame").style.width = b.getAttribute("data-cxw"); }); });
     play();
-  });
+  }
+  window.cxDemo = { init: init };
+  document.addEventListener("DOMContentLoaded", function () { if (document.getElementById("cxp-frame")) init(); });   // the preview page; in the dock it starts when "Chat" is opened
 })();
