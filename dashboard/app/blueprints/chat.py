@@ -44,7 +44,7 @@ def poll(project_id):
     after = request.args.get("after", type=int) or 0
     if epoch != feed.epoch:
         after = 0                                               # another session (or the server restarted): send everything again
-    return jsonify(ok=True, running=True, supported=True, epoch=feed.epoch, reset=epoch != feed.epoch, seq=feed.seq,
+    return jsonify(ok=True, running=True, supported=True, epoch=feed.epoch, reset=epoch != feed.epoch, seq=feed.seq, problem=feed.problem,
                    events=[e for e in feed.events if e["seq"] > after], status=feed.status, meta=feed.public_meta(), dialog=feed.pane["dialog"])
 
 

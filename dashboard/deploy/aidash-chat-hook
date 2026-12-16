@@ -95,6 +95,7 @@ def sync_transcript(d, path=None):
             if recs:
                 fd = os.open(os.path.join(d, "transcript.jsonl"), os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644)
                 try:
+                    os.fchmod(fd, 0o644)                  # (2026-12-16: it was created 640 under Claude's umask and the chat got a PermissionError)
                     os.write(fd, ("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in recs)).encode("utf-8"))
                 finally:
                     os.close(fd)
@@ -130,6 +131,7 @@ def main():
     try:
         fd = os.open(os.path.join(d, "events.jsonl"), os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644)
         try:
+            os.fchmod(fd, 0o644)                          # Claude's umask may be 027: the dashboard user must be able to read this
             os.write(fd, line.encode("utf-8"))
         finally:
             os.close(fd)

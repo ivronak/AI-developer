@@ -29,7 +29,7 @@
     slow = !j.running;
     if (!j.running) { say("The terminal is closed. Open it again to chat with Claude."); return; }
     if (j.supported === false) { say("This terminal was opened before the chat existed. Close it and open it again (Close, then Open terminal).", true); running = false; return; }
-    say("");
+    say(j.problem || "", !!j.problem);
     if (j.reset) { chat.list.innerHTML = ""; chat.nodes = {}; chat.showEmpty(); pending = []; lastStatus = ""; lastMeta = ""; }
     epoch = j.epoch; (j.events || []).forEach(apply); after = j.seq;
     var sig = JSON.stringify([j.status.state, j.status.label, j.status.since]);

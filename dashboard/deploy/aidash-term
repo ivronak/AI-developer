@@ -270,9 +270,10 @@ def prep_chat(port):
             os.unlink(os.path.join(d, "decide", f))
         except OSError:
             pass
-    with open(os.path.join(d, "events.jsonl"), "w"):
-        pass
-    os.chmod(os.path.join(d, "events.jsonl"), 0o644)
+    for name in ("events.jsonl", "transcript.jsonl"):
+        with open(os.path.join(d, name), "w"):
+            pass
+        os.chmod(os.path.join(d, name), 0o644)
     ping = os.path.join(d, "ping")
     open(ping, "a").close()
     u = pwd.getpwnam(DASH_USER)
@@ -353,6 +354,7 @@ def cmd_chat_decide(a):
     out = {k: dec[k] for k in ("behavior", "message", "updatedInput") if k in dec}
     path = os.path.join(chat_dir(port), "decide", a[1] + ".json")
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    os.fchmod(fd, 0o644)
     with os.fdopen(fd, "w") as f:
         json.dump(out, f)
     print("decided")

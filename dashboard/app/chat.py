@@ -94,6 +94,7 @@ class Feed:
         self.last_t = 0.0
         self.sid = None
         self.pane = {"at": 0.0, "dialog": None, "working": False, "label": ""}
+        self.problem = ""
 
     def available(self):
         return os.path.isfile(os.path.join(self.dir, "settings.json")) and os.path.exists(os.path.join(self.dir, "events.jsonl"))
@@ -109,9 +110,14 @@ class Feed:
             return [], 0, True                 # the file was started again: a new session
         if size == off:
             return [], off, False
-        with open(path, "rb") as f:
-            f.seek(off)
-            chunk = f.read(4_000_000)
+        try:
+            with open(path, "rb") as f:
+                f.seek(off)
+                chunk = f.read(4_000_000)
+        except OSError as e:                  # e.g. permission denied: say so in the chat instead of failing every poll
+            self.problem = f"The chat cannot read {name} ({e.__class__.__name__})."
+            return [], off, False
+        self.problem = ""
         cut = chunk.rfind(b"\n")
         if cut < 0:
             return [], off, False

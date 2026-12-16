@@ -2920,6 +2920,11 @@ with app.app_context():
     ok(_h.pane_state("older text\n" * 30 + _prompt) == "ready", "an old dialog far up the screen does not block typing")
     ok(_h.RID_RE.match("1797400273244348971") and not _h.RID_RE.match("../x") and "Escape" in _h.CHAT_KEYS and "y" not in _h.CHAT_KEYS, "chat-decide / chat-key only accept a numeric request id and a short list of keys")
     _hk = _load(os.path.join(os.path.dirname(__file__), "..", "deploy", "aidash-chat-hook"), "achook_t")
+    _um = os.umask(0o077); _hd = _tf.mkdtemp(); _hs = os.path.join(_hd, "s.jsonl")
+    open(_hs, "w").write(""); _hk.TRANSCRIPT_ROOTS = (_hd,); _hk.sync_transcript(_hd, _hs)
+    open(_hs, "a").write(json.dumps({"type": "assistant", "uuid": "z", "timestamp": "2026-12-16T05:01:00.000Z", "message": {"content": [{"type": "text", "text": "hi"}]}}) + "\n")
+    _hk.sync_transcript(_hd, _hs); os.umask(_um)
+    ok(os.path.exists(os.path.join(_hd, "transcript.jsonl")) and oct(os.stat(os.path.join(_hd, "transcript.jsonl")).st_mode & 0o777) == "0o644", "the hook's transcript copy is world-readable even when Claude runs with umask 077 (the chat got a PermissionError once)")
     ok(len(_hk.clip("x" * 50000)) < 20100 and _hk.clip({"a": ["y" * 30000]})["a"][0].endswith("[cut]"), "the hook cuts huge tool outputs before they are written")
 
     # ---------- the chat interface's server side: hook events + transcript copy -> chat events; messages / answers go to the root helper ----------
@@ -3012,6 +3017,10 @@ with app.app_context():
     c.post(f"/projects/{_chp.id}/chat/poll") ; _ping = os.path.join(_port_dir, "ping"); os.utime(_ping, None)
     c.post(f"/projects/{_chp.id}/chat/leave")
     ok(os.path.getmtime(_ping) == 0, "leaving the chat view makes `ping` old at once, so a waiting permission hook gives the terminal's own dialog back")
+    os.remove(os.path.join(_port_dir, "transcript.jsonl")); os.mkdir(os.path.join(_port_dir, "transcript.jsonl")); chat_mod._FEEDS.clear()   # unreadable: a directory where the file should be
+    _jbad = _poll()
+    ok(_jbad["ok"] and "cannot read" in _jbad["problem"], "an unreadable transcript copy is reported as a problem, the poll does not fail")
+    os.rmdir(os.path.join(_port_dir, "transcript.jsonl")); open(os.path.join(_port_dir, "transcript.jsonl"), "w").close()
     os.remove(os.path.join(_port_dir, "settings.json")); chat_mod._FEEDS.clear()
     ok(_poll().get("supported") is False and c.post(f"/projects/{_chp.id}/chat/send", data={"text": "x"}).status_code == 409, "a terminal opened before the chat existed says so instead of failing")
     _tm.open_for = lambda pid: None
