@@ -59,18 +59,41 @@ def summarize(name, inp, resp):
     return "", clip(json.dumps(resp, ensure_ascii=False)[:3000]) if resp else "", "done"
 
 
+SEL_RE = re.compile(r"^\s*[❯>]\s+(\S.*?)\s*$")
+
+
 def parse_dialog(text):
-    """A menu on Claude's screen that no hook reported (first-run notices, /model confirm...): {"title", "options": [{"key", "label"}]} or None."""
-    lines = [l.rstrip() for l in str(text or "").splitlines() if l.strip()]
-    tail = lines[-22:]
-    if not DIALOG_RE.search("\n".join(tail)):
+    """A menu on Claude's screen that no hook reported (first-run notices, /model confirm, "this session belongs to another account"):
+    {"title", "options": [{"key", "label"}], "kind": "keys" | "menu", "selected": n}. Numbered options are answered with their digit ("keys");
+    an un-numbered list (the highlighted line starts with ❯) is answered with Up / Down presses and Enter ("menu", key "m<index>"). Or None."""
+    raw = [l.rstrip() for l in str(text or "").splitlines()]
+    while raw and not raw[-1].strip():
+        raw.pop()
+    tail = raw[-26:]
+    if not DIALOG_RE.search("\n".join(l for l in tail if l.strip())):
         return None
-    opts = [{"key": m.group(1), "label": m.group(2)} for m in (OPT_RE.match(l) for l in tail) if m]
-    if not opts:
-        return None
-    first = next(i for i, l in enumerate(tail) if OPT_RE.match(l))
-    title = [re.sub(r"[─╌━│]+", "", l).strip() for l in tail[max(0, first - 4):first]]
-    return {"title": " ".join(t for t in title if t)[:300], "options": opts[:9]}
+    lines = [l for l in tail if l.strip()]
+    opts = [{"key": m.group(1), "label": m.group(2)} for m in (OPT_RE.match(l) for l in lines[-22:]) if m]
+    if opts:
+        first = next(i for i, l in enumerate(lines[-22:]) if OPT_RE.match(l))
+        title = [re.sub(r"[─╌━│]+", "", l).strip() for l in lines[-22:][max(0, first - 4):first]]
+        return {"title": " ".join(t for t in title if t)[:300], "options": opts[:9], "kind": "keys", "selected": 0}
+    # un-numbered menu: blocks are separated by blank lines; the block that holds the highlighted line is the option list
+    blocks, cur = [], []
+    for l in tail + [""]:
+        if l.strip():
+            cur.append(l)
+        elif cur:
+            blocks.append(cur)
+            cur = []
+    for bi, blk in enumerate(blocks):
+        sel = next((i for i, l in enumerate(blk) if SEL_RE.match(l)), None)
+        if sel is None or len(blk) < 2 or any(re.search(r"enter to|esc to", l, re.I) for l in blk):
+            continue
+        options = [{"key": f"m{i}", "label": (SEL_RE.match(l).group(1) if SEL_RE.match(l) else l.strip())} for i, l in enumerate(blk)]
+        title = " ".join(re.sub(r"[─╌━│]+", "", l).strip() for b in blocks[max(0, bi - 2):bi] for l in b if re.search(r"[A-Za-z]{3}", l))
+        return {"title": title[:300], "options": options[:9], "kind": "menu", "selected": sel}
+    return None
 
 
 class Feed:
@@ -95,6 +118,22 @@ class Feed:
         self.sid = None
         self.pane = {"at": 0.0, "dialog": None, "working": False, "label": ""}
         self.problem = ""
+        self.history = None                # chat events of the conversation that was in the session before the terminal opened
+
+    def load_history(self):
+        """Once per session: what the conversation already contained (root reads the transcript; see `aidash-term chat-history`)."""
+        if self.history is not None:
+            return self.history
+        self.history = []
+        rc, out = terminal.run_helper_input(["chat-history", str(self.port)], "")
+        if rc == 0:
+            try:
+                data = json.loads(out)
+                if isinstance(data, list):
+                    self.history = [x for x in data if isinstance(x, dict) and x.get("type") in ("user", "assistant", "tool", "note")][:300]
+            except ValueError:
+                pass
+        return self.history
 
     def available(self):
         return os.path.isfile(os.path.join(self.dir, "settings.json")) and os.path.exists(os.path.join(self.dir, "events.jsonl"))
@@ -172,7 +211,8 @@ class Feed:
     def _resolved(self, rid, o, state, how="terminal"):
         if o["kind"] == "question":
             return {"type": "question", "id": rid, "state": "done", "questions": o["questions"], "answers": o.get("answers") or {}}
-        return {"type": "permission", "id": rid, "state": state, "tool": o["tool"], "input": o["input"], "description": o["description"], "via": how}
+        return {"type": "permission", "id": rid, "state": state, "tool": o["tool"], "input": o["input"], "description": o["description"], "via": how,
+                "auto": bool(o.get("auto")), "canAuto": False}
 
     def _transcript(self, r):
         k = r.get("k")
@@ -233,8 +273,9 @@ class Feed:
                 desc = "Claude has a plan. Approve it to let Claude start working?" if name == "ExitPlanMode" else f"Claude wants to use {name}."
                 if name == "ExitPlanMode":
                     self._emit({"type": "assistant", "id": "plan" + rid, "text": str(inp.get("plan") or "")[:20000]})
-                self.open[rid] = {"kind": "permission", "tool": name, "input": inp, "description": desc}
-                self._emit({"type": "permission", "id": rid, "state": "wait", "tool": name, "input": inp, "description": desc})
+                can_auto = name != "ExitPlanMode" and (self.meta.get("mode") or "auto") != "auto"     # the TUI's own option 3: "Yes, and switch to auto mode"
+                self.open[rid] = {"kind": "permission", "tool": name, "input": inp, "description": desc, "canAuto": can_auto}
+                self._emit({"type": "permission", "id": rid, "state": "wait", "tool": name, "input": inp, "description": desc, "canAuto": can_auto})
             self._status("wait", "Waiting for you", t)
         elif ev == "Stop":
             self._close_open()
@@ -248,11 +289,11 @@ class Feed:
             self._status("ended", t=t)
 
     # ---- answers from the chat ----
-    def answered(self, rid, behavior, answers=None):
+    def answered(self, rid, behavior, answers=None, auto=False):
         o = self.open.pop(rid, None)
         if o is None:
             return False
-        o["answers"] = answers or {}
+        o["answers"], o["auto"] = answers or {}, auto
         self._emit(self._resolved(rid, o, "allowed" if behavior == "allow" else "denied", "chat"))
         self._status("working", "Working")
         return True

@@ -36,7 +36,7 @@
     todos = [{ content: "Make the heading bigger", status: "completed" }, { content: "Run the build", status: "in_progress" }, { content: "Report back", status: "pending" }];
     chat.push({ type: "tool", id: "td", name: "TodoWrite", input: { todos: todos } }); await wait(700); if (!alive()) return;
     chat.setStatus({ state: "wait", label: "Waiting for your OK", since: Date.now() });
-    var ans = await ask("p1", { type: "permission", tool: "Bash", description: "Claude wants to run the production build to check the change.", input: { command: "npm run build" }, state: "wait" });
+    var ans = await ask("p1", { type: "permission", tool: "Bash", description: "Claude wants to run the production build to check the change.", input: { command: "npm run build" }, state: "wait", canAuto: true });
     if (!alive()) return;
     if (ans.behavior === "deny") {
       chat.setStatus({ state: "working", label: "Thinking", since: Date.now() }); await wait(600);

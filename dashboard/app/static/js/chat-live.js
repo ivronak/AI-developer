@@ -31,20 +31,22 @@
     if (j.supported === false) { say("This terminal was opened before the chat existed. Close it and open it again (Close, then Open terminal).", true); running = false; return; }
     say(j.problem || "", !!j.problem);
     if (j.reset) { chat.list.innerHTML = ""; chat.nodes = {}; chat.showEmpty(); pending = []; lastStatus = ""; lastMeta = ""; }
-    epoch = j.epoch; (j.events || []).forEach(apply); after = j.seq;
+    epoch = j.epoch;
+    if (j.reset && j.history && j.history.length) { j.history.forEach(function (h, i) { chat.push(Object.assign({}, h, { id: "h" + i })); }); chat.push({ type: "note", id: "h-end", text: "Earlier messages are above" }); }
+    (j.events || []).forEach(apply); after = j.seq;
     var sig = JSON.stringify([j.status.state, j.status.label, j.status.since]);
     if (sig !== lastStatus) { lastStatus = sig; chat.setStatus(j.status.state === "ended" ? { state: "idle" } : j.status); }
     var ms = JSON.stringify(j.meta);
     if (ms !== lastMeta) { lastMeta = ms; chat.setMeta({ model: modelId(j.meta.model), effort: j.meta.effort, mode: j.meta.mode, ctx: j.meta.ctx }); }
     chat.setDialog(j.dialog || null);
   }
-  var slow = false;
+  var slow = false, fails = 0;
   function tick() {
     if (!running || busy) return;
     if (document.hidden) { timer = setTimeout(tick, 1000); return; }          // a hidden page must not keep the chat "open" for the permission hooks
     busy = true;
     fetch(cfg.poll + "?after=" + after + "&epoch=" + encodeURIComponent(epoch), { credentials: "same-origin" })
-      .then(function (r) { return r.json(); }).then(handle).catch(function () { say("Lost the connection to the dashboard. Trying again…", true); })
+      .then(function (r) { return r.json(); }).then(function (j) { fails = 0; handle(j); }).catch(function () { if (++fails >= 2) say("Lost the connection to the dashboard. Trying again…", true); })
       .then(function () { busy = false; if (running) timer = setTimeout(tick, slow ? 3000 : 450); });
   }
 
@@ -58,7 +60,7 @@
   function send(text, files, names) {
     var id = "p" + (++seqN), shown = text;
     chat.push({ type: "user", id: id, text: text, files: names });
-    pending.push({ id: id, text: text }); chat.setStatus({ state: "working", label: "Sending", since: Date.now() });
+    pending.push({ id: id, text: text }); chat.setStatus({ state: "working", label: "Sending", since: Date.now() }); lastStatus = "";      // the next poll's status replaces "Sending"
     var go = files && files.length ? upload(files) : Promise.resolve([]);
     go.then(function (paths) {
       var full = (paths.length ? paths.join(" ") + " " : "") + text;
@@ -82,7 +84,7 @@
       models: MODELS, efforts: EFFORTS, modes: MODES, commands: CMDS,
       onSend: send,
       onStop: function () { post(cfg.stop); },
-      onKey: function (k) { post(cfg.key, { key: k }).then(function (j) { if (!j.httpOk) chat.push({ type: "note", id: "k" + Date.now(), text: j.error || "That key was not accepted." }); }); },
+      onKey: function (k) { (k.charAt(0) === "m" ? post(cfg.choose, { index: parseInt(k.slice(1), 10) }) : post(cfg.key, { key: k })).then(function (j) { if (!j.httpOk) chat.push({ type: "note", id: "k" + Date.now(), text: j.error || "That key was not accepted." }); }); },
       onAnswer: function (id, payload) {
         post(cfg.answer, Object.assign({ id: id }, payload)).then(function (j) {
           if (!j.httpOk) { chat.push({ type: "note", id: "a" + Date.now(), text: j.error || "The answer was not accepted." }); after = 0; epoch = ""; }
@@ -102,7 +104,7 @@
   window.cxLive = {
     start: function () {
       var box = document.getElementById("tchat"); if (!box || running) return;
-      if (!cfg) { cfg = { poll: box.dataset.poll, send: box.dataset.send, stop: box.dataset.stop, key: box.dataset.key, answer: box.dataset.answer, meta: box.dataset.meta, leave: box.dataset.leave, upload: box.dataset.upload, csrf: box.dataset.csrf }; note = document.getElementById("tchat-note"); build(); }
+      if (!cfg) { cfg = { poll: box.dataset.poll, send: box.dataset.send, stop: box.dataset.stop, key: box.dataset.key, choose: box.dataset.choose, answer: box.dataset.answer, meta: box.dataset.meta, leave: box.dataset.leave, upload: box.dataset.upload, csrf: box.dataset.csrf }; note = document.getElementById("tchat-note"); build(); }
       running = true; clearTimeout(timer); tick();
     },
     stop: function () { if (!running) return; running = false; clearTimeout(timer); post(cfg.leave); },

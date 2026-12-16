@@ -16,6 +16,7 @@ Commands (run through sudo by the dashboard user, or by the owner in a root shel
   chat-send PORT          (text on stdin) type a message into that terminal's Claude, refused while a dialog is open
   chat-key PORT KEY       Escape / BTab / Enter / Up / Down / Tab / 1-9 (stop, mode, dialog fallback)
   chat-decide PORT RID    (JSON on stdin) answer a permission request / question the hook is waiting for
+  chat-history PORT       the conversation that was in the session before this terminal opened, as JSON (root reads the transcript)
   chat-pane PORT          print the visible text of the terminal's screen (read only; also brings the readable transcript copy up to date)
 Every argument is checked here again — the dashboard's checks are not trusted."""
 import glob
@@ -360,16 +361,31 @@ def cmd_chat_decide(a):
     print("decided")
 
 
+def _hook_module():
+    import importlib.machinery, importlib.util
+    ld = importlib.machinery.SourceFileLoader("aidash_chat_hook", HOOK)
+    hk = importlib.util.module_from_spec(importlib.util.spec_from_loader("aidash_chat_hook", ld))
+    ld.exec_module(hk)
+    return hk
+
+
+def cmd_chat_history(a):
+    if len(a) != 1:
+        die("chat-history PORT")
+    port = chat_port(a[0])
+    try:
+        out = json.dumps(_hook_module().history(chat_dir(port)), ensure_ascii=False)
+    except Exception:
+        out = "[]"
+    print(out[:900000] if len(out) <= 900000 else "[]")
+
+
 def cmd_chat_pane(a):
     if len(a) != 1:
         die("chat-pane PORT")
     port = chat_port(a[0])
     try:                                                    # Esc fires no hook: bring the readable transcript copy up to date here too
-        import importlib.machinery, importlib.util
-        ld = importlib.machinery.SourceFileLoader("aidash_chat_hook", HOOK)
-        hk = importlib.util.module_from_spec(importlib.util.spec_from_loader("aidash_chat_hook", ld))
-        ld.exec_module(hk)
-        hk.sync_transcript(chat_dir(port))
+        _hook_module().sync_transcript(chat_dir(port))
     except Exception:
         pass
     print(pane_text(port)[-20000:])
@@ -498,7 +514,7 @@ def main():
         die(__doc__.splitlines()[0])
     op, args = sys.argv[1], sys.argv[2:]
     {"start": cmd_start, "allow": cmd_allow, "stop": cmd_stop, "after": cmd_after, "run": cmd_run, "chat-send": cmd_chat_send, "chat-key": cmd_chat_key,
-     "chat-decide": cmd_chat_decide, "chat-pane": cmd_chat_pane}.get(op, lambda _a: die("unknown command"))(args)
+     "chat-decide": cmd_chat_decide, "chat-pane": cmd_chat_pane, "chat-history": cmd_chat_history}.get(op, lambda _a: die("unknown command"))(args)
 
 
 if __name__ == "__main__":

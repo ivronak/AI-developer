@@ -138,7 +138,7 @@
 </style>
 {% if s %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css', v=3) }}">
-<script src="{{ url_for('static', filename='js/chat.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/chat-live.js', v=1) }}" defer></script>
+<script src="{{ url_for('static', filename='js/chat.js', v=3) }}" defer></script><script src="{{ url_for('static', filename='js/chat-live.js', v=4) }}" defer></script>
 <div class="tpanel" id="tpanel">
   <div class="tbar">
     <button type="button" class="tb tmin" id="tmin" title="Minimize: keep Claude running, go back to the page" aria-label="Minimize the terminal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><span class="lbl">Minimize</span></button>
@@ -184,7 +184,7 @@
     <iframe id="tframe" src="{{ src }}" title="Claude terminal" allow="clipboard-read; clipboard-write"></iframe>
   </div>
   <div class="tchat" id="tchat" hidden data-poll="{{ url_for('chat.poll', project_id=p.id) }}" data-send="{{ url_for('chat.send', project_id=p.id) }}" data-stop="{{ url_for('chat.stop', project_id=p.id) }}"
-       data-key="{{ url_for('chat.key', project_id=p.id) }}" data-answer="{{ url_for('chat.answer', project_id=p.id) }}" data-meta="{{ url_for('chat.meta', project_id=p.id) }}"
+       data-key="{{ url_for('chat.key', project_id=p.id) }}" data-choose="{{ url_for('chat.choose', project_id=p.id) }}" data-answer="{{ url_for('chat.answer', project_id=p.id) }}" data-meta="{{ url_for('chat.meta', project_id=p.id) }}"
        data-leave="{{ url_for('chat.leave', project_id=p.id) }}" data-upload="{{ url_for('terminal.upload', project_id=p.id) }}" data-csrf="{{ csrf_token() }}">
     <div class="tchat-note" id="tchat-note" hidden></div>
     <div class="tchat-in"><div id="cx-root"></div></div>

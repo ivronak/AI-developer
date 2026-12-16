@@ -2942,6 +2942,7 @@ with app.app_context():
     def _fake_helper(args, data="", timeout=30):
         _calls.append((list(args), data))
         if args[0] == "chat-pane": return 0, _pane["text"]
+        if args[0] == "chat-history": return 0, json.dumps([{"type": "user", "text": "earlier question"}, {"type": "assistant", "text": "earlier answer"}, {"type": "tool", "name": "Bash", "input": {"command": "ls"}, "status": "done", "summary": "ok", "output": "a"}])
         if args[0] == "chat-send" and _pane["rc"] == 3: return 3, "Claude is waiting in a dialog; answer it first"
         return 0, "sent"
     _tm.run_helper_input = _fake_helper
@@ -2958,6 +2959,8 @@ with app.app_context():
     j = _poll()
     kinds = [(e["type"], e.get("state") or e.get("status")) for e in j["events"]]
     ok(j["supported"] and kinds == [("user", None), ("tool", "run"), ("permission", "wait")] and j["status"]["state"] == "wait", "chat poll: a prompt, a running tool and a permission request become user / tool / permission events and the status 'waiting'")
+    ok([h["type"] for h in j["history"]] == ["user", "assistant", "tool"] and j["reset"], "the first poll of a session also brings the conversation that was already in it (history)")
+    ok([e for e in j["events"] if e["type"] == "permission"][0]["canAuto"], "in 'ask each time' mode a permission card offers 'Allow & use Auto mode'")
     ok(j["meta"]["model"] == "claude-sonnet-5-5" and j["meta"]["mode"] == "default", "chat poll: model and permission mode come from the hook payloads")
     ok(os.path.exists(os.path.join(_port_dir, "ping")), "chat poll touches the ping file (that is what makes the hooks wait for the chat)")
     r = c.post(f"/projects/{_chp.id}/chat/answer", json={"id": "1000000000000000001", "behavior": "allow"})
@@ -2969,6 +2972,7 @@ with app.app_context():
     _tr({"k": "usage", "t": 4.6, "used": 50000})
     _ev("Stop", 5, {"last_assistant_message": "Done, it printed hi.", "permission_mode": "default", "effort": {"level": "high"}, "context_window": {"context_window_size": 200000}})
     j2 = _poll(after=j["seq"], epoch=j["epoch"])
+    ok(j2["history"] == [] and not j2["reset"], "later polls do not repeat the history")
     k2 = [(e["type"], e["id"][:1]) for e in j2["events"]]
     ok([e for e in j2["events"] if e["type"] == "permission"][0]["state"] == "allowed", "the answered permission card is marked allowed")
     tool_done = [e for e in j2["events"] if e["type"] == "tool"][-1]
@@ -2989,6 +2993,13 @@ with app.app_context():
     _poll(after=j3["seq"], epoch=j3["epoch"])
     c.post(f"/projects/{_chp.id}/chat/answer", json={"id": "1000000000000000003", "behavior": "deny"})
     ok(json.loads([d for a, d in _calls if a[0] == "chat-decide"][-1])["behavior"] == "deny", "deny sends a deny decision")
+    # "Allow & use Auto mode": allow the request and press shift+tab until Auto (ask each time -> auto = 3 presses)
+    _ev("PermissionRequest", 7.5, {"tool_name": "Bash", "tool_input": {"command": "make"}, "permission_mode": "default"}, rid="1000000000000000004")
+    _poll(); _n0 = len(_calls)
+    c.post(f"/projects/{_chp.id}/chat/answer", json={"id": "1000000000000000004", "behavior": "allow", "autoMode": True})
+    _after = _calls[_n0:]
+    ok([a[0][0:3] for a in _after if a[0][0] == "chat-key"] == [["chat-key", "7681", "BTab"]] * 3 and json.loads([d for a, d in _after if a[0] == "chat-decide"][0]) == {"behavior": "allow"}, "'Allow & use Auto mode' sends allow, then three shift+tab presses")
+    ok(any(e.get("auto") for e in _poll()["events"] if e["type"] == "permission"), "the card then says it switched to Auto mode")
     # typing into the terminal
     ok(c.post(f"/projects/{_chp.id}/chat/send", data={"text": "hello Claude"}).status_code == 200 and _calls[-1] == (["chat-send", "7681"], "hello Claude"), "a chat message is typed into the terminal through chat-send")
     _pane["rc"] = 3
@@ -3006,6 +3017,15 @@ with app.app_context():
     chat_mod.feed_for(7681).look(force=True)
     _jd = _poll()
     ok(_jd["dialog"] and [o["key"] for o in _jd["dialog"]["options"]] == ["1", "2"] and "auto-copies" in _jd["dialog"]["title"], "a menu that only shows on the screen becomes a dialog card with its numbered options")
+    _acct = "● Cooked for 2s\n────\n\n This session belongs to another account\n\n Started as    another account\n Logged in as  me@example.com\n\n ❯ Exit Claude Code\n   Change login\n   Copy to me@example.com and continue\n\n enter to confirm · esc to exit\n"
+    _pd = chat_mod.parse_dialog(_acct)
+    ok(_pd and _pd["kind"] == "menu" and [o["label"] for o in _pd["options"]] == ["Exit Claude Code", "Change login", "Copy to me@example.com and continue"] and _pd["selected"] == 0 and "belongs to another account" in _pd["title"],
+       "an un-numbered menu (this session belongs to another account) is parsed into its entries with the highlighted one")
+    _pane["text"] = _acct; chat_mod.feed_for(7681).look(force=True); _n1 = len(_calls)
+    c.post(f"/projects/{_chp.id}/chat/choose", json={"index": 2})
+    ok([a[0][2] for a in _calls[_n1:] if a[0][0] == "chat-key"] == ["Down", "Down", "Enter"], "choosing the third entry presses Down, Down, Enter")
+    ok(c.post(f"/projects/{_chp.id}/chat/choose", json={"index": 1}).status_code == 409, "a menu that is gone cannot be chosen from")
+    _pane["text"] = "❯ \n"; chat_mod.feed_for(7681).look(force=True)
     # Esc: no Stop hook — the transcript copy says "interrupted"
     _pane["text"] = "❯ \n"
     _ev("UserPromptSubmit", 20, {"prompt": "long job", "permission_mode": "default"})

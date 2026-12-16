@@ -107,6 +107,72 @@ def sync_transcript(d, path=None):
         return
 
 
+def _first_text(c):
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return "\n".join(str(b.get("text") or "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+    return ""
+
+
+def history(d, limit=120):
+    """The conversation that was already in the session when this terminal opened (a resumed session), as chat events — everything in the
+    transcript older than the first hook event. user / assistant text and tool rows (with a short result). Root reads the transcript; the
+    dashboard only gets this JSON through `aidash-term chat-history`."""
+    try:
+        st = json.load(open(os.path.join(d, "tr.state")))
+        path = os.path.realpath(st["path"])
+        if not path.startswith(TRANSCRIPT_ROOTS) or not os.path.isfile(path):
+            return []
+        with open(os.path.join(d, "events.jsonl")) as f:
+            cutoff = float(json.loads(f.readline()).get("t") or 0) - 0.5
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        f.seek(max(0, size - 3_000_000))
+        raw = f.read()
+    lines = raw.splitlines()[1:] if size > 3_000_000 else raw.splitlines()
+    items, tools = [], {}
+    for ln in lines:
+        try:
+            e = json.loads(ln)
+        except ValueError:
+            continue
+        if _ts(e.get("timestamp") or "") >= cutoff:
+            continue
+        m = e.get("message") or {}
+        c = m.get("content")
+        if e.get("type") == "user" and not e.get("isMeta"):
+            if isinstance(c, list):
+                for b in c:
+                    if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in tools:
+                        it = tools[b["tool_use_id"]]
+                        out = _first_text(b.get("content")) if not isinstance(b.get("content"), str) else b["content"]
+                        it["status"] = "error" if b.get("is_error") else "done"
+                        it["output"] = str(out)[:2000]
+                        it["summary"] = (str(out).strip().splitlines() or [""])[0][:90]
+            txt = _first_text(c).strip()
+            if txt.startswith("[Request interrupted"):
+                items.append({"type": "note", "text": "Interrupted"})
+            elif txt and not txt.startswith("<"):
+                items.append({"type": "user", "text": txt[:6000]})
+        elif e.get("type") == "assistant" and isinstance(c, list):
+            for b in c:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "text" and str(b.get("text") or "").strip():
+                    items.append({"type": "assistant", "text": str(b["text"])[:20000]})
+                elif b.get("type") == "tool_use" and b.get("name") not in ("ToolSearch", "AskUserQuestion", "ExitPlanMode"):
+                    it = {"type": "tool", "name": b["name"], "input": clip(b.get("input") or {}), "status": "done", "summary": "", "output": ""}
+                    tools[b.get("id")] = it
+                    items.append(it)
+    items = items[-limit:]
+    for i, it in enumerate(items):
+        it["id"] = f"h{i}"
+    return items
+
+
 def chat_open(d):
     try:
         st = os.stat(os.path.join(d, "ping"), follow_symlinks=False)

@@ -186,8 +186,8 @@
     var body = name === "Bash" ? '<code class="cx-cmd">' + esc(inp.command || "") + "</code>" : '<div class="cx-diff-f" style="border:1px solid var(--line);border-radius:10px">' + esc(toolArg(name, inp)) + "</div>";
     var wait = (ev.state || "wait") === "wait";
     n.innerHTML = '<div class="cx-dot"><i></i></div><div class="cx-card"><div class="cx-card-h">' + svg("shield") + (wait ? "Claude needs your permission" : "Permission") + "</div><p>" + esc(ev.description || ("Claude wants to use " + name + ".")) + "</p>" + body +
-      (wait ? '<div class="cx-acts"><button type="button" class="cx-btn primary" data-perm="allow">Allow</button>' + (ev.canAlways ? '<button type="button" class="cx-btn" data-perm="always">Always allow</button>' : "") + '<button type="button" class="cx-btn danger" data-perm="deny">Deny</button></div>'
-            : '<div class="cx-done ' + (ev.state === "denied" ? "no" : "ok") + '">' + svg(ev.state === "denied" ? "x" : "check") + (ev.state === "denied" ? "Denied" : (ev.always ? "Allowed, and not asked again" : "Allowed")) + "</div>") + "</div>";
+      (wait ? '<div class="cx-acts"><button type="button" class="cx-btn primary" data-perm="allow">Allow</button>' + (ev.canAuto ? '<button type="button" class="cx-btn" data-perm="auto">Allow &amp; use Auto mode</button>' : "") + '<button type="button" class="cx-btn danger" data-perm="deny">Deny</button></div>'
+            : '<div class="cx-done ' + (ev.state === "denied" ? "no" : "ok") + '">' + svg(ev.state === "denied" ? "x" : "check") + (ev.state === "denied" ? "Denied" : (ev.auto ? "Allowed, and switched to Auto mode" : "Allowed")) + "</div>") + "</div>";
     n.dataset.id = ev.id; return n;
   };
   P.rAsk = function (ev, n) {
@@ -233,9 +233,9 @@
     if ((b = t.closest("[data-copy]"))) { var code = b.closest(".cx-pre").querySelector("code").textContent; try { navigator.clipboard.writeText(code); } catch (x) {} b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); return; }
     if ((b = t.closest("[data-perm]"))) {
       var card = b.closest(".cx-perm"), id = card.dataset.id, kind = b.getAttribute("data-perm"), ev = { id: id, type: "permission" };
-      var old = this.nodes[id]; var tool = old && old._ev; ev = Object.assign({}, tool || {}, { id: id, type: "permission", state: kind === "deny" ? "denied" : "allowed", always: kind === "always" });
+      var old = this.nodes[id]; var tool = old && old._ev; ev = Object.assign({}, tool || {}, { id: id, type: "permission", state: kind === "deny" ? "denied" : "allowed", auto: kind === "auto" });
       this.push(ev); this.nodes[id]._ev = ev;
-      if (this.opts.onAnswer) this.opts.onAnswer(id, { behavior: kind === "deny" ? "deny" : "allow", always: kind === "always" });
+      if (this.opts.onAnswer) this.opts.onAnswer(id, { behavior: kind === "deny" ? "deny" : "allow", autoMode: kind === "auto" });
       return;
     }
     if ((b = t.closest("[data-ask]"))) {
@@ -264,6 +264,7 @@
     this.send.setAttribute("aria-label", this.state === "working" ? "Stop" : "Send"); this.updateSend();
     if (!on) return;
     this.since = s.since || Date.now(); var t = this.root.querySelector("#cx-status-t");
+    this.root.querySelector("#cx-stop-link").style.visibility = s.label === "Sending" ? "hidden" : "";
     var draw = function () { var sec = Math.max(0, Math.round((Date.now() - self.since) / 1000)); t.innerHTML = "<b>" + esc(s.label || (self.state === "wait" ? "Waiting for you" : "Working")) + "…</b> (" + sec + "s" + (self.state === "working" ? " · esc to interrupt" : "") + ")"; };
     draw(); this.timer = setInterval(draw, 1000);
   };
