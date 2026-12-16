@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=2) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/project.js') }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=1) }}" defer></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=4) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/project.js') }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=3) }}" defer></script>{% endblock %}
 {% macro pill(c) %}{% set si = status_info(c) %}<span class="pill{% if si[1] %} pill-{{ si[1] }}{% endif %}">{{ si[0] }}</span>{% endmacro %}
 {% block content %}
 {% set owner = current_user.is_owner %}
@@ -295,8 +295,73 @@
       <div class="cn-pick" id="cn-pick" hidden></div>
     </section>
     <details class="adv" id="set-advanced">
-      <summary><span>Advanced</span><small>Name, client, GitHub repo, folder and database by hand, memory, logo</small></summary>
+      <summary><span>Advanced</span><small>{% if hide_old %}Name, address, folder, database, memory, logo{% else %}Name, client, GitHub repo, folder and database by hand, memory, logo{% endif %}</small></summary>
       <div class="adv-body">
+    {% if hide_old %}
+    <div class="pf-logo">
+      <span class="pav lg">{{ pav_inner(p) }}</span>
+      <div class="pf-logo-t"><strong>Logo</strong><small>{% if p.logo_file %}{{ "Uploaded by you" if p.logo_source == "manual" else "Taken from the live site" }}{% else %}None yet. The dashboard looks for it on the live site.{% endif %}</small></div>
+      <div class="pf-logo-a">
+        <form method="post" action="{{ url_for('projects.logo_set', project_id=p.id) }}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="upload">
+          <label class="btn btn-sm" for="logo-file">Upload</label>
+          <input id="logo-file" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onchange="this.form.submit()">
+        </form>
+        <form method="post" action="{{ url_for('projects.logo_set', project_id=p.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="refresh">
+          <button class="btn btn-sm" type="submit" title="Look for the logo on the live site{{ ' (replaces your upload)' if p.logo_source == 'manual' else '' }}"{% if p.logo_source == 'manual' %} name="force" value="1"{% endif %}>Find on site</button>
+        </form>
+        {% if p.logo_file %}<form method="post" action="{{ url_for('projects.logo_set', project_id=p.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="remove">
+          <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+        </form>{% endif %}
+      </div>
+    </div>
+    <form class="pf card" id="project-memory" method="post" action="{{ url_for('projects.save_project', project_id=p.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <section class="pf-sec">
+        <h3>Project</h3>
+        <div class="pf-grid">
+          <div class="field"><label for="d-name">Name</label><input id="d-name" name="name" value="{{ p.name }}" required></div>
+          <div class="field"><label for="d-client">Client <span class="hint">optional</span></label><input id="d-client" name="client" value="{{ '' if p.client_name == 'Not set yet' else p.client_name }}" placeholder="Who is it for?"></div>
+          <div class="field pf-wide"><label for="d-repo">GitHub repo</label><input id="d-repo" name="repo" class="mono" value="{{ p.github_repo or '' }}" placeholder="owner/repo"></div>
+        </div>
+        <label class="sw"><input type="checkbox" name="active" value="1"{% if p.is_active %} checked{% endif %}><span class="sw-track" aria-hidden="true"></span><span class="sw-t"><strong>Active project</strong><small>Turn off for a project that is paused or finished.</small></span></label>
+        <label class="sw"><input type="checkbox" name="watch" value="1"{% if p.monitor_enabled %} checked{% endif %}><span class="sw-track" aria-hidden="true"></span><span class="sw-t"><strong>Watch the live site</strong><small>Checks the address every 5 minutes and alerts on Telegram if it goes down.</small></span></label>
+      </section>
+      <section class="pf-sec">
+        <h3>Live site{% if connected %}<small>found on the server, change only if it is wrong</small>{% endif %}</h3>
+        <div class="pf-grid">
+          {% set cur = "cpanel" if p.host_type == "cpanel" else ("s:" ~ live.server_id if live and live.server_id else ("keep" if live and live.server_host else "")) %}
+          <div class="field"><label for="d-live">Address</label><input id="d-live" name="live_url" value="{{ live.url if live else '' }}" placeholder="https://client-site.com"></div>
+          <div class="field"><label for="d-server">Server</label><select id="d-server" name="server">
+            <option value=""{% if cur == "" %} selected{% endif %}>Not set</option>
+            {% for s in servers %}<option value="s:{{ s.id }}"{% if cur == "s:" ~ s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}
+            <option value="cpanel"{% if cur == "cpanel" %} selected{% endif %}>cPanel</option>
+            {% if cur == "keep" %}<option value="keep" selected>{{ live.server_host }} (not in the list)</option>{% endif %}</select></div>
+          <div class="field pf-wide"><label for="live-path">Folder on the server</label><input id="live-path" name="live_path" class="mono" value="{{ live.deploy_path if live and live.deploy_path else '' }}" placeholder="/home/site.com/public_html"></div>
+          <div class="field"><label for="live-db">Database</label><input id="live-db" name="live_db" class="mono" value="{{ live.db_name if live and live.db_name else '' }}" placeholder="name, or sqlite:database/db.sqlite"></div>
+          <div class="field"><label for="db-engine">Database type</label><select id="db-engine" name="db_engine">
+            <option value="mysql"{% if p.db_engine not in ("postgres", "sqlite") %} selected{% endif %}>MySQL / MariaDB</option>
+            <option value="postgres"{% if p.db_engine == "postgres" %} selected{% endif %}>PostgreSQL</option>
+            <option value="sqlite"{% if p.db_engine == "sqlite" %} selected{% endif %}>SQLite</option></select></div>
+        </div>
+        <p class="hint">The database password stays on the server. The dashboard never stores it.</p>
+      </section>
+      <section class="pf-sec">
+        <h3>Claude memory<small>what Claude remembers about this project</small></h3>
+        <div class="seg" role="radiogroup" aria-label="Project memory">
+          <label><input type="radio" name="mode" value="auto"{% if p.memory_mode != "files" %} checked{% endif %}><div><strong>Claude manages it</strong><span>Uses the md files the repo already has (CLAUDE.md and similar).</span></div></label>
+          <label><input type="radio" name="mode" value="files"{% if p.memory_mode == "files" %} checked{% endif %}><div><strong>I pick the files</strong><span>Choose the md files Claude reads first.</span></div></label>
+        </div>
+        <div id="memory-picker" data-url="{{ url_for('projects.memory_files', project_id=p.id) }}" data-chosen="{{ p.memory_files|tojson|forceescape }}" hidden>
+          <p class="hint" id="memory-status">Loading the repo's files…</p>
+          <div id="memory-list" class="field"></div>
+        </div>
+      </section>
+      <div class="pf-bar"><button class="btn btn-primary" type="submit" id="pf-save">Save settings</button></div>
+    </form>
+    {% else %}
     <details class="card set" id="set-details">
       <summary class="set-sum"><span class="h-ic" style="--h:{{ hue(p) }}">{{ icon('activity') }}</span><span class="set-t"><strong>Project details</strong><small>Name, client, addresses and the GitHub repo</small></span>{% if p.is_active %}<span class="pill pill-ok">Active</span>{% else %}<span class="pill pill-muted">Dormant</span>{% endif %}</summary>
       <div class="set-body">
@@ -430,6 +495,7 @@
       <div><button class="btn btn-primary" type="submit">Save servers &amp; deploy</button></div>
     </form>
       </div></details>
+    {% endif %}
     {% endif %}
       </div>
     </details>

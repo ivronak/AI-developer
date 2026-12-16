@@ -815,6 +815,80 @@ def auto_setup(project_id):
     return jsonify(done=True, server=server.name, site=autosetup.summary(site), reason=site["why"] or "chosen by you")
 
 
+@bp.post("/projects/<int:project_id>/project-settings")
+@login_required
+@owner_required
+def save_project(project_id):
+    """ONE form for everything the owner may still change by hand (owner 2026-12-16): name, client, repo, active / watch, live address,
+    server, folder, database and its type, and how Claude keeps the project memory. Everything but the name is optional; a field that is
+    not in the form (tech, beta) is left untouched. Only the dashboard's own database is written."""
+    from app import project_notes
+    from app.models import Server
+    p = project_or_404(project_id)
+    f = request.form
+    back = redirect(url_for("projects.detail", project_id=p.id) + "#settings")
+
+    def bad(msg):
+        db.session.rollback()
+        flash(msg, "bad")
+        return back
+
+    name = (f.get("name") or "").strip()
+    client = (f.get("client") or "").strip() or "Not set yet"
+    repo = (f.get("repo") or "").strip().strip("/")
+    live_url = _url(f.get("live_url"))
+    path = (f.get("live_path") or "").strip().rstrip("/")
+    dbn = (f.get("live_db") or "").strip()
+    pick = f.get("server") or ""
+    if not name:
+        return bad("Enter the project name.")
+    if repo and repo.count("/") != 1:
+        return bad("GitHub repo looks like owner/name.")
+    if path and (not PATH_RE.match(path) or ".." in path):
+        return bad("The folder must be a full path like /home/user/site (letters, numbers, . _ - /).")
+    if dbn and (not DB_RE.match(dbn) or ".." in dbn):
+        return bad("The database must be a name (letters, numbers, _ and -) or sqlite:path/in/the/folder.db.")
+    live = p.env("live")
+    if live is not None and live.url and not live_url:
+        return bad("The live address can't be empty. Pick a server in the Server card to find it again.")
+    mode = "files" if f.get("mode") == "files" else "auto"
+    files = project_notes.memory_paths(f.getlist("files")) if mode == "files" else []
+    if mode == "files" and not files:
+        return bad("Tick at least one memory file, or choose “Claude manages it”.")
+
+    server = None
+    if pick.startswith("s:") and pick[2:].isdigit():
+        server = db.session.get(Server, int(pick[2:])) or abort(400)
+    if repo != (p.github_repo or ""):
+        p.repo_missing = False
+    p.name, p.client_name, p.github_repo = name, client, repo or None
+    p.is_active, p.monitor_enabled = f.get("active") == "1", f.get("watch") == "1"
+    p.memory_mode, p.memory_files = mode, files
+    if f.get("db_engine") in ("mysql", "postgres", "sqlite"):
+        p.db_engine = f.get("db_engine")
+    if live_url:
+        if live is None:
+            from app.betas import names
+            beta_host = names(p, server=server)["host"] if p.env("beta") is None else ""       # before a new row exists (a query would flush it without an address)
+            live = Environment(kind="live", branch=p.default_branch or "main", url=live_url)
+            p.environments.append(live)
+            if p.env("beta") is None:
+                p.environments.append(Environment(kind="beta", branch="beta", url="https://" + beta_host))
+        live.url = live_url
+        live.deploy_path, live.db_name = path or None, dbn or None
+        if server is not None:
+            live.server_id, live.server_host, p.host_type = server.id, server.name, "vps"
+        elif pick == "cpanel":
+            live.server_id, live.server_host, p.host_type = None, "cPanel", "cpanel"
+        elif pick == "":
+            live.server_id = None
+        p.needs_setup = False
+    log("Project settings", project_id=p.id, details="Project settings saved")
+    db.session.commit()
+    flash("Settings saved.", "ok")
+    return back
+
+
 @bp.post("/projects/<int:project_id>/deploy-settings")
 @login_required
 @owner_required

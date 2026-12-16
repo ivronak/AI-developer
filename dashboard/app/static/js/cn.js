@@ -45,3 +45,4 @@
   var again = document.getElementById("cn-again"); if (again) again.addEventListener("click", function () { run(again.getAttribute("data-server")); });
   var change = document.getElementById("cn-change"); if (change) change.addEventListener("click", function () { serversEl.hidden = !serversEl.hidden; });
 })();
+

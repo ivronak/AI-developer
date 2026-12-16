@@ -830,6 +830,25 @@ with app.app_context():
     remote_mod.run = _as_down
     ok("sign in" in c.post(f"/projects/{_ap2.id}/auto-setup", data={"server": str(s2.id)}).get_json()["error"], "an unreachable server is explained, nothing breaks")
     remote_mod.run = _det_keep; _mon_as.fetch = _mon_keep
+
+    # ONE settings form (owner 2026-12-16): everything the owner may still change by hand, one Save
+    _sp = f"/projects/{_ap.id}/project-settings"
+    _form = {"name": "Praman Khabar", "client": "Praman Media", "repo": "ivronak/pramanbhutkhabar", "live_url": "pramanbhutkhabar.com", "server": f"s:{s2.id}",
+             "live_path": "/home/pramanbhutkhabar.com/public_html", "live_db": "sqlite:database/database.sqlite", "db_engine": "sqlite", "active": "1", "watch": "1", "mode": "auto"}
+    ok(dv.post(_sp, data=_form).status_code == 403, "a developer cannot save the project settings")
+    _beta_url = _ap.env("beta").url
+    r = c.post(_sp, data=_form, follow_redirects=True); db.session.refresh(_ap)
+    ok(b"Settings saved" in r.data and _ap.name == "Praman Khabar" and _ap.client_name == "Praman Media" and _ap.env("live").url == "https://pramanbhutkhabar.com"
+       and _ap.is_active and _ap.monitor_enabled and _ap.memory_mode == "auto", "one form saves name, client, address, switches and memory together")
+    ok(_ap.tech_stack == ["Laravel"] and _ap.env("beta").url == _beta_url, "fields that are not in the form (tech, beta) are left untouched")
+    r = c.post(_sp, data=dict(_form, client="", active="", watch=""), follow_redirects=True); db.session.refresh(_ap)
+    ok(_ap.client_name == "Not set yet" and not _ap.is_active and not _ap.monitor_enabled, "an empty client is fine; unticked switches turn off")
+    for bad, why in ((dict(_form, name=""), "Enter the project name"), (dict(_form, repo="nonsense"), "owner/name"), (dict(_form, live_path="/home/../etc"), "full path"),
+                     (dict(_form, live_db="x; rm"), "must be a name"), (dict(_form, live_url=""), "can't be empty"), (dict(_form, mode="files"), "Tick at least one")):
+        r = c.post(_sp, data=bad, follow_redirects=True); db.session.refresh(_ap)
+        ok(why.encode() in r.data.replace(b"&#39;", b"'") and _ap.name == "Praman Khabar" and _ap.env("live").deploy_path == "/home/pramanbhutkhabar.com/public_html", f"refused and nothing changed: {why}")
+    r = c.post(_sp, data=dict(_form, live_path="", live_db=""), follow_redirects=True); db.session.refresh(_ap)
+    ok(_ap.env("live").deploy_path is None and _ap.env("live").db_name is None, "a folder / database can be cleared")
     r = c.post(f"/settings/servers/{s1.id}/delete", follow_redirects=True)
     ok(b"still used by 2" in r.data and db.session.get(Server, s1.id) is not None, "a server in use can't be removed")
 
@@ -2751,6 +2770,8 @@ with app.app_context():
     db.session.commit()
     ok(b'<span class="lbl">Go Live</span>' not in c.get(f"/projects/{tp.id}").data, 'the setting "all" hides the old flow on every project')
     _pg = c.get(f"/projects/{tp.id}").data
+    ok(_pg.count(b"<form") >= 1 and b'id="pf-save"' in _pg and b'name="live_path"' in _pg and b'name="mode"' in _pg and b'id="set-details"' not in _pg and b'id="deploy-settings"' not in _pg,
+       "Advanced is ONE form (project, live site, memory) with one Save, the old separate forms are gone")
     ok(b"p-solo" in _pg and b'id="set-connect"' in _pg and b'id="set-advanced"' in _pg and b'id="cn-servers"' in _pg,
        "with the old flow off the Settings tab starts with the Server card (pick a server, the rest is found) and keeps the old forms under Advanced; the page uses its full width")
     from app.blueprints.projects import setup_steps as _ss
@@ -2768,7 +2789,7 @@ with app.app_context():
     page = c.get(f"/projects/{newp.id}").data
     ok(b'id="auto-beta"' not in page and b"Beta safety lines" not in page and b'name="beta_server"' not in page and b'name="beta_env_off"' not in page,
        "old flow off: no 'Automatic beta', no beta server / safety lines in the project settings")
-    ok(b'name="live_server"' in page and b'name="live_path"' in page and b'name="db_engine"' in page, "and the live server / folder / database settings are still there")
+    ok(b'name="server"' in page and b'name="live_path"' in page and b'name="db_engine"' in page, "and the live server / folder / database settings are still there (in the one Advanced form)")
     ok(b'id="set-msg"' not in page and b'id="set-pay"' not in page, "and the beta messages / payments cards are gone")
     db.session.refresh(newp)
     beta_before = (newp.env("beta").server_id, newp.env("beta").deploy_path, newp.env("beta").db_name, newp.beta_env_off, newp.beta_env_sandbox)
