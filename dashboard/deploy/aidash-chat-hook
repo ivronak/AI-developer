@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Claude Code hook for the owner's Claude terminal (runs as root INSIDE the terminal's tmux session): copies every hook event into
+/var/lib/aidash-term/chat-<port>/events.jsonl for the dashboard's chat interface, and, only while the chat is open, lets the chat answer a
+permission request / a question (Claude waits for chat-<port>/decide/<rid>.json that the root helper writes). When the chat is closed the hook
+returns at once and the normal dialog shows in the terminal. Usage (from the session's --settings): aidash-chat-hook PORT EVENT"""
+import json
+import os
+import re
+import stat
+import sys
+import time
+
+STATE_DIR = "/var/lib/aidash-term"
+EVENTS = {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Notification", "Stop", "SessionEnd", "PreCompact"}
+WAIT_SECONDS = 600
+CHAT_OPEN_SECONDS = 15          # the chat page refreshes `ping` about every second while it is open
+MAX_STR = 20000
+
+
+def clip(v, depth=0):
+    if isinstance(v, str):
+        return v if len(v) <= MAX_STR else v[:MAX_STR] + "…[cut]"
+    if depth > 8:
+        return None
+    if isinstance(v, list):
+        return [clip(x, depth + 1) for x in v[:200]]
+    if isinstance(v, dict):
+        return {str(k): clip(x, depth + 1) for k, x in list(v.items())[:100]}
+    return v
+
+
+def chat_open(d):
+    try:
+        st = os.stat(os.path.join(d, "ping"), follow_symlinks=False)
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode) and time.time() - st.st_mtime < CHAT_OPEN_SECONDS
+
+
+def main():
+    if len(sys.argv) != 3 or not re.fullmatch(r"[0-9]{4}", sys.argv[1]) or sys.argv[2] not in EVENTS:
+        return
+    port, ev = sys.argv[1], sys.argv[2]
+    d = os.path.join(STATE_DIR, f"chat-{port}")
+    if not os.path.isdir(d):
+        return
+    try:
+        payload = json.load(sys.stdin)
+    except (ValueError, OSError):
+        payload = {}
+    rid = str(time.time_ns())[:19]
+    line = json.dumps({"ev": ev, "t": round(time.time(), 3), "rid": rid, "p": clip(payload)}, ensure_ascii=False, separators=(",", ":")) + "\n"
+    try:
+        fd = os.open(os.path.join(d, "events.jsonl"), os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644)
+        try:
+            os.write(fd, line.encode("utf-8"))
+        finally:
+            os.close(fd)
+    except OSError:
+        return
+    if ev != "PermissionRequest":
+        return
+    want = os.path.join(d, "decide", rid + ".json")
+    end = time.time() + WAIT_SECONDS
+    while time.time() < end and chat_open(d):
+        try:
+            fd = os.open(want, os.O_RDONLY | os.O_NOFOLLOW)
+        except OSError:
+            time.sleep(0.15)
+            continue
+        try:
+            dec = json.loads(os.read(fd, 200000).decode("utf-8"))
+        except (ValueError, OSError):
+            dec = None
+        finally:
+            os.close(fd)
+        try:
+            os.unlink(want)
+        except OSError:
+            pass
+        if isinstance(dec, dict) and dec.get("behavior") in ("allow", "deny"):
+            out = {k: dec[k] for k in ("behavior", "message", "updatedInput") if k in dec}
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": out}}))
+        return
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:           # a hook must never break Claude
+        pass

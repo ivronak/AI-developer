@@ -2908,6 +2908,20 @@ with app.app_context():
     ok(cp.status_code == 200 and b'id="cx-root"' in cp.data and b"chat-demo.js" in cp.data, "the owner can open the chat interface preview")
     ok(dv.get(f"/projects/{tpid}/chat-preview").status_code in (302, 403, 404), "a developer cannot")
 
+    # the terminal helper's chat side (2026-12-16): dialog detection decides whether typed text may be pasted into Claude's screen
+    import importlib.machinery as _im, importlib.util as _iu
+    def _load(path, name):
+        l = _im.SourceFileLoader(name, path); sp = _iu.spec_from_loader(name, l); m = _iu.module_from_spec(sp); l.exec_module(m); return m
+    _h = _load(os.path.join(os.path.dirname(__file__), "..", "deploy", "aidash-term"), "aterm_t")
+    _prompt = "● PONG\n✻ Brewed for 1s\n────────\n❯ \n────────\n  ⏵⏵ auto mode on (shift+tab to cycle)\n"
+    _perm = "Bash command\n touch x\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and always allow\n   4. No\n tab to amend · esc to cancel\n"
+    _model = "means the full history gets re-read.\n  ❯ 1. Yes, switch to Sonnet 5.5\n    2. No, go back\n  enter to confirm · esc to cancel\n"
+    ok(_h.pane_state(_prompt) == "ready" and _h.pane_state(_perm) == "dialog" and _h.pane_state(_model) == "dialog", "the helper tells an idle prompt from a permission / model dialog on Claude's screen")
+    ok(_h.pane_state("older text\n" * 30 + _prompt) == "ready", "an old dialog far up the screen does not block typing")
+    ok(_h.RID_RE.match("1797400273244348971") and not _h.RID_RE.match("../x") and "Escape" in _h.CHAT_KEYS and "y" not in _h.CHAT_KEYS, "chat-decide / chat-key only accept a numeric request id and a short list of keys")
+    _hk = _load(os.path.join(os.path.dirname(__file__), "..", "deploy", "aidash-chat-hook"), "achook_t")
+    ok(len(_hk.clip("x" * 50000)) < 20100 and _hk.clip({"a": ["y" * 30000]})["a"][0].endswith("[cut]"), "the hook cuts huge tool outputs before they are written")
+
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
     ok(app.test_client().post("/login", data={"login": "x", "password": "y"}).status_code == 400, "POST without CSRF token is refused")

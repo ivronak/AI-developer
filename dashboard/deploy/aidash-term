@@ -13,12 +13,17 @@ Commands (run through sudo by the dashboard user, or by the owner in a root shel
   stop [PORT]   close that terminal
   allow IP [IP [IP]]   the owner's address changed / another device: open every open terminal's port for exactly these addresses
   after CONFIG_DIR|- CWD [PORT]   (internal)
+  chat-send PORT          (text on stdin) type a message into that terminal's Claude, refused while a dialog is open
+  chat-key PORT KEY       Escape / BTab / Enter / Up / Down / Tab / 1-9 (stop, mode, dialog fallback)
+  chat-decide PORT RID    (JSON on stdin) answer a permission request / question the hook is waiting for
+  chat-pane PORT          print the visible text of the terminal's screen (read only)
 Every argument is checked here again — the dashboard's checks are not trusted."""
 import glob
 import ipaddress
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -38,6 +43,14 @@ TOKEN_RE = re.compile(r"^[0-9a-f]{48}$")
 SESSION_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
 ACCOUNT_RE = re.compile(r"^a[0-9]+$")
+# ---- chat interface (2026-12-16): Claude runs inside a tmux session per port; the dashboard's chat reads its hook events and types into it ----
+TMUX = "/usr/bin/tmux"
+HOOK = "/usr/local/sbin/aidash-chat-hook"
+DASH_USER = "aided5498"                                   # may only touch chat-<port>/ping (its mtime says "the chat page is open")
+HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Notification", "Stop", "SessionEnd", "PreCompact")
+MAX_SEND = 20000
+CHAT_KEYS = {"Escape", "BTab", "Enter", "Up", "Down", "Tab", "1", "2", "3", "4", "5", "6", "7", "8", "9"}
+RID_RE = re.compile(r"^[0-9]{10,24}$")
 
 
 def unit_for(port):
@@ -168,7 +181,7 @@ def cmd_start(a):
            "-S", "-C", CERT, "-K", KEY,
            *(["-I", INDEX] if os.path.isfile(INDEX) else []),
            "-t", "fontSize=15", "-t", "rendererType=dom", "-t", "scrollback=20000", "-t", "titleFixed=Claude terminal (root)",
-           me, "run", cwd, sid, claude]
+           me, "run", cwd, sid, claude, str(port)]
     r = sh(*cmd)
     if r.returncode != 0:
         die("could not start the terminal: " + r.stdout.strip()[:300])
@@ -220,12 +233,164 @@ OWNER_NOTE = (
 )
 
 
+
+# ------------------------------------------------------------------------------------------------------------------------------------------
+# chat interface helpers
+# ------------------------------------------------------------------------------------------------------------------------------------------
+def chat_dir(port):
+    return os.path.join(STATE_DIR, f"chat-{port}")
+
+
+def tmux_sock(port):
+    return os.path.join(STATE_DIR, f"tmux-{port}.sock")
+
+
+def tmux_name(port):
+    return f"aidash-{port}"
+
+
+def tmux(port, *args, data=None):
+    return subprocess.run([TMUX, "-S", tmux_sock(port), *args], input=data, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
+
+
+def tmux_alive(port):
+    try:
+        return os.path.exists(TMUX) and tmux(port, "has-session", "-t", tmux_name(port)).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def prep_chat(port):
+    """A fresh event log, the decide folder and the `ping` file (the dashboard user may only touch that one) for a new session."""
+    import pwd
+    d = chat_dir(port)
+    os.makedirs(os.path.join(d, "decide"), mode=0o755, exist_ok=True)
+    for f in os.listdir(os.path.join(d, "decide")):
+        try:
+            os.unlink(os.path.join(d, "decide", f))
+        except OSError:
+            pass
+    with open(os.path.join(d, "events.jsonl"), "w"):
+        pass
+    os.chmod(os.path.join(d, "events.jsonl"), 0o644)
+    ping = os.path.join(d, "ping")
+    open(ping, "a").close()
+    u = pwd.getpwnam(DASH_USER)
+    os.chown(ping, u.pw_uid, u.pw_gid)
+    os.chmod(ping, 0o644)
+    hooks = {}
+    for ev in HOOK_EVENTS:
+        ent = {"hooks": [{"type": "command", "command": f"{HOOK} {port} {ev}", "timeout": 660 if ev == "PermissionRequest" else 30}]}
+        if ev in ("PreToolUse", "PostToolUse", "PermissionRequest"):
+            ent["matcher"] = "*"
+        hooks[ev] = [ent]
+    path = os.path.join(d, "settings.json")
+    with open(path, "w") as f:
+        json.dump({"hooks": hooks}, f, indent=1)
+    os.chmod(path, 0o644)
+    return path
+
+
+def pane_text(port, lines=60):
+    r = tmux(port, "capture-pane", "-p", "-J", "-t", tmux_name(port), "-S", f"-{lines}")
+    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else ""
+
+
+DIALOG_RE = re.compile(r"(esc to cancel|enter to confirm|enter to select|tab to amend|esc to go back)|^\s*[❯>]\s*\d+\.\s", re.I | re.M)
+
+
+def pane_state(text):
+    """'dialog' when a menu / permission question is on the screen (typed text would land in it), else 'ready'."""
+    tail = "\n".join([l for l in text.splitlines() if l.strip()][-22:])
+    return "dialog" if DIALOG_RE.search(tail) else "ready"
+
+
+def chat_port(arg):
+    port = check_port(arg)
+    if not tmux_alive(port):
+        die("no Claude session is open on that port")
+    return port
+
+
+def cmd_chat_send(a):
+    if len(a) != 1:
+        die("chat-send PORT (text on stdin)")
+    port = chat_port(a[0])
+    text = sys.stdin.read(MAX_SEND + 1)
+    if not text.strip() or len(text) > MAX_SEND or "\x00" in text or re.search(r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]", text):
+        die("empty or unusable text")
+    if pane_state(pane_text(port)) == "dialog":
+        print("Claude is waiting in a dialog; answer it first", file=sys.stderr)
+        sys.exit(3)
+    r = tmux(port, "load-buffer", "-b", "aidash-chat", "-", data=text.encode("utf-8"))
+    if r.returncode != 0:
+        die("could not load the text")
+    tmux(port, "paste-buffer", "-p", "-d", "-b", "aidash-chat", "-t", tmux_name(port))
+    time.sleep(0.3)
+    tmux(port, "send-keys", "-t", tmux_name(port), "Enter")
+    print("sent")
+
+
+def cmd_chat_key(a):
+    if len(a) != 2 or a[1] not in CHAT_KEYS:
+        die("chat-key PORT KEY")
+    port = chat_port(a[0])
+    tmux(port, "send-keys", "-t", tmux_name(port), a[1])
+    print("sent")
+
+
+def cmd_chat_decide(a):
+    if len(a) != 2 or not RID_RE.match(a[1]):
+        die("chat-decide PORT RID (JSON on stdin)")
+    port = chat_port(a[0])
+    raw = sys.stdin.read(60001)
+    try:
+        dec = json.loads(raw)
+    except ValueError:
+        die("not JSON")
+    if len(raw) > 60000 or not isinstance(dec, dict) or dec.get("behavior") not in ("allow", "deny"):
+        die("a decision is {\"behavior\": \"allow\"|\"deny\", ...}")
+    out = {k: dec[k] for k in ("behavior", "message", "updatedInput") if k in dec}
+    path = os.path.join(chat_dir(port), "decide", a[1] + ".json")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "w") as f:
+        json.dump(out, f)
+    print("decided")
+
+
+def cmd_chat_pane(a):
+    if len(a) != 1:
+        die("chat-pane PORT")
+    port = chat_port(a[0])
+    print(pane_text(port)[-20000:])
+
+
 def cmd_run(a):
-    """Inside the terminal: go to the project folder and open Claude where it stopped (also after a dropped connection)."""
-    cwd, sid, claude = a
+    """Inside the terminal: go to the project folder and open Claude where it stopped (also after a dropped connection).
+    With a PORT (2026-12-16) Claude lives in a tmux session: a new connection attaches to the running one, so the terminal, the chat interface
+    and a dropped phone network all see the same Claude; hooks feed the chat (see aidash-chat-hook)."""
+    if len(a) not in (3, 4):
+        die("run CWD SESSION_ID claude [PORT]")
+    cwd, sid, claude = a[:3]
+    port = check_port(a[3]) if len(a) == 4 else None
     os.chdir(cwd)
-    sid = newest_session(cwd)           # none yet = a fresh Claude session (the old chat's sessions are never resumed)
-    os.execv(claude, [claude, "--append-system-prompt", OWNER_NOTE] + (["--resume", sid] if sid else []))
+    if port is None or not os.path.exists(TMUX) or not os.path.exists(HOOK):
+        sid = newest_session(cwd)           # none yet = a fresh Claude session (the old chat's sessions are never resumed)
+        os.execv(claude, [claude, "--append-system-prompt", OWNER_NOTE] + (["--resume", sid] if sid else []))
+    name = tmux_name(port)
+    if not tmux_alive(port):
+        settings = prep_chat(port)
+        sid = newest_session(cwd)
+        cmdline = shlex.join([claude, "--settings", settings, "--append-system-prompt", OWNER_NOTE] + (["--resume", sid] if sid else []))
+        r = subprocess.run([TMUX, "-S", tmux_sock(port), "-f", "/dev/null", "new-session", "-d", "-s", name, "-x", "200", "-y", "50", cmdline],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if r.returncode != 0:
+            die("could not start the session: " + r.stdout.strip()[:200])
+        for opt in (("status", "off"), ("mouse", "on"), ("history-limit", "50000"), ("escape-time", "10"), ("focus-events", "on"),
+                    ("default-terminal", "xterm-256color")):
+            tmux(port, "set-option", "-g", *opt)
+        tmux(port, "set-option", "-ga", "terminal-overrides", ",xterm-256color:Tc")
+    os.execv(TMUX, [TMUX, "-S", tmux_sock(port), "attach-session", "-t", name])
 
 
 def encoded(cwd):
@@ -242,6 +407,12 @@ def cmd_after(a):
     cwd = check_cwd(cwd)
     sh("chown", "-R", WORK_OWNER, cwd)
     sh("chmod", "-R", "g+rwX", cwd)
+    if os.path.exists(TMUX) and os.path.exists(tmux_sock(port)):          # the unit is gone already, this only tidies the socket
+        sh(TMUX, "-S", tmux_sock(port), "kill-server")
+        try:
+            os.unlink(tmux_sock(port))
+        except OSError:
+            pass
     sh("chown", "-R", f"{RUNNER}:{RUNNER}", cfg)
     if cfg.endswith("/.claude"):
         sh("chown", f"{RUNNER}:{RUNNER}", os.path.join(runner_home(), ".claude.json"))
@@ -315,7 +486,8 @@ def main():
     if len(sys.argv) < 2:
         die(__doc__.splitlines()[0])
     op, args = sys.argv[1], sys.argv[2:]
-    {"start": cmd_start, "allow": cmd_allow, "stop": cmd_stop, "after": cmd_after, "run": cmd_run}.get(op, lambda _a: die("unknown command"))(args)
+    {"start": cmd_start, "allow": cmd_allow, "stop": cmd_stop, "after": cmd_after, "run": cmd_run, "chat-send": cmd_chat_send, "chat-key": cmd_chat_key,
+     "chat-decide": cmd_chat_decide, "chat-pane": cmd_chat_pane}.get(op, lambda _a: die("unknown command"))(args)
 
 
 if __name__ == "__main__":
