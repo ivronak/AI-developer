@@ -2872,6 +2872,34 @@ with app.app_context():
     ok(dv.get("/claude-usage").status_code in (302, 403), "a developer cannot read a Claude account's plan usage")
     ok(c.get("/claude-usage").status_code == 200, "the owner can")
 
+    # reading the plan usage never renews a login (a refresh from a page view once left an account logged out, 2026-12-16)
+    from app import cc_logins as _ccl
+    class _A:
+        name = "Test account"
+    class _R:
+        returncode = 0
+        def __init__(self, exp): self.stdout = f"{int(exp * 1000)}\nsk-ant-oat01-fake\n"
+    _calls = []
+    _orig = (_ccl._as_runner, _ccl.keep_alive, _ccl.creds_file)
+    _ccl.creds_file = lambda a: "/nowhere"
+    _ccl.keep_alive = lambda a: _calls.append("renew") or True
+    import time as _t
+    _ccl._as_runner = lambda *a, **k: _R(_t.time() + 600)                # 10 minutes left: below the 45 minute renewal mark
+    ok(_ccl.access_token(_A(), renew=False) == "sk-ant-oat01-fake" and _calls == [], "usage: a token with 10 minutes left is used as it is, nothing is renewed")
+    try:
+        _ccl.access_token(_A())                                          # the fake file still says 10 minutes after the "renewal": it complains, but it did try
+    except Exception:
+        pass
+    ok(_calls == ["renew"], "the beta-website path still renews a token that is about to run out")
+    _calls.clear()
+    _ccl._as_runner = lambda *a, **k: _R(_t.time() + 30)                 # nearly expired
+    try:
+        _ccl.access_token(_A(), renew=False); _failed = False
+    except Exception:
+        _failed = True
+    ok(_failed and _calls == [], "usage: a token that is about to expire is not used and not renewed (the display just stays empty)")
+    _ccl._as_runner, _ccl.keep_alive, _ccl.creds_file = _orig
+
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
     ok(app.test_client().post("/login", data={"login": "x", "password": "y"}).status_code == 400, "POST without CSRF token is refused")

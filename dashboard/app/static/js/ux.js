@@ -163,7 +163,7 @@
     var sub = el("span", "", h1 && h1.firstChild ? h1.firstChild.textContent.trim() : ""); sub.style.cssText = "font-size:12.5px;color:var(--muted);margin-right:auto;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
     title.style.marginRight = "6px"; bar.appendChild(sub);
     function btn(act, label) { var b = el("button"); b.type = "button"; b.setAttribute("data-dock-act", act); b.setAttribute("aria-label", label); b.title = label; b.innerHTML = ICON[act]; bar.appendChild(b); return b; }
-    btn("side", "Dock to the other side"); btn("wide", "Wider / narrower"); btn("hide", "Hide the dock (back to the Claude tab)");
+    btn("side", "Dock to the other side"); btn("wide", "Wider / narrower"); btn("hide", "Minimize (back to the Claude tab)");
     panel.insertBefore(bar, panel.firstChild);
     var handle = el("div", "dock-resize"); handle.setAttribute("aria-hidden", "true"); panel.appendChild(handle);
     var idle = panel.getAttribute("data-idle") === "1" && !!document.getElementById("tstart-form");   // no terminal running yet: the button starts one

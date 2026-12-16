@@ -354,9 +354,11 @@ def keep_alive(acc):
         return False
 
 
-def access_token(acc):
+def access_token(acc, renew=True):
     """The account's current access token — ONLY for a run as a beta website's own Linux user, which can't read the account's
-    folder (owner's choice, 2026-11-04). Renewed first when it has less than 45 minutes left. Kept in memory only."""
+    folder (owner's choice, 2026-11-04), and for reading the plan usage. Renewed first when it has less than 45 minutes left;
+    with renew=False (the usage display) NOTHING is renewed or written: a still-valid token is used, else CCError — a page view
+    must never start a token refresh (two refreshes at once can burn the login). Kept in memory only."""
     from app.claude_code import CCError
 
     def read():
@@ -370,10 +372,10 @@ def access_token(acc):
         except ValueError:
             return None, 0
     token, exp = read()
-    if token and exp - time.time() < TOKEN_MIN_LEFT:
+    if renew and token and exp - time.time() < TOKEN_MIN_LEFT:
         keep_alive(acc)
         token, exp = read()
-    if not token or exp - time.time() < TOKEN_MIN_LEFT:
+    if not token or exp - time.time() < (TOKEN_MIN_LEFT if renew else 120):
         raise CCError(f"The Claude account “{acc.name}” could not hand over a fresh login. Check it in Settings → Claude accounts.")
     return token
 
@@ -391,7 +393,7 @@ def usage(acc):
     out = None
     try:
         req = urllib.request.Request("https://api.anthropic.com/api/oauth/usage", headers={
-            "Authorization": "Bearer " + access_token(acc), "anthropic-beta": "oauth-2025-04-20", "User-Agent": "claude-code/2.0"})
+            "Authorization": "Bearer " + access_token(acc, renew=False), "anthropic-beta": "oauth-2025-04-20", "User-Agent": "claude-code/2.0"})
         d = json.loads(urllib.request.urlopen(req, timeout=15).read().decode())
         five, week = d.get("five_hour") or {}, d.get("seven_day") or {}
         out = {"session": five.get("utilization"), "session_resets": five.get("resets_at"),
