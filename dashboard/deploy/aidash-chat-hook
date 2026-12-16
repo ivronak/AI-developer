@@ -192,6 +192,7 @@ def main():
         payload = json.load(sys.stdin)
     except (ValueError, OSError):
         payload = {}
+    sync_transcript(d, (payload or {}).get("transcript_path") if isinstance(payload, dict) else None)       # first: the text must be readable before its Stop event is
     rid = str(time.time_ns())[:19]
     line = json.dumps({"ev": ev, "t": round(time.time(), 3), "rid": rid, "p": clip(payload)}, ensure_ascii=False, separators=(",", ":")) + "\n"
     try:
@@ -203,7 +204,6 @@ def main():
             os.close(fd)
     except OSError:
         return
-    sync_transcript(d, (payload or {}).get("transcript_path") if isinstance(payload, dict) else None)
     if ev != "PermissionRequest":
         return
     want = os.path.join(d, "decide", rid + ".json")

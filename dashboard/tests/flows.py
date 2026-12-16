@@ -2994,6 +2994,14 @@ with app.app_context():
     _poll(after=j3["seq"], epoch=j3["epoch"])
     c.post(f"/projects/{_chp.id}/chat/answer", json={"id": "1000000000000000003", "behavior": "deny"})
     ok(json.loads([d for a, d in _calls if a[0] == "chat-decide"][-1])["behavior"] == "deny", "deny sends a deny decision")
+    # the same answer must not appear twice: Stop is read first (fallback text), the transcript copy of that text arrives a moment later
+    _ev("UserPromptSubmit", 7.2, {"prompt": "say hi", "permission_mode": "default"})
+    _ev("Stop", 7.3, {"last_assistant_message": "Hi there!", "permission_mode": "default"})
+    _jr1 = _poll()
+    _tr({"k": "text", "t": 7.25, "id": "late:0", "text": "Hi there!"})
+    _jr2 = _poll()
+    _all = [e for e in chat_mod.feed_for(7681).events if e["type"] == "assistant" and e["text"] == "Hi there!"]
+    ok(len(_all) == 1, "an answer taken from the Stop hook and the same text arriving from the transcript afterwards show up once")
     # "Allow & use Auto mode": allow the request and press shift+tab until Auto (ask each time -> auto = 3 presses)
     _ev("PermissionRequest", 7.5, {"tool_name": "Bash", "tool_input": {"command": "make"}, "permission_mode": "default"}, rid="1000000000000000004")
     _poll(); _n0 = len(_calls)

@@ -113,6 +113,7 @@ class Feed:
         self.open = {}                     # rid -> {"tool", "input", "kind"}  requests Claude waits on
         self.running = {}                  # tool_use_id -> {"name", "input"}
         self.saw_text = False
+        self.fallback = {}                 # text -> event id of an answer taken from the Stop hook; the transcript may deliver the same text a moment later
         self.turn_start = 0.0
         self.last_t = 0.0
         self.sid = None
@@ -218,6 +219,8 @@ class Feed:
         k = r.get("k")
         if k == "text":
             self.saw_text = True
+            if self.fallback.pop(str(r.get("text", "")).strip(), None):      # already shown from the Stop hook: not a second answer
+                return
             self._emit({"type": "assistant", "id": "a" + str(r.get("id")), "text": r.get("text", "")})
         elif k == "thinking":
             self._emit({"type": "thinking", "id": "k" + str(r.get("id")), "text": r.get("text", "")})
@@ -280,6 +283,7 @@ class Feed:
         elif ev == "Stop":
             self._close_open()
             if not self.saw_text and p.get("last_assistant_message"):
+                self.fallback[str(p["last_assistant_message"]).strip()] = "s" + rid
                 self._emit({"type": "assistant", "id": "s" + rid, "text": str(p["last_assistant_message"])})
             if self.turn_start:
                 self._emit({"type": "turn", "id": "n" + rid, "text": f"Brewed for {max(1, int(t - self.turn_start))}s"})
