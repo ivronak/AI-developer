@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=4) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/project.js') }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=3) }}" defer></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=5) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/project.js') }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=4) }}" defer></script>{% endblock %}
 {% macro pill(c) %}{% set si = status_info(c) %}<span class="pill{% if si[1] %} pill-{{ si[1] }}{% endif %}">{{ si[0] }}</span>{% endmacro %}
 {% block content %}
 {% set owner = current_user.is_owner %}
@@ -285,7 +285,8 @@
           {% else %}<span class="cn-dim">Not a git folder yet (files were put there by hand)</span>{% endif %}</dd></div>
       </dl>
       <div class="cn-acts"><button type="button" class="btn btn-sm" id="cn-again" data-server="{{ live.server_id }}">{{ icon('sync') }}Find again</button>
-        <button type="button" class="btn btn-sm" id="cn-change">Use another server</button></div>
+        <button type="button" class="btn btn-sm" id="cn-change">Use another server</button>
+        <button type="button" class="btn btn-sm" id="cn-edit" title="Correct the address, folder or database by hand">Edit by hand</button></div>
       {% endif %}
       <div class="cn-servers" id="cn-servers"{% if connected %} hidden{% endif %} role="group" aria-label="Server">
         {% for s in servers %}<button type="button" class="cn-srv" data-server="{{ s.id }}"><span class="cn-srv-n">{{ s.name }}</span><span class="cn-srv-h mono">{{ s.host }}</span></button>
@@ -329,7 +330,7 @@
         <label class="sw"><input type="checkbox" name="active" value="1"{% if p.is_active %} checked{% endif %}><span class="sw-track" aria-hidden="true"></span><span class="sw-t"><strong>Active project</strong><small>Turn off for a project that is paused or finished.</small></span></label>
         <label class="sw"><input type="checkbox" name="watch" value="1"{% if p.monitor_enabled %} checked{% endif %}><span class="sw-track" aria-hidden="true"></span><span class="sw-t"><strong>Watch the live site</strong><small>Checks the address every 5 minutes and alerts on Telegram if it goes down.</small></span></label>
       </section>
-      <section class="pf-sec">
+      <section class="pf-sec" id="pf-live"{% if connected %} hidden{% endif %}>
         <h3>Live site{% if connected %}<small>found on the server, change only if it is wrong</small>{% endif %}</h3>
         <div class="pf-grid">
           {% set cur = "cpanel" if p.host_type == "cpanel" else ("s:" ~ live.server_id if live and live.server_id else ("keep" if live and live.server_host else "")) %}

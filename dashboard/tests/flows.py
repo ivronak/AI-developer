@@ -2772,6 +2772,7 @@ with app.app_context():
     _pg = c.get(f"/projects/{tp.id}").data
     ok(_pg.count(b"<form") >= 1 and b'id="pf-save"' in _pg and b'name="live_path"' in _pg and b'name="mode"' in _pg and b'id="set-details"' not in _pg and b'id="deploy-settings"' not in _pg,
        "Advanced is ONE form (project, live site, memory) with one Save, the old separate forms are gone")
+    ok(b'id="pf-live"' in _pg, "the live-site fields exist in Advanced (hidden while the Server card already shows them, 'Edit by hand' opens them)")
     ok(b"p-solo" in _pg and b'id="set-connect"' in _pg and b'id="set-advanced"' in _pg and b'id="cn-servers"' in _pg,
        "with the old flow off the Settings tab starts with the Server card (pick a server, the rest is found) and keeps the old forms under Advanced; the page uses its full width")
     from app.blueprints.projects import setup_steps as _ss

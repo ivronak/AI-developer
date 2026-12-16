@@ -43,6 +43,12 @@
 
   box.querySelectorAll(".cn-srv").forEach(function (b) { b.addEventListener("click", function () { run(b.getAttribute("data-server")); }); });
   var again = document.getElementById("cn-again"); if (again) again.addEventListener("click", function () { run(again.getAttribute("data-server")); });
+  var edit = document.getElementById("cn-edit");      /* the live-site fields sit in Advanced and stay hidden while the server card already shows them */
+  if (edit) edit.addEventListener("click", function () {
+    var adv = document.getElementById("set-advanced"), sec = document.getElementById("pf-live"); if (!sec) return;
+    if (adv) adv.open = true; sec.hidden = false;
+    sec.scrollIntoView({ block: "center" }); var f = document.getElementById("live-path"); if (f) f.focus({ preventScroll: true });
+  });
   var change = document.getElementById("cn-change"); if (change) change.addEventListener("click", function () { serversEl.hidden = !serversEl.hidden; });
 })();
 
