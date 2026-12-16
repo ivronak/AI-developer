@@ -39,6 +39,7 @@ WORK_OWNER = "aided5498:aided-ws"
 CERT = "/etc/letsencrypt/live/aided.ivinfotech.com/fullchain.pem"
 KEY = "/etc/letsencrypt/live/aided.ivinfotech.com/privkey.pem"
 STATE_DIR = "/var/lib/aidash-term"
+RUNBOOK = "/usr/local/share/aidash-term/default-runbook.md"        # the owner's general way of working, for EVERY project (deploy/default-runbook.md)
 INDEX = "/usr/local/share/aidash-term/index.html"      # ttyd's page + the phone key bar (deploy/aidash-term-index)
 TOKEN_RE = re.compile(r"^[0-9a-f]{48}$")
 SESSION_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -391,6 +392,16 @@ def cmd_chat_pane(a):
     print(pane_text(port)[-20000:])
 
 
+def full_note():
+    """OWNER_NOTE + the default runbook (so no project needs its own copy of the owner's general rules). A missing / unreadable runbook = OWNER_NOTE only."""
+    try:
+        with open(RUNBOOK, encoding="utf-8") as f:
+            text = f.read(24000).strip()
+    except OSError:
+        return OWNER_NOTE
+    return OWNER_NOTE + "\n\n=== AI-DAD DEFAULT RUNBOOK (applies to every project; the project's own CLAUDE.md adds its details) ===\n" + text if text else OWNER_NOTE
+
+
 def cmd_run(a):
     """Inside the terminal: go to the project folder and open Claude where it stopped (also after a dropped connection).
     With a PORT (2026-12-16) Claude lives in a tmux session: a new connection attaches to the running one, so the terminal, the chat interface
@@ -402,12 +413,12 @@ def cmd_run(a):
     os.chdir(cwd)
     if port is None or not os.path.exists(TMUX) or not os.path.exists(HOOK):
         sid = newest_session(cwd)           # none yet = a fresh Claude session (the old chat's sessions are never resumed)
-        os.execv(claude, [claude, "--append-system-prompt", OWNER_NOTE] + (["--resume", sid] if sid else []))
+        os.execv(claude, [claude, "--append-system-prompt", full_note()] + (["--resume", sid] if sid else []))
     name = tmux_name(port)
     if not tmux_alive(port):
         settings = prep_chat(port)
         sid = newest_session(cwd)
-        cmdline = shlex.join([claude, "--settings", settings, "--append-system-prompt", OWNER_NOTE] + (["--resume", sid] if sid else []))
+        cmdline = shlex.join([claude, "--settings", settings, "--append-system-prompt", full_note()] + (["--resume", sid] if sid else []))
         r = subprocess.run([TMUX, "-S", tmux_sock(port), "-f", "/dev/null", "new-session", "-d", "-s", name, "-x", "200", "-y", "50", cmdline],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if r.returncode != 0:

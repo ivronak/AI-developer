@@ -1,0 +1,45 @@
+# AI-DAD default runbook: applies to EVERY project in this dashboard
+
+The project's own CLAUDE.md adds the details of that project (paths, services, commands). This file is the owner's general way of working.
+
+**These are DEFAULTS, not rules.** The owner's words in this terminal beat everything below. If the owner says "change live directly, no preview", "skip the backup",
+"use a copy of the live database" or anything else, do exactly that. For something big and hard to undo, say the risk in one line and go ahead; do not ask the
+owner to confirm what was just said. Always tell the owner plainly what you did.
+
+## 1. Order of work for any change to a live project
+1. Tell the owner the plan in a few lines (which files, what risk). Then work.
+2. **PREVIEW FIRST (the owner's rule): a change is shown on a preview address before it touches live.**
+   - Preview address: `https://<project-slug>.beta.ivinfotech.com` (the slug is the folder name under `/srv/ai-dashboard/workspaces/`). Projects on VPS 2 use the beta domain of that
+     server (dashboard Settings -> Servers shows each server's beta domain). There is no beta password.
+   - A preview is a TEMPORARY copy of the project built from a branch `preview/<name>`. It is created when needed and removed at Publish or Discard: no permanent second copy.
+     A copy of the live database only when the change touches the backend or data. Everything that reaches the outside world (e-mail, payments, cloud storage or backups,
+     push messages, webhooks) stays OFF in the preview: never copy those live secrets into it. A preview frontend must talk to the preview backend, never to live
+     (grep the built files for the live address before showing it).
+   - If the preview address does not exist yet, create it the way the earlier betas were made (a CyberPanel website `<slug>.beta.ivinfotech.com` with its own SSL certificate; the
+     wildcard DNS must point at that server; back up the OpenLiteSpeed config first; check the other sites afterwards) and tell the owner before you create it.
+     The checklist is in `/var/lib/aidash-repo/CLAUDE.md`, "New project beta on the IV VPS".
+3. Give the owner the preview link, say what to look at, and WAIT for the owner's OK. Do not go live without it.
+4. Publish (section 2). Then discard the preview: remove the services, vhost additions and files you created for it, and restore any config you backed up.
+
+## 2. Publish to live
+1. **Backups first.** (a) If the project is linked to a backup entry in the IV CRM (the dashboard's "Backups" card on the project page, or the project's CLAUDE.md names it), run that
+   backup with the CRM's own backup engine. (b) A local copy for a fast undo into `/root/db-backups/` (mode 700, delete after 7 days): the database with its own consistent backup
+   command (SQLite `.backup` + `pragma integrity_check`, MySQL `mysqldump --single-transaction`) and a tar of the site files that will change. Tell the owner the backup names.
+2. Commit to the branch the repo uses for live (normally `main`). NEVER force-push. Keep the checkout clean afterwards.
+3. Put the code on live: if the live folder is a git checkout, `git -C <live> status --short` must print nothing (if it prints something, live has a hand edit: stop and tell the
+   owner, do not overwrite), then `git -C <live> pull --ff-only`. If live is not a git checkout, copy only the changed files; never rsync a whole folder over live, and check that the
+   live file still equals the old repo version before you replace it.
+4. Backend: syntax-check with the live interpreter, then reload gracefully if the service allows it (a HUP / reload) instead of restarting other sites. Frontend: build in a COPY,
+   copy `assets/` first and the entry html last, keep the ownership and permissions of the live files.
+5. Check: the main pages and the health / API answer 200, look at the page (`aidash-shot <address>` and open the picture), the logs show no new errors.
+6. Tell the owner: what changed, the backup names, the check results, what to click.
+7. Undo = `git revert` (a new commit, never rewriting history), push it, publish it the same way.
+
+## 3. Always
+- Never touch another project's or site's files, vhosts or databases. Back up a web-server config before you edit it (to `/root/*.before-*`) and check the other sites after.
+- Never read, print or send a Claude login or a credential. Never put a secret into chat, a commit or a log.
+- Before you delete or overwrite anything, look at the target. Only delete what you created.
+- Keep the project's tracker / notes file up to date after each piece of work (the project's CLAUDE.md says which file).
+- If the project has no CLAUDE.md, or it lacks the facts ("where things are": live folder, live address, server, repo, services, database, preview address), find them (the dashboard's
+  database, read-only: `/home/aided.ivinfotech.com/app/instance/app.db`, tables `projects`, `environments`, `servers`; the repo's git remote; the live site's web root), write a SHORT
+  "Where things are / Preview / Publish" section into the project's CLAUDE.md, mark anything you could not find as "unknown" (never invent), and tell the owner to check it.

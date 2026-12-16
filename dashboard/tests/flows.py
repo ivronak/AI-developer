@@ -2920,6 +2920,12 @@ with app.app_context():
     ok(_h.pane_state(_prompt) == "ready" and _h.pane_state(_perm) == "dialog" and _h.pane_state(_model) == "dialog", "the helper tells an idle prompt from a permission / model dialog on Claude's screen")
     ok(_h.pane_state("older text\n" * 30 + _prompt) == "ready", "an old dialog far up the screen does not block typing")
     ok(_h.RID_RE.match("1797400273244348971") and not _h.RID_RE.match("../x") and "Escape" in _h.CHAT_KEYS and "y" not in _h.CHAT_KEYS, "chat-decide / chat-key only accept a numeric request id and a short list of keys")
+    _rb = os.path.join(os.path.dirname(__file__), "..", "deploy", "default-runbook.md")
+    _h.RUNBOOK = _rb; _fn = _h.full_note()
+    ok(_fn.startswith(_h.OWNER_NOTE) and "AI-DAD DEFAULT RUNBOOK" in _fn and "PREVIEW FIRST" in _fn and "DEFAULTS, not rules" in _fn,
+       "every terminal's Claude gets the owner's note PLUS the default runbook (preview first, publish steps, always-rules): no project needs its own copy")
+    _h.RUNBOOK = "/nonexistent/runbook.md"
+    ok(_h.full_note() == _h.OWNER_NOTE, "a missing runbook file never stops a terminal from starting: it falls back to the plain owner note")
     _hk = _load(os.path.join(os.path.dirname(__file__), "..", "deploy", "aidash-chat-hook"), "achook_t")
     _pd = _tf.mkdtemp(); open(os.path.join(_pd, "ping"), "w").close()
     _pc = _hk.prompt_context(_pd, {"prompt": "explain rebase"})
