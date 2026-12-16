@@ -40,6 +40,19 @@ def unit_active(port=PORT):
         return False
 
 
+def unit_gone(port=PORT):
+    """True only when systemd answers "not active" (exit 3) or "no such unit" (4). A failed / timed-out check is NOT proof that a terminal ended:
+    dropping a live terminal's record on a hiccup left a running terminal the dashboard could not see (2026-12-16)."""
+    return False if unit_active(port) else systemd_says_gone(port)
+
+
+def systemd_says_gone(port=PORT):
+    try:
+        return subprocess.run(["systemctl", "is-active", "--quiet", unit_for(port)], timeout=5).returncode in (3, 4)
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def _records():
     d = get_setting(KEY)
     d = dict(d) if isinstance(d, dict) else {}
@@ -59,7 +72,7 @@ def sessions():
     for pid, s in list(_records().items()):
         if not isinstance(s, dict) or not s.get("project_id"):
             continue
-        if unit_active(int(s.get("port") or PORT)) or time.time() - float(s.get("at") or 0) < 20:   # just started: systemd may not show it yet
+        if not unit_gone(int(s.get("port") or PORT)) or time.time() - float(s.get("at") or 0) < 20:   # just started: systemd may not show it yet
             out.append(s)
         else:
             finish(s)
@@ -82,6 +95,9 @@ def finish(s):
     from app.extensions import db
     from app.models import Project
     d = _records()
+    cur = d.get(str(s["project_id"]))
+    if cur is not None and cur.get("token") != s.get("token"):
+        return                              # a newer terminal of this project was started meanwhile (account switch): its record stays
     d.pop(str(s["project_id"]), None)
     set_setting(KEY, d)
     try:
@@ -97,10 +113,72 @@ def finish(s):
     db.session.commit()
 
 
+def _unit_info(port):
+    """(token, cwd, account slug, started) of a running terminal, read back from its systemd unit — or None."""
+    try:
+        r = subprocess.run(["systemctl", "show", unit_for(port), "-p", "ExecStart", "-p", "ExecStopPost", "-p", "ActiveEnterTimestampMonotonic", "-p", "ActiveState"],
+                           stdout=subprocess.PIPE, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    txt = r.stdout or ""
+    if "ActiveState=active" not in txt:
+        return None
+    m = re.search(r"-b /term/([0-9a-f]{48})\b", txt)
+    c = re.search(r"aidash-term run (/\S+) \S+ \S+", txt)
+    a = re.search(r"claude-accounts/(a[0-9]+)\b", txt)
+    if not m or not c:
+        return None
+    return m.group(1), c.group(1), (a.group(1) if a else None)
+
+
+_adopt_checked = {}
+
+
+def adopt(project, ip=""):
+    """A terminal of this project is running but the dashboard lost its record (a race at an account switch did it once): rebuild the record
+    from the unit itself (token, folder, account). Returns the record or None."""
+    from app import workspace
+    from app.extensions import db
+    from app.models import ClaudeAccount
+    if time.time() - _adopt_checked.get(project.id, 0) < 4:
+        return None
+    _adopt_checked[project.id] = time.time()
+    taken = {int(x.get("port") or PORT) for x in _records().values() if isinstance(x, dict)}
+    for port in PORTS:
+        if port in taken or unit_gone(port) or not unit_active(port):
+            continue
+        info = _unit_info(port)
+        if not info or info[1] != str(workspace.root_for(project)):
+            continue
+        acc = ClaudeAccount.query.filter_by(slug=info[2]).first() if info[2] else None
+        try:
+            from flask_login import current_user
+            uid = current_user.id if current_user and current_user.is_authenticated else None
+        except Exception:
+            uid = None
+        s = {"project_id": project.id, "user_id": uid, "token": info[0], "ip": str(ip or ""), "ips": [str(ip)] if ip else [], "at": time.time() - 30, "port": port,
+             "account_id": acc.id if acc else None, "adopted": True}
+        d = _records()
+        d[str(project.id)] = s
+        set_setting(KEY, d)
+        db.session.commit()
+        return s
+    return None
+
+
 def open_for(project_id):
     for s in sessions():
         if int(s["project_id"]) == int(project_id):
             return s
+    try:
+        from flask import request, has_request_context
+        from app.extensions import db
+        from app.models import Project
+        p = db.session.get(Project, int(project_id))
+        if p is not None:
+            return adopt(p, request.remote_addr if has_request_context() else "")
+    except Exception:
+        pass
     return None
 
 
@@ -175,6 +253,11 @@ def start(project, user, account, ip):
     args = shlex.split(start_command(project, account, ip, token, port))[1:]
     rc, out = run_helper(*args)
     if rc != 0:
+        if "already open on that project" in (out or "") or "already in use" in (out or ""):
+            _adopt_checked.pop(project.id, None)
+            s2 = adopt(project, ip)
+            if s2 is not None:
+                return s2                  # the terminal was running all along: show it
         raise TerminalError("The terminal did not start: " + (out or "no answer")[-300:])
     s = {"project_id": project.id, "user_id": user.id, "token": token, "ip": str(ip), "ips": [str(ip)], "at": time.time(), "port": port,
          "account_id": account.id if account is not None else None}

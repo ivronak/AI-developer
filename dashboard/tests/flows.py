@@ -2654,6 +2654,7 @@ with app.app_context():
     term_mod.set_setting(term_mod.KEY, {str(tp.id): st_t})
     db.session.commit()
     term_mod.unit_active = lambda port=7681: False
+    term_mod.unit_gone = lambda port=7681: True            # (this server's real terminal on 7681 may be running: the test says "ended" itself)
     ok(term_mod.state() is None and db.session.get(Project, tp.id).cc_session_id == sid_new,
        "when the terminal ends, the project's chat carries on from the session the terminal left")
     try:
@@ -3047,6 +3048,31 @@ with app.app_context():
     ok(_poll().get("running") is False, "no terminal open: running is false")
     chat_mod.STATE_DIR, _tm.open_for, _tm.run_helper_input = _saved[0], _saved[1], _saved[2]
     chat_mod._FEEDS.clear()
+
+    # terminal records (2026-12-16): a concurrent poll at an account switch once deleted the NEW terminal's record; a running terminal must never become invisible
+    from app import workspace as _ws
+    _ap = Project(name="Adopt Me", slug="adopt-me", client_name="T", tech_stack=[], host_type="vps"); db.session.add(_ap); db.session.commit()
+    _keep_recs = term_mod.get_setting(term_mod.KEY); term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
+    _orig_t = (term_mod.unit_active, term_mod.unit_gone, term_mod._unit_info)
+    _real_gone = term_mod.unit_gone      # (already the test's own stub by now; the real logic is checked through systemd_says_gone)
+    class _RC:
+        def __init__(self, rc): self.returncode = rc
+    _real_run = term_mod.subprocess.run
+    term_mod.subprocess.run = lambda *a, **k: (_ for _ in ()).throw(OSError("fork failed"))
+    ok(term_mod.systemd_says_gone(7683) is False, "a failed systemctl check is NOT taken as 'the terminal ended'")
+    term_mod.subprocess.run = lambda *a, **k: _RC(3)
+    ok(term_mod.systemd_says_gone(7683) is True, "systemd saying 'not active' is")
+    term_mod.subprocess.run = _real_run
+    term_mod.unit_active = lambda port=7681: port == 7683
+    term_mod.unit_gone = lambda port=7681: port != 7683
+    term_mod._unit_info = lambda port: ("b" * 48, str(_ws.root_for(_ap)), "a2") if port == 7683 else None
+    term_mod._adopt_checked.clear()
+    _sad = term_mod.open_for(_ap.id)
+    ok(_sad and _sad["port"] == 7683 and _sad["token"] == "b" * 48 and _sad.get("adopted"), "a terminal that runs but has no record is adopted from its systemd unit (token, port, folder)")
+    term_mod.finish({"project_id": _ap.id, "token": "c" * 48, "port": 7683, "at": 1})
+    ok(term_mod.open_for(_ap.id)["token"] == "b" * 48, "finishing an OLD record (other token) does not delete the newer terminal's record")
+    term_mod.unit_active, term_mod.unit_gone, term_mod._unit_info = _orig_t[0], _real_gone, _orig_t[2]
+    term_mod.set_setting(term_mod.KEY, _keep_recs or {}); db.session.commit()
 
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
