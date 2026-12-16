@@ -171,6 +171,15 @@ def crm_backup(project_id):
     return jsonify(crm_backups.view(p))
 
 
+@bp.get("/projects/<int:project_id>/chat-preview")
+@login_required
+@owner_required
+def chat_preview(project_id):
+    """The new Claude chat interface with an example conversation (design preview, nothing is sent to Claude)."""
+    p = project_or_404(project_id)
+    return render_template("projects/chat_preview.html", page="projects", crumb=p.name, title="Chat preview", p=p)
+
+
 @bp.get("/projects/<int:project_id>/crm-projects")
 @login_required
 @owner_required

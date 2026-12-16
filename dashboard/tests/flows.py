@@ -2900,6 +2900,12 @@ with app.app_context():
     ok(_failed and _calls == [], "usage: a token that is about to expire is not used and not renewed (the display just stays empty)")
     _ccl._as_runner, _ccl.keep_alive, _ccl.creds_file = _orig
 
+    # the new Claude chat interface: an owner-only design preview with an example conversation (nothing is sent anywhere)
+    tpid = Project.query.first().id
+    cp = c.get(f"/projects/{tpid}/chat-preview")
+    ok(cp.status_code == 200 and b'id="cx-root"' in cp.data and b"chat-demo.js" in cp.data, "the owner can open the chat interface preview")
+    ok(dv.get(f"/projects/{tpid}/chat-preview").status_code in (302, 403, 404), "a developer cannot")
+
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
     ok(app.test_client().post("/login", data={"login": "x", "password": "y"}).status_code == 400, "POST without CSRF token is refused")

@@ -207,6 +207,7 @@
       {% else %}<li class="ti-none">Nothing has happened on this project yet.</li>{% endfor %}
     </ul>
   </section>
+  <p class="ti-note"><a href="{{ url_for('projects.chat_preview', project_id=p.id) }}">Preview the new chat interface →</a></p>
   <p class="ti-note">If the terminal stays empty after opening, your network may block port {{ port }} (each project's terminal has its own port, {{ port }} to {{ port + 3 }}).</p>
 </div>
 <form id="tstart-form" method="post" action="{{ url_for('terminal.start', project_id=p.id) }}" hidden>

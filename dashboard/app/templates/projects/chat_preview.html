@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block head_late %}<link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css', v=3) }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/chat.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/chat-demo.js', v=1) }}" defer></script>{% endblock %}
+{% block content %}
+<div class="cxp">
+  <header class="cxp-head">
+    <div>
+      <h1>Chat preview</h1>
+      <p>An example conversation with the new Claude chat. Nothing here is sent to Claude. <a href="{{ url_for('projects.detail', project_id=p.id) }}">Back to {{ p.name }}</a></p>
+    </div>
+    <div class="cxp-tools">
+      <div class="cxp-seg" role="group" aria-label="Preview width">
+        <button type="button" data-cxw="420px" aria-pressed="true">Dock</button>
+        <button type="button" data-cxw="390px" aria-pressed="false">Phone</button>
+        <button type="button" data-cxw="100%" aria-pressed="false">Wide</button>
+      </div>
+      <button type="button" class="btn btn-sm" id="cxp-replay">Play again</button>
+    </div>
+  </header>
+  <div class="cxp-frame" id="cxp-frame"><div id="cx-root"></div></div>
+</div>
+{% endblock %}
