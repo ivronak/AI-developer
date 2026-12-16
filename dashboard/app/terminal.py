@@ -135,6 +135,15 @@ def run_helper(*args):
     return r.returncode, (r.stdout or "").strip()
 
 
+def run_helper_input(args, data, timeout=30):
+    """Like run_helper, with text on the helper's stdin (chat-send / chat-decide). Returns (exit code, output)."""
+    try:
+        r = subprocess.run(["sudo", "-n", HELPER, *args], input=data, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as e:
+        return 1, f"{e.__class__.__name__}"
+    return r.returncode, (r.stdout or "").strip() if r.returncode != 0 else (r.stdout or "")
+
+
 def free_port(taken):
     for port in PORTS:
         if port not in taken and not unit_active(port):

@@ -16,7 +16,7 @@ Commands (run through sudo by the dashboard user, or by the owner in a root shel
   chat-send PORT          (text on stdin) type a message into that terminal's Claude, refused while a dialog is open
   chat-key PORT KEY       Escape / BTab / Enter / Up / Down / Tab / 1-9 (stop, mode, dialog fallback)
   chat-decide PORT RID    (JSON on stdin) answer a permission request / question the hook is waiting for
-  chat-pane PORT          print the visible text of the terminal's screen (read only)
+  chat-pane PORT          print the visible text of the terminal's screen (read only; also brings the readable transcript copy up to date)
 Every argument is checked here again — the dashboard's checks are not trusted."""
 import glob
 import ipaddress
@@ -362,6 +362,14 @@ def cmd_chat_pane(a):
     if len(a) != 1:
         die("chat-pane PORT")
     port = chat_port(a[0])
+    try:                                                    # Esc fires no hook: bring the readable transcript copy up to date here too
+        import importlib.machinery, importlib.util
+        ld = importlib.machinery.SourceFileLoader("aidash_chat_hook", HOOK)
+        hk = importlib.util.module_from_spec(importlib.util.spec_from_loader("aidash_chat_hook", ld))
+        ld.exec_module(hk)
+        hk.sync_transcript(chat_dir(port))
+    except Exception:
+        pass
     print(pane_text(port)[-20000:])
 
 

@@ -1,0 +1,151 @@
+"""Chat interface routes (owner only): poll what the owner's Claude terminal did, type a message / answer / stop into it.
+Everything goes through app/chat.py and the root helper (`aidash-term chat-*`); the old dashboard chat is not involved."""
+import json
+
+from flask import Blueprint, jsonify, request
+from flask_login import login_required
+
+from app import chat, terminal
+from app.auth import log, owner_required, project_or_404
+from app.extensions import db
+
+bp = Blueprint("chat", __name__)
+
+KEYS = {"Escape", "Enter", "Up", "Down", "Tab", "1", "2", "3", "4", "5", "6", "7", "8", "9"}
+
+
+def _session(project_id):
+    """(project, terminal record, Feed) or an error response."""
+    p = project_or_404(project_id)
+    s = terminal.open_for(p.id)
+    if s is None:
+        return p, None, None, (jsonify(ok=False, error="No Claude terminal is open on this project."), 409)
+    feed = chat.feed_for(int(s.get("port") or terminal.PORT))
+    if not feed.available():
+        return p, s, None, (jsonify(ok=False, error="This terminal was opened before the chat existed. Close it and open it again.", supported=False), 409)
+    return p, s, feed, None
+
+
+@bp.get("/projects/<int:project_id>/chat/poll")
+@login_required
+@owner_required
+def poll(project_id):
+    p = project_or_404(project_id)
+    s = terminal.open_for(p.id)
+    if s is None:
+        return jsonify(ok=True, running=False)
+    feed = chat.feed_for(int(s.get("port") or terminal.PORT))
+    if not feed.available():
+        return jsonify(ok=True, running=True, supported=False)
+    chat.touch_ping(feed.port)                                  # the hooks only wait for the chat while this keeps moving
+    feed.update()
+    feed.look()
+    epoch = request.args.get("epoch", "")
+    after = request.args.get("after", type=int) or 0
+    if epoch != feed.epoch:
+        after = 0                                               # another session (or the server restarted): send everything again
+    return jsonify(ok=True, running=True, supported=True, epoch=feed.epoch, reset=epoch != feed.epoch, seq=feed.seq,
+                   events=[e for e in feed.events if e["seq"] > after], status=feed.status, meta=feed.public_meta(), dialog=feed.pane["dialog"])
+
+
+def _helper(args, data=""):
+    rc, out = terminal.run_helper_input(args, data)
+    if rc == 0:
+        return jsonify(ok=True)
+    return jsonify(ok=False, error=(out or "The terminal did not answer.")[-300:], busy=rc == 3), 409 if rc == 3 else 400
+
+
+@bp.post("/projects/<int:project_id>/chat/send")
+@login_required
+@owner_required
+def send(project_id):
+    p, s, feed, err = _session(project_id)
+    if err:
+        return err
+    text = (request.form.get("text") or (request.get_json(silent=True) or {}).get("text") or "").strip()
+    if not text or len(text) > 20000:
+        return jsonify(ok=False, error="Write a message first (up to 20 000 characters)."), 400
+    feed.pane["at"] = 0.0                                       # look at the screen again soon
+    log("Claude chat message", project_id=p.id, details=f"{len(text)} characters")
+    db.session.commit()
+    return _helper(["chat-send", str(feed.port)], text)
+
+
+@bp.post("/projects/<int:project_id>/chat/stop")
+@login_required
+@owner_required
+def stop(project_id):
+    p, s, feed, err = _session(project_id)
+    if err:
+        return err
+    feed.pane["at"] = 0.0
+    return _helper(["chat-key", str(feed.port), "Escape"])
+
+
+@bp.post("/projects/<int:project_id>/chat/key")
+@login_required
+@owner_required
+def key(project_id):
+    """Fallback for a menu the hooks do not report (first-run notice, /model confirm): press one of its numbers / Enter / Escape."""
+    p, s, feed, err = _session(project_id)
+    if err:
+        return err
+    k = str((request.get_json(silent=True) or {}).get("key") or request.form.get("key") or "")
+    if k not in KEYS:
+        return jsonify(ok=False, error="That key is not allowed."), 400
+    if feed.open:
+        return jsonify(ok=False, error="Answer Claude's open question first."), 409
+    feed.pane["at"] = 0.0
+    return _helper(["chat-key", str(feed.port), k])
+
+
+@bp.post("/projects/<int:project_id>/chat/answer")
+@login_required
+@owner_required
+def answer(project_id):
+    """Allow / deny a permission request, or answer a question, that Claude's hook is waiting on."""
+    p, s, feed, err = _session(project_id)
+    if err:
+        return err
+    d = request.get_json(silent=True) or {}
+    rid, behavior = str(d.get("id") or ""), "allow" if d.get("behavior") == "allow" else "deny"
+    answers = d.get("answers") if isinstance(d.get("answers"), dict) else None
+    dec = chat.decision_for(feed, rid, behavior, answers)
+    if dec is None:
+        return jsonify(ok=False, error="That request is not open any more (answered in the terminal?)."), 409
+    o = feed.open[rid]
+    resp = _helper(["chat-decide", str(feed.port), rid], json.dumps(dec))
+    out = resp[0] if isinstance(resp, tuple) else resp
+    if out.status_code == 200:
+        feed.answered(rid, behavior, answers)
+        log("Claude chat answer", project_id=p.id, details=f"{o['tool']}: {behavior}")
+        db.session.commit()
+    return resp
+
+
+@bp.post("/projects/<int:project_id>/chat/meta")
+@login_required
+@owner_required
+def meta(project_id):
+    """Model / effort / permission mode of the running Claude, changed the way the owner would: /model, /effort, shift+tab."""
+    p, s, feed, err = _session(project_id)
+    if err:
+        return err
+    d = request.get_json(silent=True) or {}
+    kind, value = str(d.get("kind") or ""), str(d.get("value") or "")
+    feed.pane["at"] = 0.0
+    if kind == "model" and chat.MODEL_RE.match(value):
+        return _helper(["chat-send", str(feed.port)], f"/model {value}")
+    if kind == "effort" and value in chat.EFFORTS:
+        return _helper(["chat-send", str(feed.port)], f"/effort {value}")
+    if kind == "mode":
+        n = chat.mode_presses(feed.meta.get("mode") or "auto", value)
+        if n is None:
+            return jsonify(ok=False, error="Unknown mode."), 400
+        last = None
+        for _ in range(n):
+            last = _helper(["chat-key", str(feed.port), "BTab"])
+            if (last[0] if isinstance(last, tuple) else last).status_code != 200:
+                return last
+        return last or jsonify(ok=True)
+    return jsonify(ok=False, error="Unknown setting."), 400

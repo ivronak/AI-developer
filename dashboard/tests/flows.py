@@ -2922,6 +2922,100 @@ with app.app_context():
     _hk = _load(os.path.join(os.path.dirname(__file__), "..", "deploy", "aidash-chat-hook"), "achook_t")
     ok(len(_hk.clip("x" * 50000)) < 20100 and _hk.clip({"a": ["y" * 30000]})["a"][0].endswith("[cut]"), "the hook cuts huge tool outputs before they are written")
 
+    # ---------- the chat interface's server side: hook events + transcript copy -> chat events; messages / answers go to the root helper ----------
+    from app import chat as chat_mod, terminal as _tm
+    import tempfile as _tf
+    _cd = _tf.mkdtemp(); _port_dir = os.path.join(_cd, "chat-7681"); os.makedirs(_port_dir)
+    for _f in ("settings.json", "events.jsonl", "transcript.jsonl", "ping"):
+        open(os.path.join(_port_dir, _f), "w").write("{}" if _f == "settings.json" else "")
+    _saved = (chat_mod.STATE_DIR, _tm.open_for, _tm.run_helper_input, dict(chat_mod._FEEDS))
+    chat_mod.STATE_DIR = _cd; chat_mod._FEEDS.clear()
+    _chp = Project.query.first()
+    _tm.open_for = lambda pid: {"project_id": _chp.id, "port": 7681, "token": "t" * 48}
+    _calls = []
+    _pane = {"text": "❯ \n────\n  ⏵⏵ auto mode on (shift+tab to cycle)\n", "rc": 0}
+    def _fake_helper(args, data="", timeout=30):
+        _calls.append((list(args), data))
+        if args[0] == "chat-pane": return 0, _pane["text"]
+        if args[0] == "chat-send" and _pane["rc"] == 3: return 3, "Claude is waiting in a dialog; answer it first"
+        return 0, "sent"
+    _tm.run_helper_input = _fake_helper
+    def _ev(ev, t, p, rid=None):
+        open(os.path.join(_port_dir, "events.jsonl"), "a").write(json.dumps({"ev": ev, "t": t, "rid": rid or str(int(t * 1000)), "p": p}) + "\n")
+    def _tr(rec):
+        open(os.path.join(_port_dir, "transcript.jsonl"), "a").write(json.dumps(rec) + "\n")
+    def _poll(**q):
+        return c.get(f"/projects/{_chp.id}/chat/poll", query_string=q).get_json()
+    _ev("SessionStart", 1, {"session_id": "s1", "model": "claude-sonnet-5-5"})
+    _ev("UserPromptSubmit", 2, {"prompt": "Run echo hi", "permission_mode": "default", "prompt_id": "pp1"})
+    _ev("PreToolUse", 3, {"tool_name": "Bash", "tool_use_id": "T1", "tool_input": {"command": "echo hi"}})
+    _ev("PermissionRequest", 3.1, {"tool_name": "Bash", "tool_input": {"command": "echo hi"}}, rid="1000000000000000001")
+    j = _poll()
+    kinds = [(e["type"], e.get("state") or e.get("status")) for e in j["events"]]
+    ok(j["supported"] and kinds == [("user", None), ("tool", "run"), ("permission", "wait")] and j["status"]["state"] == "wait", "chat poll: a prompt, a running tool and a permission request become user / tool / permission events and the status 'waiting'")
+    ok(j["meta"]["model"] == "claude-sonnet-5-5" and j["meta"]["mode"] == "default", "chat poll: model and permission mode come from the hook payloads")
+    ok(os.path.exists(os.path.join(_port_dir, "ping")), "chat poll touches the ping file (that is what makes the hooks wait for the chat)")
+    r = c.post(f"/projects/{_chp.id}/chat/answer", json={"id": "1000000000000000001", "behavior": "allow"})
+    dec = [d for a, d in _calls if a[0] == "chat-decide"]
+    ok(r.status_code == 200 and dec and json.loads(dec[-1]) == {"behavior": "allow"} and _calls[-1][0][2] == "1000000000000000001", "answering allow sends {behavior: allow} for that request id to the helper")
+    ok(c.post(f"/projects/{_chp.id}/chat/answer", json={"id": "1000000000000000001", "behavior": "allow"}).status_code == 409, "an already answered request cannot be answered twice")
+    _ev("PostToolUse", 4, {"tool_name": "Bash", "tool_use_id": "T1", "tool_input": {"command": "echo hi"}, "tool_response": {"stdout": "hi\n", "stderr": "", "interrupted": False}})
+    _tr({"k": "text", "t": 4.5, "id": "uu:0", "text": "Done, it printed hi."})
+    _tr({"k": "usage", "t": 4.6, "used": 50000})
+    _ev("Stop", 5, {"last_assistant_message": "Done, it printed hi.", "permission_mode": "default", "effort": {"level": "high"}, "context_window": {"context_window_size": 200000}})
+    j2 = _poll(after=j["seq"], epoch=j["epoch"])
+    k2 = [(e["type"], e["id"][:1]) for e in j2["events"]]
+    ok([e for e in j2["events"] if e["type"] == "permission"][0]["state"] == "allowed", "the answered permission card is marked allowed")
+    tool_done = [e for e in j2["events"] if e["type"] == "tool"][-1]
+    ok(tool_done["status"] == "done" and tool_done["summary"] == "1 line of output" and "hi" in tool_done["output"], "a finished Bash tool carries its summary and output")
+    ok(sum(1 for e in j2["events"] if e["type"] == "assistant") == 1 and any(e["type"] == "turn" and e["text"] == "Brewed for 3s" for e in j2["events"]), "the answer text comes once (from the transcript copy, not again from Stop) and the turn ends with 'Brewed for 3s'")
+    ok(j2["status"]["state"] == "idle" and j2["meta"]["effort"] == "high" and j2["meta"]["ctx"] == {"used": 50000, "total": 200000}, "status goes idle at Stop; effort and the context use are reported")
+    ok(_poll(after=j["seq"], epoch="other")["reset"] and len(_poll(after=j["seq"], epoch="other")["events"]) == j2["seq"], "a different epoch gets the whole history again")
+    # a question from Claude: answered through updatedInput.answers
+    _q = [{"question": "Which colour?", "header": "Colour", "options": [{"label": "Red", "description": ""}, {"label": "Blue", "description": ""}], "multiSelect": False}]
+    _ev("UserPromptSubmit", 6, {"prompt": "ask me", "permission_mode": "default"})
+    _ev("PermissionRequest", 6.5, {"tool_name": "AskUserQuestion", "tool_input": {"questions": _q}}, rid="1000000000000000002")
+    j3 = _poll(after=j2["seq"], epoch=j2["epoch"])
+    ok([e["type"] for e in j3["events"]] == ["user", "question"] and j3["events"][1]["questions"][0]["question"] == "Which colour?", "a question of Claude's becomes a question card (no tool row)")
+    c.post(f"/projects/{_chp.id}/chat/answer", json={"id": "1000000000000000002", "behavior": "allow", "answers": {"Which colour?": "Blue"}})
+    dq = json.loads([d for a, d in _calls if a[0] == "chat-decide"][-1])
+    ok(dq["behavior"] == "allow" and dq["updatedInput"]["answers"] == {"Which colour?": "Blue"} and dq["updatedInput"]["questions"] == _q, "the answer goes to Claude as updatedInput with the original questions plus answers")
+    _ev("PermissionRequest", 7, {"tool_name": "Bash", "tool_input": {"command": "rm x"}}, rid="1000000000000000003")
+    _poll(after=j3["seq"], epoch=j3["epoch"])
+    c.post(f"/projects/{_chp.id}/chat/answer", json={"id": "1000000000000000003", "behavior": "deny"})
+    ok(json.loads([d for a, d in _calls if a[0] == "chat-decide"][-1])["behavior"] == "deny", "deny sends a deny decision")
+    # typing into the terminal
+    ok(c.post(f"/projects/{_chp.id}/chat/send", data={"text": "hello Claude"}).status_code == 200 and _calls[-1] == (["chat-send", "7681"], "hello Claude"), "a chat message is typed into the terminal through chat-send")
+    _pane["rc"] = 3
+    rs = c.post(f"/projects/{_chp.id}/chat/send", data={"text": "again"})
+    ok(rs.status_code == 409 and rs.get_json()["busy"], "while Claude waits in a dialog the message is refused (the helper's check) and the chat is told")
+    _pane["rc"] = 0
+    ok(c.post(f"/projects/{_chp.id}/chat/send", data={"text": "  "}).status_code == 400, "an empty message is refused")
+    c.post(f"/projects/{_chp.id}/chat/stop"); ok(_calls[-1][0] == ["chat-key", "7681", "Escape"], "Stop presses Escape")
+    c.post(f"/projects/{_chp.id}/chat/meta", json={"kind": "effort", "value": "high"}); ok(_calls[-1] == (["chat-send", "7681"], "/effort high"), "changing the effort types /effort high")
+    c.post(f"/projects/{_chp.id}/chat/meta", json={"kind": "model", "value": "sonnet"}); ok(_calls[-1] == (["chat-send", "7681"], "/model sonnet"), "changing the model types /model sonnet")
+    ok(c.post(f"/projects/{_chp.id}/chat/meta", json={"kind": "model", "value": "x; rm -rf /"}).status_code == 400 and chat_mod.mode_presses("auto", "plan") == 3 and chat_mod.mode_presses("plan", "auto") == 1, "model names are checked; permission mode = the right number of shift+tab presses")
+    ok(c.post(f"/projects/{_chp.id}/chat/key", json={"key": "y"}).status_code == 400, "only a short list of keys can be pressed")
+    # a menu no hook reports (first-run notice): shown as a dialog with its numbered options
+    _pane["text"] = "Selected text auto-copies to your clipboard\n ❯ 1. Yes, try it\n   2. Not now\n enter to confirm · esc to cancel\n"
+    chat_mod.feed_for(7681).look(force=True)
+    _jd = _poll()
+    ok(_jd["dialog"] and [o["key"] for o in _jd["dialog"]["options"]] == ["1", "2"] and "auto-copies" in _jd["dialog"]["title"], "a menu that only shows on the screen becomes a dialog card with its numbered options")
+    # Esc: no Stop hook — the transcript copy says "interrupted"
+    _pane["text"] = "❯ \n"
+    _ev("UserPromptSubmit", 20, {"prompt": "long job", "permission_mode": "default"})
+    _tr({"k": "interrupt", "t": 21})
+    chat_mod.feed_for(7681).look(force=True)
+    _ji = _poll()
+    ok(any(e["type"] == "note" and e["text"] == "Interrupted" for e in _ji["events"]) and _ji["status"]["state"] == "idle", "an interrupted turn (no Stop hook) shows 'Interrupted' and the chat goes idle")
+    ok(dv.get(f"/projects/{_chp.id}/chat/poll").status_code in (302, 403, 404) and dv.post(f"/projects/{_chp.id}/chat/send", data={"text": "x"}).status_code in (302, 403, 404), "a developer can neither read nor type into the chat")
+    os.remove(os.path.join(_port_dir, "settings.json")); chat_mod._FEEDS.clear()
+    ok(_poll().get("supported") is False and c.post(f"/projects/{_chp.id}/chat/send", data={"text": "x"}).status_code == 409, "a terminal opened before the chat existed says so instead of failing")
+    _tm.open_for = lambda pid: None
+    ok(_poll().get("running") is False, "no terminal open: running is false")
+    chat_mod.STATE_DIR, _tm.open_for, _tm.run_helper_input = _saved[0], _saved[1], _saved[2]
+    chat_mod._FEEDS.clear()
+
     # CSRF is on outside tests
     app.config["WTF_CSRF_ENABLED"] = True
     ok(app.test_client().post("/login", data={"login": "x", "password": "y"}).status_code == 400, "POST without CSRF token is refused")

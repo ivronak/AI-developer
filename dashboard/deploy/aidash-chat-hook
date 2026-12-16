@@ -3,15 +3,19 @@
 /var/lib/aidash-term/chat-<port>/events.jsonl for the dashboard's chat interface, and, only while the chat is open, lets the chat answer a
 permission request / a question (Claude waits for chat-<port>/decide/<rid>.json that the root helper writes). When the chat is closed the hook
 returns at once and the normal dialog shows in the terminal. Usage (from the session's --settings): aidash-chat-hook PORT EVENT"""
+import fcntl
 import json
 import os
 import re
 import stat
 import sys
 import time
+from datetime import datetime, timezone
 
 STATE_DIR = "/var/lib/aidash-term"
 EVENTS = {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Notification", "Stop", "SessionEnd", "PreCompact"}
+TRANSCRIPT_ROOTS = ("/var/lib/aided-runner/", "/root/.claude/")     # the only places a Claude transcript may be read from
+MAX_SYNC_BYTES = 2_000_000
 WAIT_SECONDS = 600
 CHAT_OPEN_SECONDS = 15          # the chat page refreshes `ping` about every second while it is open
 MAX_STR = 20000
@@ -27,6 +31,79 @@ def clip(v, depth=0):
     if isinstance(v, dict):
         return {str(k): clip(x, depth + 1) for k, x in list(v.items())[:100]}
     return v
+
+
+def _ts(s):
+    try:
+        return datetime.strptime(s[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp() + (float(s[19:23]) if s[19:20] == "." else 0.0)
+    except (ValueError, TypeError):
+        return time.time()
+
+
+def sync_transcript(d, path=None):
+    """Copy what the dashboard may show from Claude's (root-only) transcript into chat-<port>/transcript.jsonl: every finished assistant
+    text / thinking block, the token use of the newest assistant line, and "[Request interrupted…]" (Esc fires no hook). Reads only what is
+    new since the last call; the first call on a session starts at the END of the file (earlier history is not replayed)."""
+    state_file = os.path.join(d, "tr.state")
+    try:
+        with open(os.path.join(d, "tr.lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                st = json.load(open(state_file))
+            except (OSError, ValueError):
+                st = {}
+            path = path or st.get("path")
+            if not isinstance(path, str) or not path.endswith(".jsonl"):
+                return
+            real = os.path.realpath(path)
+            if not real.startswith(TRANSCRIPT_ROOTS) or not os.path.isfile(real):
+                return
+            size = os.path.getsize(real)
+            off = st["off"] if st.get("path") == real and isinstance(st.get("off"), int) and st["off"] <= size else size if st.get("path") != real else 0
+            recs = []
+            if off < size:
+                with open(real, "rb") as f:
+                    f.seek(off)
+                    chunk = f.read(MAX_SYNC_BYTES)
+                cut = chunk.rfind(b"\n")
+                chunk, adv = (chunk[:cut + 1], cut + 1) if cut >= 0 else (b"", 0)
+                off += adv
+                for raw in chunk.splitlines():
+                    try:
+                        e = json.loads(raw)
+                    except ValueError:
+                        continue
+                    t = _ts(e.get("timestamp") or "")
+                    m = e.get("message") or {}
+                    c = m.get("content")
+                    if e.get("type") == "assistant" and isinstance(c, list):
+                        for i, b in enumerate(c):
+                            if not isinstance(b, dict):
+                                continue
+                            if b.get("type") == "text" and str(b.get("text") or "").strip():
+                                recs.append({"k": "text", "t": t, "id": f"{e.get('uuid')}:{i}", "text": b["text"][:60000]})
+                            elif b.get("type") == "thinking" and str(b.get("thinking") or "").strip():
+                                recs.append({"k": "thinking", "t": t, "id": f"{e.get('uuid')}:{i}", "text": b["thinking"][:20000]})
+                        u = m.get("usage") or {}
+                        used = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
+                        if used:
+                            recs.append({"k": "usage", "t": t, "used": used})
+                    elif e.get("type") == "user":
+                        txt = c if isinstance(c, str) else " ".join(str(x.get("text") or "") for x in c if isinstance(x, dict)) if isinstance(c, list) else ""
+                        if txt.startswith("[Request interrupted"):
+                            recs.append({"k": "interrupt", "t": t})
+            if recs:
+                fd = os.open(os.path.join(d, "transcript.jsonl"), os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644)
+                try:
+                    os.write(fd, ("".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in recs)).encode("utf-8"))
+                finally:
+                    os.close(fd)
+            tmp = state_file + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump({"path": real, "off": off}, f)
+            os.replace(tmp, state_file)
+    except OSError:
+        return
 
 
 def chat_open(d):
@@ -58,6 +135,7 @@ def main():
             os.close(fd)
     except OSError:
         return
+    sync_transcript(d, (payload or {}).get("transcript_path") if isinstance(payload, dict) else None)
     if ev != "PermissionRequest":
         return
     want = os.path.join(d, "decide", rid + ".json")
