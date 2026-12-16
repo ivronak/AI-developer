@@ -8,6 +8,7 @@
                { id: "edits", label: "Accept edits", sub: "File edits go through, commands ask" }, { id: "plan", label: "Plan", sub: "Claude only plans, changes nothing" }];
   var CMDS = [{ cmd: "/model", desc: "Switch the model" }, { cmd: "/effort", desc: "How long Claude thinks" }, { cmd: "/compact", desc: "Summarise the conversation to free up context" },
               { cmd: "/clear", desc: "Start a fresh conversation" }, { cmd: "/cost", desc: "Show what this session used" }, { cmd: "/resume", desc: "Pick an earlier conversation" }];
+  var pendingModel = null, lastDialog = null;
   var cfg, chat, note, timer = null, running = false, epoch = "", after = 0, pending = [], seqN = 0, lastStatus = "", lastMeta = "", busy = false, gone = false;
 
   function post(url, body) {
@@ -38,7 +39,8 @@
     if (sig !== lastStatus) { lastStatus = sig; chat.setStatus(j.status.state === "ended" ? { state: "idle" } : j.status); }
     var ms = JSON.stringify(j.meta);
     if (ms !== lastMeta) { lastMeta = ms; chat.setMeta({ model: modelId(j.meta.model), effort: j.meta.effort, mode: j.meta.mode, ctx: j.meta.ctx }); }
-    chat.setDialog(j.dialog || null);
+    chat.setDialog(j.dialog || null); lastDialog = j.dialog || null;
+    if (pendingModel && !j.dialog && Date.now() - pendingModel.at > 6000) pendingModel = null;       // the menu never came / was closed in the terminal
   }
   var slow = false, fails = 0;
   function tick() {
@@ -84,7 +86,10 @@
       models: MODELS, efforts: EFFORTS, modes: MODES, commands: CMDS,
       onSend: send,
       onStop: function () { post(cfg.stop); },
-      onKey: function (k) { (k.charAt(0) === "m" ? post(cfg.choose, { index: parseInt(k.slice(1), 10) }) : post(cfg.key, { key: k })).then(function (j) { if (!j.httpOk) chat.push({ type: "note", id: "k" + Date.now(), text: j.error || "That key was not accepted." }); }); },
+      onKey: function (k) {
+        var opt = lastDialog && lastDialog.options.filter(function (o) { return o.key === k; })[0];       // "Yes, switch to Haiku" confirms the model chip change
+        if (pendingModel) { if (opt && /^yes/i.test(opt.label)) chat.setMeta({ model: pendingModel.v }); pendingModel = null; }
+        (k.charAt(0) === "m" ? post(cfg.choose, { index: parseInt(k.slice(1), 10) }) : post(cfg.key, { key: k })).then(function (j) { if (!j.httpOk) chat.push({ type: "note", id: "k" + Date.now(), text: j.error || "That key was not accepted." }); }); },
       onAnswer: function (id, payload) {
         post(cfg.answer, Object.assign({ id: id }, payload)).then(function (j) {
           if (!j.httpOk) { chat.push({ type: "note", id: "a" + Date.now(), text: j.error || "The answer was not accepted." }); after = 0; epoch = ""; }
@@ -92,7 +97,8 @@
       },
       onCommand: function (text) { chat.push({ type: "note", id: "c" + Date.now(), text: "Command: " + text }); post(cfg.send, { text: text }).then(function (j) { if (!j.httpOk) chat.push({ type: "note", id: "ce" + Date.now(), text: j.error || "Not sent." }); }); },
       onMeta: function (kind, v) {
-        chat.setMeta((function () { var m = {}; m[kind] = v; return m; })());
+        if (kind === "model") pendingModel = { v: v, at: Date.now() };                                   // not applied before the confirmation
+        else chat.setMeta((function () { var m = {}; m[kind] = v; return m; })());
         post(cfg.meta, { kind: kind, value: v }).then(function (j) { if (!j.httpOk) chat.push({ type: "note", id: "m" + Date.now(), text: j.error || "That could not be changed right now." }); });
       }
     });

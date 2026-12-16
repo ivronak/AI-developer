@@ -50,6 +50,7 @@
 .cx-tool .cx-dot i { background: var(--ok); }
 .cx-tool.is-run .cx-dot i { background: var(--brand); animation: cx-pulse 1.1s ease-in-out infinite; }
 .cx-tool.is-err .cx-dot i { background: var(--bad); }
+.cx-tool.is-skip .cx-dot i { background: var(--faint); }
 @keyframes cx-pulse { 50% { transform: scale(1.5); opacity: .55; } }
 .cx-tool-h { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 0; border: 0; background: none; text-align: left; color: inherit; cursor: pointer; min-width: 0; font-size: 14px; }
 .cx-tool-n { font-weight: 600; white-space: nowrap; }

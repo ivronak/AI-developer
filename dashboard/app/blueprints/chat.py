@@ -144,8 +144,8 @@ def answer(project_id):
     if err:
         return err
     d = request.get_json(silent=True) or {}
-    rid, behavior = str(d.get("id") or ""), "allow" if d.get("behavior") == "allow" else "deny"
     answers = d.get("answers") if isinstance(d.get("answers"), dict) else None
+    rid, behavior = str(d.get("id") or ""), "allow" if (d.get("behavior") == "allow" or (answers and d.get("behavior") != "deny")) else "deny"
     dec = chat.decision_for(feed, rid, behavior, answers)
     if dec is None:
         return jsonify(ok=False, error="That request is not open any more (answered in the terminal?)."), 409

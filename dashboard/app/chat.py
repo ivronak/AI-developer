@@ -204,6 +204,16 @@ class Feed:
         if isinstance(cw, dict) and cw.get("context_window_size"):
             self.meta["ctx_total"] = int(cw["context_window_size"])
 
+    def _skip_running(self, reason, name=None, inp=None):
+        """Tool rows whose PostToolUse never comes (the request was denied, Esc, the turn ended): mark them instead of leaving "Running…"."""
+        for tid, t in list(self.running.items()):
+            if name is not None and not (t["name"] == name and (inp is None or t["input"] == inp)):
+                continue
+            self.running.pop(tid)
+            self._emit({"type": "tool", "id": "t" + tid, "name": t["name"], "input": t["input"], "status": "skip", "summary": reason, "output": ""})
+            if name is not None:
+                return
+
     def _close_open(self, how="terminal"):
         for rid, o in list(self.open.items()):
             self._emit(self._resolved(rid, o, "allowed", how))
@@ -227,6 +237,7 @@ class Feed:
         elif k == "usage":
             self.meta["ctx_used"] = int(r.get("used") or 0)
         elif k == "interrupt":
+            self._skip_running("Stopped")
             self._close_open()
             self._emit({"type": "note", "id": "i" + str(r.get("t")), "text": "Interrupted"})
             self._status("idle", t=r.get("t"))
@@ -281,6 +292,7 @@ class Feed:
                 self._emit({"type": "permission", "id": rid, "state": "wait", "tool": name, "input": inp, "description": desc, "canAuto": can_auto})
             self._status("wait", "Waiting for you", t)
         elif ev == "Stop":
+            self._skip_running("Not run")
             self._close_open()
             if not self.saw_text and p.get("last_assistant_message"):
                 self.fallback[str(p["last_assistant_message"]).strip()] = "s" + rid
@@ -289,6 +301,7 @@ class Feed:
                 self._emit({"type": "turn", "id": "n" + rid, "text": f"Brewed for {max(1, int(t - self.turn_start))}s"})
             self._status("idle", t=t)
         elif ev == "SessionEnd":
+            self._skip_running("Not run")
             self._close_open()
             self._status("ended", t=t)
 
@@ -298,6 +311,8 @@ class Feed:
         if o is None:
             return False
         o["answers"], o["auto"] = answers or {}, auto
+        if behavior != "allow" and o.get("kind") == "permission":
+            self._skip_running("Denied", o["tool"], o["input"])
         self._emit(self._resolved(rid, o, "allowed" if behavior == "allow" else "denied", "chat"))
         self._status("working", "Working")
         return True

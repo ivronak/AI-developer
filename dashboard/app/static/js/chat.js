@@ -247,7 +247,7 @@
       });
       if (!ok) { b.textContent = "Pick an answer first"; setTimeout(function () { b.textContent = "Send answer"; }, 1600); return; }
       var ev2 = Object.assign({}, this.nodes[aid]._ev || {}, { id: aid, type: "question", state: "done", answers: ans }); this.push(ev2); this.nodes[aid]._ev = ev2;
-      if (this.opts.onAnswer) this.opts.onAnswer(aid, { answers: ans });
+      if (this.opts.onAnswer) this.opts.onAnswer(aid, { behavior: "allow", answers: ans });
       return;
     }
     var o = t.closest(".cx-opt"); if (o) { var grp = o.parentNode; setTimeout(function () { grp.querySelectorAll(".cx-opt").forEach(function (x) { x.classList.toggle("is-on", x.querySelector("input[type=radio],input[type=checkbox]").checked); }); }, 0); }

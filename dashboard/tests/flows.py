@@ -3009,6 +3009,24 @@ with app.app_context():
     _after = _calls[_n0:]
     ok([a[0][0:3] for a in _after if a[0][0] == "chat-key"] == [["chat-key", "7681", "BTab"]] * 3 and json.loads([d for a, d in _after if a[0] == "chat-decide"][0]) == {"behavior": "allow"}, "'Allow & use Auto mode' sends allow, then three shift+tab presses")
     ok(any(e.get("auto") for e in _poll()["events"] if e["type"] == "permission"), "the card then says it switched to Auto mode")
+    # the chat's "Send answer" sends {behavior: allow, answers}; answers WITHOUT a behavior are an allow too (the first real run turned them into a deny)
+    _ev("PermissionRequest", 7.8, {"tool_name": "AskUserQuestion", "tool_input": {"questions": _q}}, rid="1000000000000000008")
+    _poll()
+    c.post(f"/projects/{_chp.id}/chat/answer", json={"id": "1000000000000000008", "answers": {"Which colour?": "Blue"}})
+    _dq2 = json.loads([d for a, d in _calls if a[0] == "chat-decide"][-1])
+    ok(_dq2["behavior"] == "allow" and _dq2["updatedInput"]["answers"] == {"Which colour?": "Blue"}, "answers sent without an explicit behavior are an allow, not a deny")
+    # a denied tool never gets a PostToolUse: its row must not stay on "Running..." (found in the first real test run)
+    _ev("PreToolUse", 8.0, {"tool_name": "Bash", "tool_use_id": "T9", "tool_input": {"command": "rm y"}})
+    _ev("PermissionRequest", 8.1, {"tool_name": "Bash", "tool_input": {"command": "rm y"}}, rid="1000000000000000009")
+    _poll()
+    c.post(f"/projects/{_chp.id}/chat/answer", json={"id": "1000000000000000009", "behavior": "deny"})
+    _jden = [e for e in chat_mod.feed_for(7681).events if e["type"] == "tool" and e["id"] == "tT9"]
+    ok(_jden[0]["status"] == "run" and _jden[-1]["status"] == "skip" and _jden[-1]["summary"] == "Denied", "a denied tool row becomes 'Denied' instead of staying on Running")
+    _ev("PreToolUse", 8.5, {"tool_name": "Read", "tool_use_id": "T10", "tool_input": {"file_path": "/x"}})
+    _ev("Stop", 9.0, {"last_assistant_message": "stopped", "permission_mode": "default"})
+    _poll()
+    _jst = [e for e in chat_mod.feed_for(7681).events if e["type"] == "tool" and e["id"] == "tT10"]
+    ok(_jst[-1]["status"] == "skip" and _jst[-1]["summary"] == "Not run", "a tool that never finished is closed when the turn ends")
     # typing into the terminal
     ok(c.post(f"/projects/{_chp.id}/chat/send", data={"text": "hello Claude"}).status_code == 200 and _calls[-1] == (["chat-send", "7681"], "hello Claude"), "a chat message is typed into the terminal through chat-send")
     _pane["rc"] = 3
