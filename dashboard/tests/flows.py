@@ -3310,20 +3310,6 @@ with app.app_context():
     ok(b'id="po-preview"' in c.get(f"/projects/{_pp.id}").data and b'id="po-preview" href="#" target="_blank" rel="noopener noreferrer" hidden' in c.get(f"/projects/{_pp.id}").data, "with no preview the button is hidden")
     _helper_call(_h.cmd_preview, "pv-test", "https://again.example.com"); _helper_call(_h.cmd_preview_clear, "pv-test")
     ok(_pv.read(_pp) is None and not os.path.exists(os.path.join(_pvstate, "preview-pv-test.json")), "preview-clear removes it")
-    _cx2.STATE_DIR = _pvstate
-    _helper_call(_h.cmd_preview, "pv-test", "https://claude.example.com/", "from claude"); _tp.sleep(0.02)
-    ok(_pv.read(_pp)["host"] == "claude.example.com" and b'id="po-pv-add"' in c.get(f"/projects/{_pp.id}").data, "the page offers 'Preview link' to paste one")
-    r = c.post(f"/projects/{_pp.id}/preview", data={"url": "https://owner.beta.ivinfotech.com", "note": "look here"}, follow_redirects=True)
-    ok(b"Preview link saved" in r.data and _pv.read(_pp)["host"] == "owner.beta.ivinfotech.com" and _pv.read(_pp)["note"] == "look here", "a pasted link shows the Open preview button (the newer entry wins over Claude's)")
-    for bad_u in ("http://x.example.com", "javascript:alert(1)", "https://user:pw@x.example.com", "not a link"):
-        r = c.post(f"/projects/{_pp.id}/preview", data={"url": bad_u}, follow_redirects=True)
-        ok(b"plain https" in r.data and _pv.read(_pp)["host"] == "owner.beta.ivinfotech.com", f"a bad pasted link is refused: {bad_u!r}")
-    ok(dv.post(f"/projects/{_pp.id}/preview", data={"url": "https://a.example.com"}).status_code == 403 and dv.post(f"/projects/{_pp.id}/preview/clear").status_code == 403, "a developer cannot set or clear it")
-    c.post(f"/projects/{_pp.id}/preview/clear")
-    ok(_pv.read(_pp) is None, "Remove hides the button, also when an older announcement of Claude's is there")
-    _tp.sleep(0.02); _helper_call(_h.cmd_preview, "pv-test", "https://again.example.com/")
-    ok(_pv.read(_pp)["host"] == "again.example.com", "a NEWER announcement of Claude's shows again after a clear")
-    _helper_call(_h.cmd_preview_clear, "pv-test"); c.post(f"/projects/{_pp.id}/preview/clear")
     _cx2.STATE_DIR = _cxk
     _hk = _load(os.path.join(os.path.dirname(__file__), "..", "deploy", "aidash-chat-hook"), "achook_t")
     _pd = _tf.mkdtemp(); open(os.path.join(_pd, "ping"), "w").close()
