@@ -2765,6 +2765,18 @@ with app.app_context():
     ok(r.status_code == 200 and b"not on GitHub" not in r.data, "an unreachable live server never stops the terminal from opening")
     term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
     _ls.refresh = _ls_keep
+    # the chat shows Markdown tables as tables (owner 2026-12-17: they showed as one paragraph of | and ---)
+    import subprocess as _sp
+    _node = "/opt/aidash-node/bin/node"
+    if os.path.exists(_node):
+        _js = ("const fs=require('fs');const src=fs.readFileSync(process.argv[1],'utf8');const a=src.indexOf('function esc'),b=src.indexOf('/* \"> **Summary**\"');eval(src.slice(a,b)+';globalThis.md=md;');"
+               "const h=md('Intro\\n\\n| Kya | Line |\\n|---|--:|\\n| a <b>x</b> | **9** |\\n| b | 2 |\\n\\nafter');"
+               "const p=md('use a | b here\\nnext');console.log(JSON.stringify({h:h,p:p}));")
+        _o = json.loads(_sp.run([_node, "-e", _js, os.path.join(os.path.dirname(__file__), "..", "app", "static", "js", "chat.js")], capture_output=True, text=True, timeout=30).stdout or "{}")
+        ok(_o.get("h", "").count("<table>") == 1 and _o["h"].count("<tr>") == 3 and '<th class="al-r">Line</th>' in _o["h"] and "<strong>9</strong>" in _o["h"] and "|---" not in _o["h"] and "<p>after</p>" in _o["h"],
+           "the chat renders a Markdown table as a table (header, aligned column, bold inside cells) and keeps the text around it")
+        ok("&lt;b&gt;x&lt;/b&gt;" in _o["h"] and "<b>x" not in _o["h"], "text inside table cells is escaped (no HTML from the model gets through)")
+        ok(_o.get("p") == "<p>use a | b here next</p>", "a sentence with a single | stays an ordinary paragraph")
     # FILE MANAGER (owner 2026-12-17): the real scripts run on a temp tree here; routes use them through a local runner instead of SSH
     import subprocess as _sp
     from app import files as _fm, remote as _rm

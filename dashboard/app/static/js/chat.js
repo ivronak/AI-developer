@@ -36,6 +36,15 @@
     s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
     return s;
   }
+  /* GitHub-style tables: a header row, a |---|---| line, then rows */
+  function cells(ln) { return ln.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(function (c) { return c.trim(); }); }
+  function isSep(ln) { return ln.indexOf("-") > -1 && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(ln); }
+  function table(head, sep, rows) {
+    var al = cells(sep).map(function (c) { return /^:-+:$/.test(c) ? " class=\"al-c\"" : /-:$/.test(c) ? " class=\"al-r\"" : ""; }), n = al.length;
+    var th = cells(head).slice(0, n).map(function (c, k) { return "<th" + (al[k] || "") + ">" + inline(c) + "</th>"; }).join("");
+    var body = rows.map(function (r) { var cs = cells(r); while (cs.length < n) cs.push(""); return "<tr>" + cs.slice(0, n).map(function (c, k) { return "<td" + (al[k] || "") + ">" + inline(c) + "</td>"; }).join("") + "</tr>"; }).join("");
+    return '<div class="cx-tbl" tabindex="0" role="region" aria-label="Table"><table><thead><tr>' + th + "</tr></thead><tbody>" + body + "</tbody></table></div>";
+  }
   function md(src) {
     var lines = String(src || "").replace(/\r/g, "").split("\n"), out = [], i = 0, para = [];
     function flush() { if (para.length) { out.push("<p>" + inline(para.join(" ")) + "</p>"); para = []; } }
@@ -49,6 +58,11 @@
       }
       if ((m = /^(#{1,3})\s+(.*)$/.exec(ln))) { flush(); var h = m[1].length + 3; out.push("<h" + h + ">" + inline(m[2]) + "</h" + h + ">"); i++; continue; }
       if (/^\s*([-*_])\1\1+\s*$/.test(ln)) { flush(); out.push("<hr>"); i++; continue; }
+      if (ln.indexOf("|") > -1 && i + 1 < lines.length && isSep(lines[i + 1]) && cells(ln).length === cells(lines[i + 1]).length) {
+        flush(); var trs = [], hd = ln, sp = lines[i + 1]; i += 2;
+        while (i < lines.length && lines[i].trim() && lines[i].indexOf("|") > -1) trs.push(lines[i++]);
+        out.push(table(hd, sp, trs)); continue;
+      }
       if (/^\s*>\s?/.test(ln)) { flush(); var q = []; while (i < lines.length && /^\s*>\s?/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, "")); out.push("<blockquote>" + inline(q.join(" ")) + "</blockquote>"); continue; }
       if (/^\s*([-*]|\d+[.)])\s+/.test(ln)) {
         flush(); var ord = /^\s*\d/.test(ln), items = [];
