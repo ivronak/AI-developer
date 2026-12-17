@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=7) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/fm.css', v=7) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/project.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=4) }}" defer></script><script src="{{ url_for('static', filename='js/fm.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/pv.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/ap.js', v=1) }}" defer></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=7) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/fm.css', v=10) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/project.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=4) }}" defer></script><script src="{{ url_for('static', filename='js/fm.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/pv.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/ap.js', v=2) }}" defer></script>{% endblock %}
 {% macro pill(c) %}{% set si = status_info(c) %}<span class="pill{% if si[1] %} pill-{{ si[1] }}{% endif %}">{{ si[0] }}</span>{% endmacro %}
 {% block content %}
 {% set owner = current_user.is_owner %}
@@ -207,58 +207,81 @@
   {# ---------- Apps (mobile test builds): always there for the owner, because its "Look for apps" button is the only way to find an app (a hidden tab trapped Goalfoundation, 2026-12-17) ---------- #}
   {% if app_tab %}
   <section class="tab-panel" data-panel="apps" hidden id="apps">
-    <div class="ap">
-      <div class="ap-head" id="ap-box" data-branches="{{ url_for('projects.apps_branches', project_id=p.id) }}">
-        <span class="h-ic" style="--h:285">{{ icon('upload') }}</span>
-        <div class="ap-t"><h2>Mobile apps</h2><p>Test apps are built on Codemagic from a branch you choose. They talk to a <strong>preview backend</strong> or, when only the app changed, to the <strong>live API</strong> (your choice each time). Built only when you press a button{% if current %}, from change #{{ current.id }}{% endif %}.</p></div>
-        <form method="post" action="{{ url_for('projects.apps_scan', project_id=p.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">{{ icon('sync') }}{{ "Look for apps again" if p.mobile_apps else "Look for apps in the repo" }}</button></form>
-      </div>
-      <p class="ap-use ap-use-{{ app_usage.level }}" role="status">Codemagic free plan: about <strong>{{ app_usage.minutes }} of {{ app_usage.limit }} minutes</strong> used this month ({{ app_usage.builds }} build{{ "s" if app_usage.builds != 1 }} from this dashboard, all projects).
-        One build takes about 10 minutes. Failed builds use minutes too, and only one build runs at a time.{% if app_usage.level == "bad" %} The free minutes are probably used up.{% endif %}</p>
-      {% if p.mobile_apps %}
-      <div class="ap-grid">
-        {% for a in p.mobile_apps %}
-        <article class="ap-card">
-          <div class="ap-card-t"><strong class="mono">{{ a.dir }}</strong><span>App name: {{ a.name }}</span></div>
-          <form method="post" action="{{ url_for('projects.apps_build', project_id=p.id) }}" class="ap-form">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="app_dir" value="{{ a.dir }}">
-            {% if current %}<input type="hidden" name="change_id" value="{{ current.id }}">{% endif %}
-            <label class="ap-f"><span>Build from branch</span><select name="branch" class="ap-branch mono" data-default="{{ p.default_branch or 'main' }}"><option value="">{{ p.default_branch or 'main' }} (default)</option></select><small class="ap-bh" aria-live="polite">Loading the branches…</small></label>
-            <fieldset class="ap-f ap-target"><legend>The test app talks to</legend>
-              <label class="ap-opt"><input type="radio" name="target" value="beta" checked><span><strong>Preview backend</strong><small>{% if preview %}{{ preview.host }} is running now (Claude made it){% else %}No preview is running. Ask Claude to make one first.{% endif %}</small></span></label>
-              <label class="ap-opt"><input type="radio" name="target" value="live"><span><strong>Live API</strong><small>For a change that is only in the app. The test app uses real data: it can change it.</small></span></label>
-            </fieldset>
-            <button class="btn btn-sm{% if a.dir in app_todo %} btn-primary{% endif %}" type="submit">{{ icon('upload') }}Build this app</button>
-          </form>
-          {% if a.dir in app_todo %}<span class="ap-todo">Needs a new build</span>{% endif %}
-        </article>
-        {% endfor %}
-      </div>
-      {% else %}
-      <div class="ap-empty"><strong>No mobile app found in this repo yet</strong><p>The dashboard looks for Flutter and similar app folders in the repo. Press the button above after one is added.</p></div>
-      {% endif %}
-    </div>
-    {% if app_builds %}
-    <div class="rows builds">
-      {% for b in app_builds %}
-        <div class="row build-row">
-          <span class="row-lead"><span class="row-ic" style="--h:{{ 150 if b.status == 'ready' else (245 if b.status in ('queued', 'building') else 35) }}">{{ icon('upload') }}</span>
-            <span class="row-main"><span class="row-title">{{ b.app_dir }}</span>
-              <span class="row-sub">{{ "change #" ~ b.change_id if b.change_id else (b.source or p.default_branch or "main") }} · {{ "live API" if b.target == "live" else "preview / beta" }} · {{ b.created_at|ago }}{% if b.error %} · {{ b.error }}{% endif %}</span></span></span>
-          <span class="row-side">
-            {% if b.status == "ready" and b.file_url and (not b.url_expires_at or b.url_expires_at > now_ts) %}
-              <a class="btn btn-sm btn-primary" href="{{ b.file_url }}" rel="noopener noreferrer">Download</a>
-              <details class="qr-pop"><summary class="btn btn-sm">QR</summary>
-                <div class="qr-box"><span class="qr" aria-label="QR code to open the download on a phone">{{ qr(short_dl(b)) }}</span>
-                  <span class="hint">Scan with the phone camera → install → open. Valid until {{ b.url_expires_at|stamp if b.url_expires_at else "—" }}.</span></div></details>
-            {% elif b.status in ("queued", "building") %}<span class="pill pill-accent">Building…</span>
-            {% elif b.status == "ready" %}<span class="pill">Link expired</span>
-            {% else %}<span class="pill pill-warn">{{ b.status|capitalize }}</span>{% endif %}
-          </span>
+    <div class="ap2">
+      <div class="card ap2-build" id="ap-box" data-branches="{{ url_for('projects.apps_branches', project_id=p.id) }}">
+        <div class="ap2-head">
+          <span class="h-ic" style="--h:285">{{ icon('upload') }}</span>
+          <div class="ap2-t"><h2>Test app</h2><p>Build an Android test app on Codemagic from any branch and install it on a phone.</p></div>
+          <form method="post" action="{{ url_for('projects.apps_scan', project_id=p.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">{{ icon('sync') }}{{ "Look for apps again" if p.mobile_apps else "Look for apps in the repo" }}</button></form>
         </div>
-      {% endfor %}
+        {% if p.mobile_apps %}
+        <form method="post" action="{{ url_for('projects.apps_build', project_id=p.id) }}" class="ap2-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if current %}<input type="hidden" name="change_id" value="{{ current.id }}">{% endif %}
+          <div class="ap2-step"><span class="ap2-n" aria-hidden="true">1</span>
+            <label class="ap2-f"><span>App</span>
+              {% if p.mobile_apps|length > 1 %}<select name="app_dir" class="mono" required><option value="" disabled selected>Choose the app…</option>{% for a in p.mobile_apps %}<option value="{{ a.dir }}">{{ a.dir }}{% if a.dir in app_todo %} · needs a build{% endif %}</option>{% endfor %}</select>
+              {% else %}<input type="hidden" name="app_dir" value="{{ p.mobile_apps[0].dir }}"><span class="ap2-one mono">{{ p.mobile_apps[0].dir }}</span>{% endif %}
+              <small>{% if p.mobile_apps|length > 1 %}Several apps were found in this repo: pick the one to build.{% else %}App name: {{ p.mobile_apps[0].name }}{% endif %}</small></label></div>
+          <div class="ap2-step"><span class="ap2-n" aria-hidden="true">2</span>
+            <label class="ap2-f"><span>Branch</span><select name="branch" class="ap-branch mono" data-default="{{ p.default_branch or 'main' }}"><option value="">{{ p.default_branch or 'main' }} (default)</option></select>
+              <small class="ap-bh" aria-live="polite">Loading the branches…</small></label></div>
+          <div class="ap2-step"><span class="ap2-n" aria-hidden="true">3</span>
+            <fieldset class="ap2-f ap2-target"><legend>The test app talks to</legend>
+              <label class="ap-opt"><input type="radio" name="target" value="beta" required{% if preview %} checked{% endif %}><span><strong>Preview backend</strong><small>{% if preview %}<b>{{ preview.host }}</b> is running now (Claude made it). Use this when the API changed too.{% else %}No preview is running. Ask Claude to make one first.{% endif %}</small></span></label>
+              <label class="ap-opt"><input type="radio" name="target" value="live" required><span><strong>Live API</strong><small>For a change that is only in the app. The test app uses real data and can change it.</small></span></label>
+            </fieldset></div>
+          <div class="ap2-go"><button class="btn btn-primary" type="submit">{{ icon('upload') }}Build test app</button><span>Takes about 10 minutes. You can leave this page.</span></div>
+        </form>
+        {% else %}
+        <div class="ap-empty"><strong>No mobile app found in this repo yet</strong><p>The dashboard looks for Flutter app folders in the repo. Press the button above after one is added.</p></div>
+        {% endif %}
+        <div class="ap-meter-box ap-use-{{ app_usage.level }}" role="status">
+          <div class="ap-meter" role="img" aria-label="{{ app_usage.minutes }} of {{ app_usage.limit }} Codemagic minutes used this month"><span style="width: {{ [100, (app_usage.minutes * 100 / app_usage.limit)|round|int]|min }}%"></span></div>
+          <p>Codemagic free plan: about <strong>{{ app_usage.minutes }} of {{ app_usage.limit }} minutes</strong> used this month ({{ app_usage.builds }} build{{ "s" if app_usage.builds != 1 }} from this dashboard, all projects). Failed builds use minutes too, and only one build runs at a time.{% if app_usage.level == "bad" %} The free minutes are probably used up.{% endif %}</p>
+        </div>
+      </div>
+
+      <div class="ap2-list">
+        <h3>Test builds</h3>
+        {% if app_builds %}
+        <ul class="ap-bl">
+          {% for b in app_builds %}
+          {% set dur = ((b.finished_at - b.created_at).total_seconds() / 60)|round|int if b.finished_at else None %}
+          {% set live_ok = b.status == "ready" and b.file_url and (not b.url_expires_at or b.url_expires_at > now_ts) %}
+          <li class="ap-b ap-b-{{ b.status }}">
+            <span class="ap-b-ic" aria-hidden="true">{% if b.status in ("queued", "building") %}<i class="ap-spin"></i>{% elif b.status == "ready" %}{{ icon('check') }}{% else %}{{ icon('alert') }}{% endif %}</span>
+            <div class="ap-b-m"><strong class="mono">{{ b.app_dir }}</strong>
+              <span>{{ "change #" ~ b.change_id if b.change_id else (b.source or p.default_branch or "main") }} · {{ "live API" if b.target == "live" else "preview backend" }} · {{ b.created_at|ago }}{% if dur is not none %} · took {{ dur }} min{% endif %}</span>
+              {% if b.status in ("failed", "canceled") and b.error %}<details class="ap-why"><summary>Why it did not build</summary><p>{{ b.error }}</p></details>{% endif %}
+            </div>
+            <div class="ap-b-a">
+              {% if live_ok %}
+                <a class="btn btn-sm btn-primary" href="{{ b.file_url }}" rel="noopener noreferrer">Download</a>
+                <button class="btn btn-sm" type="button" data-apq="apq-{{ b.id }}">Install on phone</button>
+              {% elif b.status in ("queued", "building") %}<span class="pill pill-accent ap-run">Building · about 10 min</span>
+              {% elif b.status == "ready" %}<span class="pill">Link expired</span>
+              {% else %}<span class="pill pill-warn">{{ "Stopped" if b.status == "canceled" else "Failed" }}</span>{% endif %}
+            </div>
+            {% if live_ok %}
+            <dialog class="ap-dlg" id="apq-{{ b.id }}" aria-labelledby="apq-t-{{ b.id }}">
+              <div class="ap-dlg-h"><strong id="apq-t-{{ b.id }}">Install on your phone</strong><button class="btn btn-sm" type="button" data-apq-x aria-label="Close">Close</button></div>
+              <div class="ap-dlg-b">
+                <span class="ap-qr" aria-label="QR code to open the download on a phone">{{ qr(short_dl(b)) }}</span>
+                <ol class="ap-steps"><li>Open the phone camera and scan the code.</li><li>Open the link, download the app and install it.</li><li>Open the app. It is the test version of <span class="mono">{{ b.app_dir }}</span>.</li></ol>
+                <p class="ap-valid">The link works until {{ b.url_expires_at|stamp if b.url_expires_at else "—" }}.</p>
+                <div class="ap-link"><span class="mono">{{ short_dl(b) }}</span><button class="link-btn" type="button" data-copy-v="{{ short_dl(b) }}">Copy link</button></div>
+              </div>
+            </dialog>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="hi-empty"><strong>No test build yet</strong><p>The apps you build appear here, with a download button and a QR code for the phone.</p></div>
+        {% endif %}
+      </div>
     </div>
-    {% endif %}
   </section>
   {% endif %}
 

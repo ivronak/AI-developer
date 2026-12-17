@@ -2218,7 +2218,7 @@ with app.app_context():
     db.session.refresh(b1)
     pub = [cl for cl in calls if cl[1].endswith("/public-url")]
     ok(b1.status == "ready" and b1.file_name == "app-release.apk" and b1.file_url.endswith(".public-link")
-       and pub and pub[-1][1] == "/artifacts/u1/u2/app-release.apk/public-url" and b">Download</a>" in page and b"qr-box" in page and b"<svg" in page
+       and pub and pub[-1][1] == "/artifacts/u1/u2/app-release.apk/public-url" and b">Download</a>" in page and b'class="ap-qr"' in page and b"Install on phone" in page and b'<dialog class="ap-dlg"' in page and b"<svg" in page
        and Alert.query.count() == n_alerts + 1, "a finished build gets a public download link + QR code, and the owner is told")
     ch_app = Change(project_id=newp.id, title="App text", status="passed", branch=ch7.branch, files=["eye_app/lib/main.dart", "README.md"],
                     requested_by_id=owner.id)

@@ -22,4 +22,15 @@
   }
   new MutationObserver(load).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
   load();
+
+  /* the QR code opens in a modal (the card used to cut it off) */
+  document.addEventListener("click", function (e) {
+    var o = e.target.closest("[data-apq]"); if (o) { var d = document.getElementById(o.getAttribute("data-apq")); if (d && d.showModal) d.showModal(); return; }
+    var x = e.target.closest("[data-apq-x]"); if (x) { var dd = x.closest("dialog"); if (dd) dd.close(); return; }
+    if (e.target.classList && e.target.classList.contains("ap-dlg")) e.target.close();
+  });
+
+  /* a build is running: look again every 30 seconds, unless the form is being filled in */
+  var touched = false; panel.addEventListener("input", function () { touched = true; });
+  if (panel.querySelector(".ap-run")) setInterval(function () { if (!touched && !document.hidden && !panel.hidden && !document.querySelector("dialog[open]")) location.reload(); }, 30000);
 })();
