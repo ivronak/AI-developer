@@ -2912,12 +2912,9 @@ with app.app_context():
     ok(c.get(_fu + "/view?path=index.php").get_json()["text"].startswith("<?php"), "the view route returns the text")
     ok(db.session.query(ActivityLog).filter(ActivityLog.action.in_(["File downloaded", "File viewed"])).count() >= 3, "views and downloads are written to the activity log")
     _pg = c.get(f"/projects/{_lp.id}").data
-    ok(b'data-tab="files"' in _pg and b'id="fm"' in _pg and b">History<" in _pg and b">Deploys<" not in _pg and b'data-panel="apps"' not in _pg and b'data-tab="apps"' not in _pg,
-       "the project page has a Files tab with the file manager, the Deploys tab is now History, and a web project without a mobile app has no Apps tab")
+    ok(b'data-tab="files"' in _pg and b'id="fm"' in _pg and b">History<" in _pg and b">Deploys<" not in _pg and b'data-tab="apps"' in _pg and b"Look for apps in the repo" in _pg,
+       "the project page has a Files tab with the file manager, the Deploys tab is now History, and the owner always has the Apps tab (its scan button is the only way to find an app)")
     ok(b"Nothing has run yet" in _pg and b"No deployments yet" not in _pg, "History shows a clear empty state instead of an empty 'Deployments' list")
-    _lp.tech_stack = ["Flutter"]; db.session.commit()
-    ok(b'data-tab="apps"' in c.get(f"/projects/{_lp.id}").data, "a project whose tech says Flutter has the Apps tab")
-    _lp.tech_stack = []; db.session.commit()
     _lenv.deploy_path = None; db.session.commit()
     ok("Connect the project" in c.get(_fu + "/list").get_json()["error"], "a project that is not connected to its server explains what to do")
     _rm.run_bytes, _rm.popen_script = _rm_keep

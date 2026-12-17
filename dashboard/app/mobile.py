@@ -128,6 +128,20 @@ def yaml_for(apps):
     return "\n".join(out) + "\n"
 
 
+def _tgit(cwd, *args, auth=False):
+    """git for the build's OWN short-lived clone (nobody else can write there, so `workspace.git`'s clean-up of .git/config, which would also drop the
+    sparse / partial-clone settings, is not needed). Same safe flags, same token handling (a one-command header, never stored)."""
+    import subprocess
+    cmd = ["git"] + ws.GIT_SAFE + (ws._auth_args() if auth else []) + list(args)
+    try:
+        r = subprocess.run(cmd, cwd=str(cwd), env=ws._env(), capture_output=True, text=True, timeout=ws.GIT_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise ws.WorkspaceError(f"git {args[0]} took too long.")
+    if r.returncode != 0:
+        raise ws.WorkspaceError(f"git {args[0]} failed: {((r.stderr or r.stdout).strip().splitlines() or ['unknown error'])[-1][:200]}")
+    return r.stdout
+
+
 BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,98}$")
 
 
@@ -181,14 +195,17 @@ def start(project, app_dir, user, change=None, branch=None, target="beta"):
     tmp = Path(tempfile.mkdtemp(prefix="aidash-app-", dir="/var/tmp"))
     dest = tmp / "repo"
     try:
-        ws.git(tmp, "clone", "--quiet", "--depth", "1", "--branch", source, ws.remote_url(project), str(dest), auth=True)
-        ws.git(dest, "checkout", "-B", build_branch, "--quiet")
+        # a SPARSE, shallow clone: only the app folders + the root files are checked out (a repo may hold GBs of images: Goalfoundation has 5 GB tracked)
+        _tgit(tmp, "clone", "--quiet", "--depth", "1", "--filter=blob:none", "--no-checkout", "--branch", source, ws.remote_url(project), str(dest), auth=True)
+        _tgit(dest, "sparse-checkout", "set", "--cone", *[a["dir"] for a in apps.values() if a["dir"] != "."])
+        _tgit(dest, "checkout", "--quiet", source, auth=True)
+        _tgit(dest, "checkout", "-B", build_branch, "--quiet")
         pinned = [dict(a, flutter=flutter_pin(dest, a["dir"])) for a in apps.values()]
         open(os.path.join(str(dest), "codemagic.yaml"), "w").write(yaml_for(pinned))
-        ws.git(dest, "add", "codemagic.yaml")
-        if ws.git(dest, "status", "--porcelain").strip():
-            ws.git(dest, "commit", "--quiet", "-m", "AI Project Dashboard: test build settings (codemagic.yaml)")
-        ws.git(dest, "push", "--quiet", "--force", "origin", f"HEAD:refs/heads/{build_branch}", auth=True)
+        _tgit(dest, "add", "codemagic.yaml")
+        if _tgit(dest, "status", "--porcelain").strip():
+            _tgit(dest, "commit", "--quiet", "-m", "AI Project Dashboard: test build settings (codemagic.yaml)")
+        _tgit(dest, "push", "--quiet", "--force", "origin", f"HEAD:refs/heads/{build_branch}", auth=True)
     except ws.WorkspaceError as e:
         raise MobileError(f"Could not prepare the build branch: {e}")
     finally:

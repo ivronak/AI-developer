@@ -135,8 +135,7 @@
   </dialog>
 
   <nav class="tabs" role="tablist" aria-label="Project sections" id="tabs">
-    {% set mt = namespace(v=false) %}{% for tt in p.tech_stack %}{% if tt|lower in ["flutter", "dart", "react native", "android", "ios", "kotlin", "swift", "ionic", "capacitor", "expo"] %}{% set mt.v = true %}{% endif %}{% endfor %}
-    {% set app_tab = p.github_repo and (p.mobile_apps or app_builds or mt.v) %}
+    {% set app_tab = p.github_repo and owner %}
     {% for key, label in [("chat", "Claude"), ("files", "Files"), ("changes", "Changes"), ("apps", "Apps"), ("deploys", "History"), ("settings", "Settings")] %}
       {% if (key != "apps" or app_tab) and (key != "files" or (owner and live)) and not (key == "changes" and hide_old) %}<button type="button" role="tab" data-tab="{{ key }}" aria-selected="{{ 'true' if key == 'chat' else 'false' }}">{{ label }}{% if key == "apps" and app_todo %} <span class="tab-dot" aria-label="needs a build"></span>{% endif %}</button>{% endif %}
     {% endfor %}
@@ -205,7 +204,7 @@
   </section>
   {% endif %}
 
-  {# ---------- Apps (mobile test builds): only for a project that has / looks like it has a mobile app ---------- #}
+  {# ---------- Apps (mobile test builds): always there for the owner, because its "Look for apps" button is the only way to find an app (a hidden tab trapped Goalfoundation, 2026-12-17) ---------- #}
   {% if app_tab %}
   <section class="tab-panel" data-panel="apps" hidden id="apps">
     <div class="ap">
