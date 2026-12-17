@@ -3307,7 +3307,8 @@ with app.app_context():
     ok(_pv.read(_pp) is None, "a file with a bad address is ignored by the dashboard even if something wrote it")
     open(os.path.join(_pvstate, "preview-pv-test.json"), "w").write(json.dumps({"url": "https://old.example.com", "note": "x", "at": _tp.time() - 8 * 86400}))
     ok(_pv.read(_pp) is None, "a preview older than 7 days disappears by itself")
-    ok(b'id="po-preview"' in c.get(f"/projects/{_pp.id}").data and b'id="po-preview" href="#" target="_blank" rel="noopener noreferrer" hidden' in c.get(f"/projects/{_pp.id}").data, "with no preview the button is hidden")
+    _off = c.get(f"/projects/{_pp.id}").data
+    ok(b'id="po-preview"' in _off and b"is-off" in _off and b'aria-disabled="true"' in _off and b"Switches on when Claude has made a preview" in _off and b'href="https://old.example.com' not in _off, "with no preview the button is there but switched off (not clickable), and says when it switches on")
     _helper_call(_h.cmd_preview, "pv-test", "https://again.example.com"); _helper_call(_h.cmd_preview_clear, "pv-test")
     ok(_pv.read(_pp) is None and not os.path.exists(os.path.join(_pvstate, "preview-pv-test.json")), "preview-clear removes it")
     _cx2.STATE_DIR = _cxk

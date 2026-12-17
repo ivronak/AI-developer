@@ -96,3 +96,8 @@
 .live-warn.pv-bar { background: var(--ok-soft); border-color: var(--ok); }
 .live-warn.pv-bar .lw-ic { color: var(--ok-ink, var(--ok)); }
 .live-warn[hidden] { display: none; }
+
+/* "Open preview": always there, switched on only while Claude has a preview of a change */
+.po-preview.is-off { opacity: .55; cursor: not-allowed; pointer-events: auto; }
+.po-preview.is-off:hover { border-color: var(--line-strong, var(--line)); background: var(--surface); box-shadow: none; }
+.po-preview:not(.is-off) { border-color: var(--ok); color: var(--ok-ink, var(--ok)); background: var(--ok-soft); font-weight: 600; }
