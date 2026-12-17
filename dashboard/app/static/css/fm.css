@@ -87,3 +87,8 @@
 .ap-f select.ap-branch { min-height: 38px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line-strong, var(--line)); background: var(--surface); color: var(--fg); font-size: 13px; width: 100%; }
 .ap-bh { color: var(--muted); font-size: 12px; line-height: 1.4; }
 .ap-bh:empty { display: none; }
+.ap-use { margin: 0; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); color: var(--muted); font-size: 12.5px; line-height: 1.5; border: 1px solid var(--line); }
+.ap-use strong { color: var(--fg); }
+.ap-use-warn { background: var(--warn-soft); border-color: var(--warn); color: var(--fg); }
+.ap-use-bad { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
+.ap-use-bad strong { color: var(--bad); }

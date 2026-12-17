@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=7) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/fm.css', v=6) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=7) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/fm.css', v=7) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/project.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=4) }}" defer></script><script src="{{ url_for('static', filename='js/fm.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/pv.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/ap.js', v=1) }}" defer></script>{% endblock %}
 {% macro pill(c) %}{% set si = status_info(c) %}<span class="pill{% if si[1] %} pill-{{ si[1] }}{% endif %}">{{ si[0] }}</span>{% endmacro %}
 {% block content %}
@@ -213,6 +213,8 @@
         <div class="ap-t"><h2>Mobile apps</h2><p>Test apps are built on Codemagic from a branch you choose. They talk to a <strong>preview backend</strong> or, when only the app changed, to the <strong>live API</strong> (your choice each time). Built only when you press a button{% if current %}, from change #{{ current.id }}{% endif %}.</p></div>
         <form method="post" action="{{ url_for('projects.apps_scan', project_id=p.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">{{ icon('sync') }}{{ "Look for apps again" if p.mobile_apps else "Look for apps in the repo" }}</button></form>
       </div>
+      <p class="ap-use ap-use-{{ app_usage.level }}" role="status">Codemagic free plan: about <strong>{{ app_usage.minutes }} of {{ app_usage.limit }} minutes</strong> used this month ({{ app_usage.builds }} build{{ "s" if app_usage.builds != 1 }} from this dashboard, all projects).
+        One build takes about 10 minutes. Failed builds use minutes too, and only one build runs at a time.{% if app_usage.level == "bad" %} The free minutes are probably used up.{% endif %}</p>
       {% if p.mobile_apps %}
       <div class="ap-grid">
         {% for a in p.mobile_apps %}

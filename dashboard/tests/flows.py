@@ -2185,6 +2185,21 @@ with app.app_context():
     _sb3 = [cl for cl in calls if cl[1] == "/builds"][-1]
     ok(_sb3[2]["environment"]["variables"] == {"LIVE_HOST": lh, "BETA_HOST": "eye.beta2.ivinfotech.com"}, "with a preview running, a 'Preview backend' build points the test app at the preview's address")
     _chx.STATE_DIR = _chk
+    from datetime import timedelta as _td
+    from app.clock import now as _now2
+    _n0 = _now2().replace(day=1, hour=0, minute=5, second=0, microsecond=0)
+    _keep_rows = AppBuild.query.filter(AppBuild.id <= _last_b).all()
+    _base_use = mobile_mod.month_usage()
+    _t1 = AppBuild(project_id=newp.id, app_dir="eye_app", branch="x", cm_build_id="u1", status="failed", created_at=_n0, finished_at=_n0 + _td(minutes=7))
+    _t2 = AppBuild(project_id=newp.id, app_dir="eye_app", branch="x", cm_build_id="u2", status="ready", created_at=_n0 + _td(hours=1), finished_at=_n0 + _td(hours=1, minutes=11))
+    _t3 = AppBuild(project_id=newp.id, app_dir="eye_app", branch="x", cm_build_id="u3", status="ready", created_at=_n0 - _td(days=40), finished_at=_n0 - _td(days=40) + _td(minutes=50))
+    db.session.add_all([_t1, _t2, _t3]); db.session.commit()
+    _u = mobile_mod.month_usage()
+    ok(_u["minutes"] - _base_use["minutes"] == 18 and _u["builds"] - _base_use["builds"] == 2 and _u["limit"] == 500, "the month's Codemagic minutes are added up from the dashboard's own builds (failed ones count, last month's do not)")
+    _t4 = AppBuild(project_id=newp.id, app_dir="eye_app", branch="x", cm_build_id="u4", status="ready", created_at=_n0, finished_at=_n0 + _td(minutes=450)); db.session.add(_t4); db.session.commit()
+    ok(mobile_mod.month_usage()["level"] in ("warn", "bad") and b"minutes</strong> used this month" in c.get(f"/projects/{newp.id}").data, "the Apps tab shows the minutes and turns amber / red near the 500 free minutes")
+    for _x in (_t1, _t2, _t3, _t4): db.session.delete(_x)
+    db.session.commit()
     AppBuild.query.filter(AppBuild.id > _last_b).delete(); db.session.commit(); del calls[_calls_n:]      # the later app tests start from the one build they made themselves
     n_alerts = Alert.query.count()
     page = c.get(f"/projects/{newp.id}").data

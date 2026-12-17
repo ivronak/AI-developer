@@ -288,6 +288,23 @@ def qr_svg(url):
     return Markup(img.to_string(encoding="unicode"))
 
 
+FREE_MINUTES = 500
+
+
+def month_usage():
+    """Codemagic build minutes the dashboard started this month, from its own records (all projects: the free 500 minutes belong to the whole Codemagic account).
+    An estimate: finished - started per build (a running build counts up to now); failed builds count too. -> {minutes, builds, limit, level}."""
+    t = now()
+    start = t.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    mins, n = 0.0, 0
+    for b in AppBuild.query.filter(AppBuild.created_at >= start).all():
+        end = b.finished_at or (t if b.status in RUNNING else b.created_at)
+        mins += max(0.0, (end - b.created_at).total_seconds() / 60)
+        n += 1
+    level = "bad" if mins >= FREE_MINUTES else ("warn" if mins >= FREE_MINUTES * 0.8 else "ok")
+    return {"minutes": round(mins), "builds": n, "limit": FREE_MINUTES, "level": level}
+
+
 def needs_build(project, change):
     """App folders this change touched that have no test build since Claude's last edit — the page highlights them
     (owner, 2026-10-22: builds are started by hand, after checking the web on beta)."""

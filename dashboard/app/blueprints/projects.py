@@ -103,7 +103,7 @@ def detail(project_id):
     return render_template("projects/detail.html", page="projects", crumb=p.name, title=p.name, p=p, r=r, term=term, recent_activity=recent_activity,
                            text_off=__import__("app.monitor", fromlist=["x"]).text_watch_off(p),
                            hide_old=old_flow_hidden(p),
-                           app_builds=app_builds, qr=mobile.qr_svg, preview=__import__("app.preview", fromlist=["read"]).read(p),
+                           app_builds=app_builds, qr=mobile.qr_svg, app_usage=mobile.month_usage(), preview=__import__("app.preview", fromlist=["read"]).read(p),
                            open_questions=open_questions, app_todo=mobile.needs_build(p, current),
                            short_dl=lambda b: (current_app.config.get("PUBLIC_URL") or request.url_root).rstrip("/")
                            + url_for("projects.app_download", build_id=b.id, token=mobile.download_token(b)), now_ts=__import__("app.clock", fromlist=["now"]).now(),
