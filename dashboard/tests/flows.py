@@ -2739,6 +2739,41 @@ with app.app_context():
     except term_mod.TerminalError:
         bad_ip = True
     ok(bad_ip and not term_mod.open_for(tp.id), "an unreadable address is refused before anything is run")
+    # a project that just arrived from GitHub has no workspace folder: the terminal clones it first (owner 2026-12-17: "folder is not a project checkout")
+    _cl = Project(name="Clone me", slug="term-clone", client_name="T", tech_stack=[], host_type="vps", github_repo="company-org/new-crm", default_branch="main")
+    _nr = Project(name="No repo", slug="term-norepo", client_name="T", tech_stack=[], host_type="vps")
+    db.session.add_all([_cl, _nr]); db.session.commit()
+    _root = ws_mod.root_for(_cl)
+    _tries = []
+    def _helper_needs_folder(*args):
+        _tries.append(args[0])
+        if args[0] == "start" and not os.path.isdir(os.path.join(args[4], ".git")):          # args: start token addr config cwd session port
+            return 1, "aidash-term: folder is not a project checkout"
+        return 0, "started"
+    term_mod.run_helper = _helper_needs_folder
+    ok(not _root.exists(), "the new project has no workspace folder yet")
+    _owner = User.query.filter_by(role="owner").first()
+    _s = term_mod.start(_cl, _owner, None, "203.0.113.9")
+    ok(_s["project_id"] == _cl.id and (_root / ".git").exists() and (_root / "README.md").exists() and _tries.count("start") == 2,
+       "the helper refused the missing folder, the dashboard cloned the repo and the terminal started on the second try")
+    term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
+    _marker = _root / "my-local-note.txt"; _marker.write_text("keep me")
+    _tries.clear(); term_mod.start(_cl, _owner, None, "203.0.113.9")
+    ok(_marker.read_text() == "keep me" and _tries.count("start") == 1, "an existing checkout is never touched or re-cloned")
+    term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
+    try:
+        term_mod.start(_nr, _owner, None, "203.0.113.9"); _e = ""
+    except term_mod.TerminalError as e:
+        _e = str(e)
+    ok("no GitHub repo" in _e and "not on this server yet" in _e, "a project without a GitHub repo gets a clear message instead of a crash")
+    _odd = Project(name="Odd", slug="term-odd", client_name="T", tech_stack=[], host_type="vps", github_repo="company-org/new-crm")
+    db.session.add(_odd); db.session.commit()
+    _odd_root = ws_mod.root_for(_odd); _odd_root.mkdir(); (_odd_root / "x.txt").write_text("something else")
+    try:
+        term_mod.start(_odd, _owner, None, "203.0.113.9"); _e = ""
+    except term_mod.TerminalError as e:
+        _e = str(e)
+    ok("not a git checkout" in _e and (_odd_root / "x.txt").read_text() == "something else", "a folder that holds something else is left alone and explained")
     term_mod.run_helper, term_mod.unit_active, term_mod.LAST_TMPL = keep_t
 
     # retiring the old flow (owner 2026-12-14): the old buttons / tiles / tab can be hidden per project with one setting, and shown again

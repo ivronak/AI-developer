@@ -159,6 +159,24 @@ def prepare(project, branch, base_branch):
     return root.resolve()        # real path (e.g. /var → /private/var on macOS) so every path check compares like with like
 
 
+def ensure_checkout(project):
+    """The project's workspace folder as a plain clone of its GitHub repo (default branch), made only when it does not exist yet (a project that just
+    arrived from GitHub has none, and the Claude terminal opens in it). A folder that is already a checkout is never touched; a folder that holds
+    something else is not overwritten."""
+    if not project.github_repo:
+        raise WorkspaceError("This project has no GitHub repo set.")
+    root = root_for(project)
+    if (root / ".git").exists():
+        return root
+    if root.exists():
+        if any(root.iterdir()):
+            raise WorkspaceError("The project's folder exists but is not a git checkout; it was left as it is.")
+        root.rmdir()
+    git(root.parent, "clone", "--quiet", remote_url(project), str(root), auth=True)
+    share_with_runner(root)
+    return root
+
+
 def share_with_runner(root):
     """Claude Code works in the checkout as the low-rights runner user (same group). A checkout first made by a command
     with another umask (e.g. 022) is read-only for it — "Permission denied" on every edit (seen 2026-10-22). Make every

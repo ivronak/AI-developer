@@ -252,6 +252,14 @@ def start(project, user, account, ip):
     token = secrets.token_hex(24)
     args = shlex.split(start_command(project, account, ip, token, port))[1:]
     rc, out = run_helper(*args)
+    if rc != 0 and "not a project checkout" in (out or ""):
+        # a project that just arrived from GitHub has no workspace folder yet: clone it, then try once more (an existing folder is never touched)
+        from app import workspace
+        try:
+            workspace.ensure_checkout(project)
+        except workspace.WorkspaceError as e:
+            raise TerminalError("The project's code is not on this server yet and could not be fetched from GitHub: " + str(e))
+        rc, out = run_helper(*args)
     if rc != 0:
         if "already open on that project" in (out or "") or "already in use" in (out or ""):
             _adopt_checked.pop(project.id, None)
