@@ -801,6 +801,36 @@ def apps_branches(project_id):
     return jsonify(branches=names, default=default)
 
 
+@bp.post("/projects/<int:project_id>/preview")
+@login_required
+@owner_required
+def preview_set(project_id):
+    """The owner pastes a preview link (Claude gave it in the chat but did not announce it)."""
+    from app import preview
+    p = project_or_404(project_id)
+    err = preview.set_manual(p, request.form.get("url"), request.form.get("note"))
+    if err:
+        flash(err, "bad")
+    else:
+        log("Preview link", project_id=p.id, details=f"set by the owner: {(request.form.get('url') or '').strip()[:120]}")
+        db.session.commit()
+        flash("Preview link saved. The Open preview button is on the page now.", "ok")
+    return redirect(url_for("projects.detail", project_id=p.id))
+
+
+@bp.post("/projects/<int:project_id>/preview/clear")
+@login_required
+@owner_required
+def preview_clear(project_id):
+    from app import preview
+    p = project_or_404(project_id)
+    preview.clear(p)
+    log("Preview link", project_id=p.id, details="removed by the owner")
+    db.session.commit()
+    flash("Preview link removed.", "ok")
+    return redirect(url_for("projects.detail", project_id=p.id))
+
+
 @bp.get("/projects/<int:project_id>/preview.json")
 @login_required
 @owner_required

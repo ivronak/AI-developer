@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=7) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/fm.css', v=10) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/project.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=4) }}" defer></script><script src="{{ url_for('static', filename='js/fm.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/pv.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/ap.js', v=2) }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/project.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=4) }}" defer></script><script src="{{ url_for('static', filename='js/fm.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/pv.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/ap.js', v=2) }}" defer></script>{% endblock %}
 {% macro pill(c) %}{% set si = status_info(c) %}<span class="pill{% if si[1] %} pill-{{ si[1] }}{% endif %}">{{ si[0] }}</span>{% endmacro %}
 {% block content %}
 {% set owner = current_user.is_owner %}
@@ -77,6 +77,20 @@
       <div class="dlg-foot"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit">{{ icon('rocket') }}Go Live</button></div>
     </form>
   </dialog>
+  {% if owner %}
+  <dialog class="dlg" id="dlg-pv">
+    <form method="post" action="{{ url_for('projects.preview_set', project_id=p.id) }}" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="dlg-head"><h2>Preview link · {{ p.name }}</h2><button type="button" class="icon-btn" data-close aria-label="Close">{{ icon('x') }}</button></div>
+      <div class="dlg-body">
+        <p>When Claude has made a preview of a change, paste its address here: an <strong>Open preview</strong> button then shows on this page and in the terminal. (Claude can also announce it by itself.)</p>
+        <div class="field"><label for="pv-url">Preview address</label><input id="pv-url" name="url" class="mono" type="url" required placeholder="https://my-project.beta.ivinfotech.com" inputmode="url" autocapitalize="off" spellcheck="false"></div>
+        <div class="field"><label for="pv-note">What to look at <span class="hint">optional</span></label><input id="pv-note" name="note" maxlength="200" placeholder="Check the new map colours"></div>
+      </div>
+      <div class="dlg-foot"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit">Save preview link</button></div>
+    </form>
+  </dialog>
+  {% endif %}
   <dialog class="dlg" id="dlg-livepush">
     <form method="post" action="{{ url_for('projects.live_push', project_id=p.id) }}" autocomplete="off">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
