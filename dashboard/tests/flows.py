@@ -2765,6 +2765,98 @@ with app.app_context():
     ok(r.status_code == 200 and b"not on GitHub" not in r.data, "an unreachable live server never stops the terminal from opening")
     term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
     _ls.refresh = _ls_keep
+    # FILE MANAGER (owner 2026-12-17): the real scripts run on a temp tree here; routes use them through a local runner instead of SSH
+    import subprocess as _sp
+    from app import files as _fm, remote as _rm
+    _fr = _tf.mkdtemp(); _out = _tf.mkdtemp()
+    os.makedirs(os.path.join(_fr, "app", "Http")); os.makedirs(os.path.join(_fr, "uploads")); os.makedirs(os.path.join(_fr, "empty"))
+    open(os.path.join(_fr, "index.php"), "w").write("<?php echo 'hi';\n")
+    open(os.path.join(_fr, ".env"), "w").write("DB_PASSWORD=topsecret\n")
+    open(os.path.join(_fr, ".env.example"), "w").write("DB_PASSWORD=\n")
+    open(os.path.join(_fr, "my 'quoted' $name.txt"), "w").write("odd name ok\n")
+    open(os.path.join(_fr, "app", "Http", "C.php"), "wb").write(b"x" * 10)
+    open(os.path.join(_fr, "logo.png"), "wb").write(b"\x89PNG\r\n\x1a\n" + b"\0" * 50)
+    open(os.path.join(_fr, "big.log"), "w").write("line\n" * 120000)                      # 600 KB: bigger than the view limit
+    open(os.path.join(_fr, "hindi.txt"), "w", encoding="utf-8").write("नमस्ते duniya\n")
+    open(os.path.join(_out, "outside-secret.txt"), "w").write("must never be shown")
+    os.symlink(_out, os.path.join(_fr, "escape"))                                          # a link out of the live folder
+    os.symlink(os.path.join(_out, "outside-secret.txt"), os.path.join(_fr, "escape.txt"))
+    os.symlink(os.path.join(_fr, ".env"), os.path.join(_fr, "innocent.txt"))              # a harmless name that points at a secret inside
+    os.symlink(os.path.join(_fr, "app"), os.path.join(_fr, "applink"))                    # a link that stays inside
+    def _local_run(server, script, timeout=60, limit=8_000_000):
+        r = _sp.run(["bash", "-se"], input=script.encode(), capture_output=True, timeout=timeout); return r.returncode, r.stdout[:limit], r.stderr[-300:]
+    def _local_popen(server, script):
+        pr = _sp.Popen(["bash", "-se"], stdin=_sp.PIPE, stdout=_sp.PIPE, stderr=_sp.DEVNULL); pr.stdin.write(script.encode()); pr.stdin.close(); return pr
+    _srv = db.session.query(Server).first()
+    _ld = _fm.list_dir(_srv, _fr, "", run=_local_run)
+    _names = [e["name"] for e in _ld["entries"]]
+    ok(_names[:5] == ["app", "applink", "empty", "escape", "uploads"] and _ld["total"] == len(_names) and all(e["dir"] for e in _ld["entries"][:5]), "the live folder is listed folders first, then files, A-Z, with the real count")
+    _byn = {e["name"]: e for e in _ld["entries"]}
+    ok(_byn[".env"]["secret"] and not _byn[".env.example"]["secret"] and _byn["logo.png"]["image"] and _byn["index.php"]["size"] == 17, "secrets are marked, .env.example is not, pictures are recognised, sizes are given")
+    ok("my 'quoted' $name.txt" in _byn and _fm.list_dir(_srv, _fr, "app", run=_local_run)["entries"][0]["name"] == "Http", "odd file names (spaces, quotes, $) survive, and a sub folder opens")
+    for bad in ("../x", "app/../../x", "/etc/passwd", "a//b", "./a", "app/\x00x"):
+        try:
+            _fm.clean_rel(bad); _ok_bad = False
+        except _fm.FileError:
+            _ok_bad = True
+        ok(_ok_bad or bad == "/etc/passwd", f"path refused before it reaches the server: {bad!r}") if bad != "/etc/passwd" else None
+    ok(_fm.clean_rel("/etc/passwd") == "etc/passwd", "an absolute path is only ever read as relative to the live folder")
+    for rel_, why_ in (("escape", "outside"), ("escape/outside-secret.txt", "outside"), ("escape.txt", "outside"), ("nothere", "does not exist")):
+        try:
+            (_fm.list_dir if rel_ == "escape" or rel_ == "nothere" else _fm.view)(_srv, _fr, rel_, run=_local_run); _e = ""
+        except _fm.FileError as e:
+            _e = str(e)
+        ok(why_ in _e, f"a link out of the folder / a missing path is refused on the server: {rel_}")
+    _v = _fm.view(_srv, _fr, "index.php", run=_local_run)
+    ok(_v["text"] == "<?php echo 'hi';\n" and not _v["binary"] and not _v["truncated"] and _v["size"] == 17, "a text file is viewed")
+    ok(_fm.view(_srv, _fr, "hindi.txt", run=_local_run)["text"].startswith("नमस्ते"), "UTF-8 (Hindi) text is shown properly")
+    _vb = _fm.view(_srv, _fr, "big.log", run=_local_run)
+    ok(_vb["truncated"] and len(_vb["text"]) == _fm.MAX_VIEW, "a big text file is cut at the view limit and says so")
+    ok(_fm.view(_srv, _fr, "logo.png", run=_local_run)["binary"], "a binary file is not shown as text")
+    for rel_ in (".env", "innocent.txt"):
+        try:
+            _fm.view(_srv, _fr, rel_, run=_local_run); _e = ""
+        except _fm.FileError as e:
+            _e = str(e)
+        ok("secrets" in _e, f"a secret file is never shown, even through a harmless-looking link: {rel_}")
+    try:
+        _fm.open_download(_srv, _fr, "innocent.txt", run=_local_run, popen=_local_popen); _e = ""
+    except _fm.FileError as e:
+        _e = str(e)
+    ok("secrets" in _e, "and never downloaded")
+    _pr, _sz, _nm, _mi, _img = _fm.open_download(_srv, _fr, "app/Http/C.php", run=_local_run, popen=_local_popen)
+    _bytes = _pr.stdout.read(); _pr.wait()
+    ok(_bytes == b"x" * 10 and _sz == 10 and _nm == "C.php" and not _img, "a download streams exactly the file's bytes")
+    ok(_fm.view(_srv, _fr, "applink/Http/C.php", run=_local_run)["size"] == 10, "a link that stays inside the live folder works")
+    # routes
+    _lenv.deploy_path = _fr; _lenv.server_id = _srv.id; db.session.commit()
+    _rm_keep = (_rm.run_bytes, _rm.popen_script); _rm.run_bytes, _rm.popen_script = _local_run, _local_popen
+    _fu = f"/projects/{_lp.id}/files"
+    _j = c.get(_fu + "/list").get_json()
+    ok(_j["root"] == _fr and any(e["name"] == "index.php" for e in _j["entries"]), "owner: the Files list route returns the live folder")
+    ok(dv.get(_fu + "/list").status_code == 403 and dv.get(_fu + "/download?path=index.php").status_code == 403 and app.test_client().get(_fu + "/list").status_code in (302, 401), "a developer or nobody cannot use the file manager")
+    ok(c.get(_fu + "/list?path=escape").status_code == 400 and c.get(_fu + "/list?path=../etc").status_code == 400, "the route refuses a link out of the folder and '..'")
+    _d = c.get(_fu + "/download?path=app/Http/C.php")
+    ok(_d.status_code == 200 and _d.data == b"x" * 10 and "attachment" in _d.headers["Content-Disposition"] and _d.headers["X-Content-Type-Options"] == "nosniff" and "sandbox" in _d.headers["Content-Security-Policy"],
+       "download: the bytes, as an attachment, with nosniff and a sandbox policy")
+    _di = c.get(_fu + "/download?path=logo.png&inline=1")
+    ok(_di.status_code == 200 and "inline" in _di.headers["Content-Disposition"] and _di.mimetype == "image/png", "a plain picture can be shown inline")
+    open(os.path.join(_fr, "x.svg"), "w").write("<svg onload=alert(1)/>")
+    _ds = c.get(_fu + "/download?path=x.svg&inline=1")
+    ok("attachment" in _ds.headers["Content-Disposition"] and _ds.mimetype != "image/svg+xml", "an SVG is never shown inline (it could run a script)")
+    ok(c.get(_fu + "/download?path=.env").status_code == 400, "the route refuses a secret file")
+    ok(c.get(_fu + "/view?path=index.php").get_json()["text"].startswith("<?php"), "the view route returns the text")
+    ok(db.session.query(ActivityLog).filter(ActivityLog.action.in_(["File downloaded", "File viewed"])).count() >= 3, "views and downloads are written to the activity log")
+    _pg = c.get(f"/projects/{_lp.id}").data
+    ok(b'data-tab="files"' in _pg and b'id="fm"' in _pg and b">History<" in _pg and b">Deploys<" not in _pg and b'data-panel="apps"' not in _pg and b'data-tab="apps"' not in _pg,
+       "the project page has a Files tab with the file manager, the Deploys tab is now History, and a web project without a mobile app has no Apps tab")
+    ok(b"Nothing has run yet" in _pg and b"No deployments yet" not in _pg, "History shows a clear empty state instead of an empty 'Deployments' list")
+    _lp.tech_stack = ["Flutter"]; db.session.commit()
+    ok(b'data-tab="apps"' in c.get(f"/projects/{_lp.id}").data, "a project whose tech says Flutter has the Apps tab")
+    _lp.tech_stack = []; db.session.commit()
+    _lenv.deploy_path = None; db.session.commit()
+    ok("Connect the project" in c.get(_fu + "/list").get_json()["error"], "a project that is not connected to its server explains what to do")
+    _rm.run_bytes, _rm.popen_script = _rm_keep
     import re as _re2
     _rb = open(os.path.join(os.path.dirname(__file__), "..", "deploy", "default-runbook.md")).read()
     ok("## 0. Before you change ANYTHING" in _rb and "git -C <live folder> status --short" in _rb and "git pull --ff-only" in _rb and "never `.env`" in _rb and "never force-push" in _rb

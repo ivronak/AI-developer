@@ -93,6 +93,33 @@ def run(server, script, timeout=TIMEOUT):
     return r.returncode, out[-8000:]
 
 
+def run_bytes(server, script, timeout=60, limit=8_000_000):
+    """Like run(), but returns the raw output (bytes, not cut to the last 8000 characters): (exit code, stdout, stderr tail). Used by the file manager."""
+    _ensure_unpaused(server)
+    ensure_key()
+    try:
+        r = subprocess.run(ssh_args(server) + ["bash", "-se"], input=script.encode(), capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise RemoteError(f"The server took longer than {max(1, timeout // 60)} minute(s).")
+    if r.returncode == 255:
+        raise RemoteError("Could not sign in to the server over SSH — is the dashboard's public key added for this user? " + r.stderr.decode("utf-8", "replace").strip()[-150:])
+    return r.returncode, r.stdout[:limit], r.stderr[-500:]
+
+
+def popen_script(server, script):
+    """Start `bash -se` on the server with `script` on its stdin and hand back the running process (stdout is read by the caller, e.g. a file download)."""
+    _ensure_unpaused(server)
+    ensure_key()
+    p = subprocess.Popen(ssh_args(server) + ["bash", "-se"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        p.stdin.write(script.encode())
+        p.stdin.close()
+    except OSError:
+        p.kill()
+        raise RemoteError("Could not talk to the server over SSH.")
+    return p
+
+
 def pipe(src, src_cmd, dst, dst_cmd, timeout=3600):
     """Stream `src_cmd` output on one server into `dst_cmd` on another (e.g. a database copy). Returns error text or ''."""
     _ensure_unpaused(src)

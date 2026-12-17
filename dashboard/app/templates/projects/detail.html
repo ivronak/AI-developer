@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=6) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/project.js') }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=4) }}" defer></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=6) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/fm.css', v=3) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/project.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=4) }}" defer></script><script src="{{ url_for('static', filename='js/fm.js', v=1) }}" defer></script>{% endblock %}
 {% macro pill(c) %}{% set si = status_info(c) %}<span class="pill{% if si[1] %} pill-{{ si[1] }}{% endif %}">{{ si[0] }}</span>{% endmacro %}
 {% block content %}
 {% set owner = current_user.is_owner %}
@@ -135,8 +135,10 @@
   </dialog>
 
   <nav class="tabs" role="tablist" aria-label="Project sections" id="tabs">
-    {% for key, label in [("chat", "Claude"), ("changes", "Changes"), ("apps", "Apps"), ("deploys", "Deploys"), ("settings", "Settings")] %}
-      {% if (key != "apps" or p.github_repo) and not (key == "changes" and hide_old) %}<button type="button" role="tab" data-tab="{{ key }}" aria-selected="{{ 'true' if key == 'chat' else 'false' }}">{{ label }}{% if key == "apps" and app_todo %} <span class="tab-dot" aria-label="needs a build"></span>{% endif %}</button>{% endif %}
+    {% set mt = namespace(v=false) %}{% for tt in p.tech_stack %}{% if tt|lower in ["flutter", "dart", "react native", "android", "ios", "kotlin", "swift", "ionic", "capacitor", "expo"] %}{% set mt.v = true %}{% endif %}{% endfor %}
+    {% set app_tab = p.github_repo and (p.mobile_apps or app_builds or mt.v) %}
+    {% for key, label in [("chat", "Claude"), ("files", "Files"), ("changes", "Changes"), ("apps", "Apps"), ("deploys", "History"), ("settings", "Settings")] %}
+      {% if (key != "apps" or app_tab) and (key != "files" or (owner and live)) and not (key == "changes" and hide_old) %}<button type="button" role="tab" data-tab="{{ key }}" aria-selected="{{ 'true' if key == 'chat' else 'false' }}">{{ label }}{% if key == "apps" and app_todo %} <span class="tab-dot" aria-label="needs a build"></span>{% endif %}</button>{% endif %}
     {% endfor %}
   </nav>
 
@@ -173,26 +175,61 @@
     {% else %}<div class="empty">No changes yet. Start one from the Chat tab.</div>{% endif %}
   </section>
 
-  {# ---------- Apps (mobile test builds) ---------- #}
-  {% if p.github_repo %}
+  {# ---------- Files: read-only file manager of the live folder (owner, 2026-12-17) ---------- #}
+  {% if owner and live %}
+  <section class="tab-panel" data-panel="files" hidden id="files">
+    {% if not (live.server_id and live.deploy_path) %}
+    <div class="fm-empty"><span class="fm-empty-ic" aria-hidden="true">{{ icon('db') }}</span><strong>No live folder yet</strong>
+      <p>Pick the project's server in the Settings tab first. Its live folder then shows up here.</p><button class="btn btn-sm btn-primary" type="button" data-tab="settings">Open Settings</button></div>
+    {% else %}
+    <div class="card fm" id="fm" data-list="{{ url_for('files.list_dir', project_id=p.id) }}" data-view="{{ url_for('files.view', project_id=p.id) }}" data-dl="{{ url_for('files.download', project_id=p.id) }}"
+         data-root="{{ live.deploy_path }}" data-server="{{ live.server.name if live.server else live.server_host }}">
+      <div class="fm-head">
+        <nav class="fm-crumbs" id="fm-crumbs" aria-label="Folder path"></nav>
+        <div class="fm-tools">
+          <input class="fm-q" id="fm-q" type="search" placeholder="Filter this folder" aria-label="Filter files in this folder" autocomplete="off">
+          <button class="btn btn-sm" id="fm-refresh" type="button" title="Read the folder again">{{ icon('sync') }}Refresh</button>
+        </div>
+      </div>
+      <p class="fm-note">The live folder on <strong>{{ live.server.name if live.server else live.server_host }}</strong>, read only: you can look and download. Keys and <span class="mono">.env</span> files are hidden for safety.</p>
+      <div class="fm-status" id="fm-status" role="status" aria-live="polite" hidden></div>
+      <ul class="fm-list" id="fm-list" aria-label="Files"></ul>
+      <p class="fm-more" id="fm-more" hidden></p>
+    </div>
+    <dialog class="fm-dlg" id="fm-dlg" aria-labelledby="fm-dlg-t">
+      <div class="fm-dlg-h"><div class="fm-dlg-t"><strong id="fm-dlg-t"></strong><span id="fm-dlg-m"></span></div>
+        <a class="btn btn-sm" id="fm-dlg-dl" href="#" download>Download</a><button class="btn btn-sm" id="fm-dlg-x" type="button" aria-label="Close">Close</button></div>
+      <div class="fm-dlg-b" id="fm-dlg-b"></div>
+    </dialog>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {# ---------- Apps (mobile test builds): only for a project that has / looks like it has a mobile app ---------- #}
+  {% if app_tab %}
   <section class="tab-panel" data-panel="apps" hidden id="apps">
-    <div class="panel-box">
-      <h2><span class="h-ic" style="--h:285">{{ icon('upload') }}</span>Mobile apps</h2>
+    <div class="ap">
+      <div class="ap-head">
+        <span class="h-ic" style="--h:285">{{ icon('upload') }}</span>
+        <div class="ap-t"><h2>Mobile apps</h2><p>Test apps are built on Codemagic and talk to the <strong>beta</strong>, never to live. They are built only when you press a button{% if current %}, from change #{{ current.id }}{% endif %}.</p></div>
+        <form method="post" action="{{ url_for('projects.apps_scan', project_id=p.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">{{ icon('sync') }}{{ "Look for apps again" if p.mobile_apps else "Look for apps in the repo" }}</button></form>
+      </div>
       {% if p.mobile_apps %}
-        <p class="hint">Test apps are built on Codemagic and talk to the <strong>beta</strong>, never to live. They are built only when you press a button{% if current %} — from change #{{ current.id }}{% endif %}.</p>
-        <div class="chip-row">
+      <div class="ap-grid">
         {% for a in p.mobile_apps %}
+        <article class="ap-card">
+          <div class="ap-card-t"><strong>{{ a.name }}</strong><span class="mono">{{ a.dir }}</span></div>
           <form method="post" action="{{ url_for('projects.apps_build', project_id=p.id) }}" class="inline-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="app_dir" value="{{ a.dir }}">
             {% if current %}<input type="hidden" name="change_id" value="{{ current.id }}">{% endif %}
             <button class="btn btn-sm{% if a.dir in app_todo %} btn-primary{% endif %}" type="submit">{{ icon('upload') }}Build · {{ a.name }}</button>
           </form>
+          {% if a.dir in app_todo %}<span class="ap-todo">Needs a new build</span>{% endif %}
+        </article>
         {% endfor %}
-        <form method="post" action="{{ url_for('projects.apps_scan', project_id=p.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="link-btn" type="submit">Look for apps again</button></form>
-        </div>
+      </div>
       {% else %}
-        <p class="hint">No mobile app found in this repo yet.</p>
-        <form method="post" action="{{ url_for('projects.apps_scan', project_id=p.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">Look for apps in the repo</button></form>
+      <div class="ap-empty"><strong>No mobile app found in this repo yet</strong><p>The dashboard looks for Flutter and similar app folders in the repo. Press the button above after one is added.</p></div>
       {% endif %}
     </div>
     {% if app_builds %}
@@ -219,7 +256,7 @@
   </section>
   {% endif %}
 
-  {# ---------- Deploys ---------- #}
+  {# ---------- History (was Deploys): what the dashboard ran for this project; the old Deployments list only shows when it has rows ---------- #}
   <section class="tab-panel" data-panel="deploys" hidden>
     {% if recent_jobs %}
       <h3 class="sub-head">Recent runs</h3>
@@ -233,16 +270,22 @@
           </details>
         {% endfor %}
       </div>
-      <h3 class="sub-head">Deployments</h3>
     {% endif %}
+    {% if deploys %}
+    <h3 class="sub-head">Deployments</h3>
     <div class="rows">
       {% for d in deploys %}{% set ic = ("undo", 24) if d.rolled_back else (("rocket", 150) if d.environment.kind == "live" else ("upload", 215)) %}
         <div class="row"><div class="row-lead"><span class="row-ic" style="--h:{{ ic[1] }}">{{ icon(ic[0]) }}</span>
           <div class="row-main"><span class="row-title">{{ "Live" if d.environment.kind == "live" else "Beta" }} · <span class="mono">{{ d.commit }}</span></span>
             <span class="row-sub">{{ d.note }} · {{ d.by_user.name if d.by_user else "System" }} · {{ d.created_at|stamp }}</span></div></div>
           <div class="row-side">{% if d.rolled_back %}<span class="pill pill-warn">Rolled back</span>{% elif live_now and d.id == live_now.id %}<span class="pill pill-ok">Live now</span>{% endif %}</div></div>
-      {% else %}<div class="empty">No deployments yet.</div>{% endfor %}
+      {% endfor %}
     </div>
+    {% endif %}
+    {% if not recent_jobs and not deploys %}
+    <div class="hi-empty"><span class="hi-empty-ic" aria-hidden="true">{{ icon('activity') }}</span><strong>Nothing has run yet</strong>
+      <p>Commit &amp; push, Update live from main and other runs the dashboard does for this project show up here, with what the server said.</p></div>
+    {% endif %}
   </section>
 
   {# ---------- Backups ---------- #}
