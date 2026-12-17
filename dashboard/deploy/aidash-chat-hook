@@ -40,6 +40,17 @@ def _ts(s):
         return time.time()
 
 
+def _session_folder(d):
+    """The name of the folder (Claude's encoded project folder) of the session this terminal started in, from the first hook event; "" if unknown.
+    A transcript from a DIFFERENT project folder (left over from an earlier terminal on this port) must never be shown or copied here."""
+    try:
+        with open(os.path.join(d, "events.jsonl")) as f:
+            tp = (json.loads(f.readline()).get("p") or {}).get("transcript_path")
+        return os.path.basename(os.path.dirname(tp)) if isinstance(tp, str) and tp else ""
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
 def sync_transcript(d, path=None):
     """Copy what the dashboard may show from Claude's (root-only) transcript into chat-<port>/transcript.jsonl: every finished assistant
     text / thinking block, the token use of the newest assistant line, and "[Request interrupted…]" (Esc fires no hook). Reads only what is
@@ -52,9 +63,12 @@ def sync_transcript(d, path=None):
                 st = json.load(open(state_file))
             except (OSError, ValueError):
                 st = {}
+            from_state = not path
             path = path or st.get("path")
             if not isinstance(path, str) or not path.endswith(".jsonl"):
                 return
+            if from_state and os.path.basename(os.path.dirname(path)) != _session_folder(d):
+                return                          # the saved path belongs to another project's terminal (same port, earlier): ignore it
             real = os.path.realpath(path)
             if not real.startswith(TRANSCRIPT_ROOTS) or not os.path.isfile(real):
                 return
@@ -124,6 +138,8 @@ def history(d, limit=120):
         path = os.path.realpath(st["path"])
         if not path.startswith(TRANSCRIPT_ROOTS) or not os.path.isfile(path):
             return []
+        if os.path.basename(os.path.dirname(path)) != _session_folder(d):
+            return []                           # a transcript of another project (an earlier terminal on this port): not this conversation
         with open(os.path.join(d, "events.jsonl")) as f:
             cutoff = float(json.loads(f.readline()).get("t") or 0) - 0.5
     except (OSError, ValueError, KeyError, TypeError):

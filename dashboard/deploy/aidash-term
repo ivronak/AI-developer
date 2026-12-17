@@ -276,6 +276,10 @@ def prep_chat(port):
         with open(os.path.join(d, name), "w"):
             pass
         os.chmod(os.path.join(d, name), 0o644)
+    try:
+        os.unlink(os.path.join(d, "tr.state"))      # which transcript the PREVIOUS terminal on this port followed: forgetting it keeps another project's chat out
+    except OSError:
+        pass
     ping = os.path.join(d, "ping")
     open(ping, "a").close()
     u = pwd.getpwnam(DASH_USER)

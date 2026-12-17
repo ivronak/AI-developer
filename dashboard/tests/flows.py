@@ -3058,6 +3058,27 @@ with app.app_context():
     open(_hs, "a").write(json.dumps({"type": "assistant", "uuid": "z", "timestamp": "2026-12-16T05:01:00.000Z", "message": {"content": [{"type": "text", "text": "hi"}]}}) + "\n")
     _hk.sync_transcript(_hd, _hs); os.umask(_um)
     ok(os.path.exists(os.path.join(_hd, "transcript.jsonl")) and oct(os.stat(os.path.join(_hd, "transcript.jsonl")).st_mode & 0o777) == "0o644", "the hook's transcript copy is world-readable even when Claude runs with umask 077 (the chat got a PermissionError once)")
+    # another project's transcript left over from an earlier terminal on the same port must never show up (owner 2026-12-17: Wire Soldering's chat in Rosenthal's page)
+    import pwd as _pw, time as _tt
+    _xd = _tf.mkdtemp(); _hk.TRANSCRIPT_ROOTS = (_xd,)
+    _old = os.path.join(_xd, "-srv-workspaces-wire-soldering"); _new = os.path.join(_xd, "-srv-workspaces-rosenthal"); os.makedirs(_old); os.makedirs(_new)
+    _oldf = os.path.join(_old, "e60d.jsonl")
+    open(_oldf, "w").write(json.dumps({"type": "user", "timestamp": "2020-01-01T00:00:00.000Z", "message": {"content": "wire soldering question"}}) + "\n"
+                           + json.dumps({"type": "assistant", "uuid": "w1", "timestamp": "2099-01-01T00:00:00.000Z", "message": {"content": [{"type": "text", "text": "secret wire soldering answer"}]}}) + "\n")
+    _pdir = os.path.join(_xd, "chat-7681"); os.makedirs(_pdir)
+    open(os.path.join(_pdir, "events.jsonl"), "w").write(json.dumps({"ev": "SessionStart", "t": _tt.time(), "p": {"transcript_path": os.path.join(_new, "364d.jsonl")}}) + "\n")
+    open(os.path.join(_pdir, "tr.state"), "w").write(json.dumps({"path": _oldf, "off": 0}))
+    ok(_hk.history(_pdir) == [], "a saved transcript path from ANOTHER project's earlier terminal gives no history")
+    _hk.sync_transcript(_pdir)
+    ok(not os.path.exists(os.path.join(_pdir, "transcript.jsonl")) or open(os.path.join(_pdir, "transcript.jsonl")).read() == "", "and its new messages are not copied into this chat either")
+    _same = os.path.join(_new, "364d.jsonl")
+    open(_same, "w").write(json.dumps({"type": "user", "timestamp": "2020-01-01T00:00:00.000Z", "message": {"content": "rosenthal question"}}) + "\n")
+    open(os.path.join(_pdir, "tr.state"), "w").write(json.dumps({"path": _same, "off": 0}))
+    ok([h["text"] for h in _hk.history(_pdir) if h["type"] == "user"] == ["rosenthal question"], "the same project's own earlier conversation is still shown (a resumed session)")
+    _h.STATE_DIR = _xd; _h.DASH_USER = _pw.getpwuid(os.getuid()).pw_name
+    open(os.path.join(_pdir, "tr.state"), "w").write(json.dumps({"path": _oldf, "off": 5}))
+    _h.prep_chat(7681)
+    ok(not os.path.exists(os.path.join(_pdir, "tr.state")) and os.path.getsize(os.path.join(_pdir, "events.jsonl")) == 0, "a new terminal on a port forgets which transcript the previous one followed")
     ok(len(_hk.clip("x" * 50000)) < 20100 and _hk.clip({"a": ["y" * 30000]})["a"][0].endswith("[cut]"), "the hook cuts huge tool outputs before they are written")
 
     # ---------- the chat interface's server side: hook events + transcript copy -> chat events; messages / answers go to the root helper ----------
