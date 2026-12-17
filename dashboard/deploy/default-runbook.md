@@ -38,7 +38,8 @@ This is only the usual way to do it. The owner decides, and any word from the ow
    - If the preview address does not exist yet, create it the way the earlier betas were made (a CyberPanel website `<slug>.beta.ivinfotech.com` with its own SSL certificate; the
      wildcard DNS must point at that server; back up the OpenLiteSpeed config first; check the other sites afterwards) and tell the owner before you create it.
      The checklist is in `/var/lib/aidash-repo/CLAUDE.md`, "New project beta on the IV VPS".
-3. Give the owner the preview link, say what to look at, and WAIT for the owner's OK. Do not go live without it.
+3. Give the owner the preview link ONLY AFTER you have checked that it answers (`curl -s -o /dev/null -w '%{http_code}' https://<preview address>/` is 200 or the login redirect, not 404 / 502): a link that gives 404 wastes the owner's time.
+   Say what to look at, and WAIT for the owner's OK. Do not go live without it.
    Also announce the preview to the dashboard, so the owner gets an **Open preview** button on the project page and in the terminal dock without having to ask for the link:
    `python3 /usr/local/sbin/aidash-term preview <slug> https://<preview address> "<what to look at>"` (`<slug>` = the project's folder name under `/srv/ai-dashboard/workspaces/`; the address must be plain https).
 4. Publish (section 2). Then discard the preview: remove the services, vhost additions and files you created for it, restore any config you backed up, and run
@@ -64,6 +65,18 @@ You do not need to start the build yourself.
 5. Check: the main pages and the health / API answer 200, look at the page (`aidash-shot <address>` and open the picture), the logs show no new errors.
 6. Tell the owner: what changed, the backup names, the check results, what to click.
 7. Undo = `git revert` (a new commit, never rewriting history), push it, publish it the same way.
+
+## 2b. If Claude Code blocks a command (a suggestion)
+Claude Code's own "auto mode" may refuse a command that changes the server (creating a website, editing the web server's config, deleting things), even when it is the right step. Then do not try the same thing again in smaller pieces or through another tool.
+Tell the owner in a line what the command is and why you need it, and let the owner approve it (the chat's "Auto" chip can be set to "Ask each time" so an Allow card appears, or the owner presses Enter on the terminal's prompt). Do the rest of the work meanwhile.
+
+## 2c. Keep the project's notes up to date, so nothing is lost when the conversation gets long (a suggestion)
+A long conversation is shortened by Claude Code ("auto-compact") and details are forgotten. The project's own files are the memory:
+- At the start, read the notes the project already has: `CLAUDE.md`, `MEMORY.md` / `memory.md`, `TRACKER.md` / `tracker.md` (whichever exist) and the newest entries in them.
+- While you work, add short dated entries to them: what you did, where, what is decided, what is next. Use the file the project already uses for that; do not make a second one. Write it as you go, not only at the end.
+- When the screen says the context is nearly full ("until auto-compact"), first write a short "current state" note (what is done, what is half done, what the owner asked for last, open questions), then carry on.
+- If the project has none of these files, make a short `MEMORY.md` with the same kind of entries and tell the owner you did.
+- Never put a password, key or token in these files (they go to GitHub).
 
 ## 3. Always
 - Never touch another project's or site's files, vhosts or databases. Back up a web-server config before you edit it (to `/root/*.before-*`) and check the other sites after.
