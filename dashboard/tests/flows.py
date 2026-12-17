@@ -2768,7 +2768,8 @@ with app.app_context():
     import re as _re2
     _rb = open(os.path.join(os.path.dirname(__file__), "..", "deploy", "default-runbook.md")).read()
     ok("## 0. Before you change ANYTHING" in _rb and "git -C <live folder> status --short" in _rb and "git pull --ff-only" in _rb and "never `.env`" in _rb and "never force-push" in _rb
-       and _rb.index("## 0.") < _rb.index("## 1."), "the default runbook starts with Step 0: look at live, ask the owner, push live's edits first, then pull and work")
+       and "## 0b. Audit, review or a bug" in _rb and "a SUGGESTION, not a rule" in _rb and "by default wait for the owner's answer" in _rb and "do NOT start the work" not in _rb
+       and _rb.index("## 0.") < _rb.index("## 0b.") < _rb.index("## 1."), "the default runbook starts with Step 0 and a soft 'audit on live first' suggestion (the owner's word beats both): look at live, ask the owner, push live's edits first, then pull and work")
     # a project that just arrived from GitHub has no workspace folder: the terminal clones it first (owner 2026-12-17: "folder is not a project checkout")
     _cl = Project(name="Clone me", slug="term-clone", client_name="T", tech_stack=[], host_type="vps", github_repo="company-org/new-crm", default_branch="main")
     _nr = Project(name="No repo", slug="term-norepo", client_name="T", tech_stack=[], host_type="vps")

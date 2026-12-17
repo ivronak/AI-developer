@@ -13,11 +13,18 @@ Working on an old clone and publishing later means work that has to be redone or
    (`servers` has host and ssh_user; the dashboard's SSH key is in `/home/aided.ivinfotech.com/app/instance/ssh/`; the live folder may be on this same machine).
 2. Look at live: `git -C <live folder> status --short`, and `git -C <live folder> fetch origin` then `git -C <live folder> rev-list --count origin/<branch>..HEAD` (commits not pushed).
 3. If live has files changed that are not on GitHub (or commits not pushed): tell the owner in a line or two, with the file names ("Live has 6 files that are not on GitHub: ...  Shall I push them first?"),
-   and do NOT start the work before. On the owner's yes: commit from the live folder ONLY code (never `.env`, keys, `*.sql` dumps, sqlite files, uploads, session / cache / log files; list what you will commit and check it),
+   and by default wait for the owner's answer before you start the work (the owner may say "go ahead anyway"). On the owner's yes: commit from the live folder ONLY code (never `.env`, keys, `*.sql` dumps, sqlite files, uploads, session / cache / log files; list what you will commit and check it),
    push to the branch (never force-push; if GitHub moved and the push is rejected, push to branch `dashboard/live-edits` and tell the owner), then `git pull --ff-only` in your workspace.
 4. If live is clean: just `git pull --ff-only` in your workspace, then start.
 5. If the live folder is not a git checkout, or you cannot reach it: say so and ask the owner before you rely on the workspace.
 6. The owner's words override this: if the owner says "ignore live, just work", do that.
+
+## 0b. Audit, review or a bug on a live project: a SUGGESTION, not a rule
+This is only the usual way to do it. The owner decides, and any word from the owner beats it ("only look at the workspace", "do not touch live", "just read the code").
+- An audit or a live problem is best judged on what is really live. So, by default, look at live first: compare live's commit with your workspace's (same commit and a clean live = the code is the same, reading it in the workspace is fine),
+  then look at what only live has: the logs (Laravel `storage/logs`, the web server's error log), the database (read-only queries), the `.env` key NAMES (never the values), cron / services, installed versions, and what the site really does (open the page or the API).
+- On live, only look: edit nothing there. Make the changes in your workspace and publish them as in section 2.
+- In your report say what you looked at on live and what you could not reach. If live is unreachable or the owner says to skip it, work from the workspace and say plainly that the audit did not include live.
 
 ## 1. Order of work for any change to a live project
 1. Tell the owner the plan in a few lines (which files, what risk). Then work.
