@@ -7,7 +7,7 @@
 {% set dr = (live.drift if live and live.drift else {}) %}
 {% set mine = dr.get("files", []) + dr.get("new", []) %}
 {% set commit = (live.current_commit or live.current_release) if live else "" %}
-<section class="po" style="--h:{{ hue(p) }}" aria-label="Project overview">
+<section class="po" style="--h:{{ hue(p) }}" aria-label="Project overview"{% if owner %} data-pv="{{ url_for('projects.preview_state', project_id=p.id) }}"{% endif %}>
 
   <header class="po-head">
     <span class="pav po-av{% if not p.is_active %} off{% endif %}">{{ pav_inner(p) }}</span>
@@ -22,6 +22,7 @@
       </p>
     </div>
     <div class="po-acts" aria-label="Project actions">
+      {% if owner %}<a class="btn po-preview" id="po-preview" href="{{ preview.url if preview else '#' }}" target="_blank" rel="noopener noreferrer"{% if not preview %} hidden{% endif %} title="{{ preview.note if preview else '' }}">{{ icon('ext') }}<span class="lbl">Open preview</span></a>{% endif %}
       {% if live and live.url %}<a class="btn btn-primary po-visit" href="{{ live.url }}" target="_blank" rel="noopener">{{ icon('ext') }}<span class="lbl">Visit live site</span></a>{% endif %}
       {% if not hide_old %}
       <button class="btn btn-sm" type="button" title="Copy live data to beta" {% if why %}data-soon="{{ why }}"{% else %}data-open="dlg-sync"{% endif %}>{{ icon('sync') }}<span class="lbl">Sync</span></button>

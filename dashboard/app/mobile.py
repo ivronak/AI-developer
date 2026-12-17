@@ -101,12 +101,16 @@ def yaml_for(apps):
                 "      - name: Point the app at the beta (never live)",
                 "        script: |",
                 f"          cd \"{d}\"",
+                "          if [ \"${KEEP_LIVE:-}\" = \"1\" ]; then",
+                "            echo \"This test app talks to the LIVE API (the owner chose that); the address is left as it is\"",
+                "          else",
                 "          LIVE_RE=$(printf '%s' \"$LIVE_HOST\" | sed 's/[.]/\\\\./g')",
                 "          for f in $(grep -rlE \"https?://(www\\.)?$LIVE_RE\" lib assets 2>/dev/null || true); do",
                 "            perl -pi -e \"s#https?://(www\\.)?\\Q$LIVE_HOST\\E(?![\\w-]|\\.\\w)#https://$BETA_HOST#g\" \"$f\"",
                 "            echo \"beta address in $f\"",
                 "          done",
                 "          if grep -rqE \"//(www\\.)?$LIVE_RE\" lib assets 2>/dev/null; then echo \"The live address is still in the app\"; exit 1; fi",
+                "          fi",
                 "      - name: Build the test APK",
                 "        script: |",
                 f"          cd \"{d}\"",
@@ -124,57 +128,84 @@ def yaml_for(apps):
     return "\n".join(out) + "\n"
 
 
-def _hosts(project):
+BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,98}$")
+
+
+def _hosts(project, target="beta"):
+    """(live host, host the test app is pointed at). target 'beta' = the project's preview (when Claude announced one) or the beta address; 'live' = the live API itself."""
+    from app import preview
     from app.betas import _hosts as hosts
     live, beta = hosts(project)
+    if target == "live":
+        if not live:
+            raise MobileError("Set the live address first.")
+        return live, live
+    pv = preview.read(project)
+    if pv:
+        beta = pv["host"]
     if not live or not beta or live == beta:
         raise MobileError("Set the live and beta addresses first — the test app is pointed at the beta.")
     return live, beta
 
 
 def scan(project):
-    """Look for Flutter apps on the default branch and remember them on the project."""
+    """Look for Flutter apps on the default branch and remember them on the project. Reads the repo through the GitHub API: no clone, the project's
+    workspace (where Claude may be working) is never touched."""
+    from app import github
     base = project.default_branch or "main"
     try:
-        root = ws.prepare(project, base, base)
-    except ws.WorkspaceError as e:
+        project.mobile_apps = github.find_flutter_apps(project.github_repo, base)
+    except github.GitHubError as e:
         raise MobileError(f"Could not read the repo: {e}")
-    project.mobile_apps = find_apps(root)
     db.session.commit()
     return project.mobile_apps
 
 
-def start(project, app_dir, user, change=None):
-    """Start a test build (Android APK) of one app — from the change's branch, or the default branch."""
+def start(project, app_dir, user, change=None, branch=None, target="beta"):
+    """Start a test build (Android APK) of one app — from the change's branch, from `branch`, or the default branch. It is made from its OWN short-lived
+    clone in /var/tmp, so the project's workspace (and a terminal open on it) is never touched. target 'beta' points the app at the preview / beta, 'live' leaves the live API."""
+    import shutil
+    import tempfile
     apps = {a["dir"]: a for a in (project.mobile_apps or [])}
     if app_dir not in apps:
         raise MobileError("That app folder is not one of this project's apps — press “Look for apps” first.")
-    live_host, beta_host = _hosts(project)
+    if target not in ("beta", "live"):
+        raise MobileError("Pick what the test app should talk to.")
+    live_host, beta_host = _hosts(project, target)
     base = project.default_branch or "main"
-    source = change.branch if change is not None and change.branch else base
-    build_branch = f"aidash/app-{'change-' + str(change.id) if change is not None else 'main'}"
+    branch = (branch or "").strip()
+    if branch and not BRANCH_RE.match(branch):
+        raise MobileError("That branch name is not valid.")
+    source = branch or (change.branch if change is not None and change.branch else base)
+    build_branch = f"aidash/app-{'change-' + str(change.id) if change is not None else re.sub(r'[^A-Za-z0-9-]', '-', source).strip('-')[:40] or 'main'}"
+    tmp = Path(tempfile.mkdtemp(prefix="aidash-app-", dir="/var/tmp"))
+    dest = tmp / "repo"
     try:
-        root = ws.prepare(project, source, base)
-        ws.git(root, "checkout", "-B", build_branch, "--quiet")
-        pinned = [dict(a, flutter=flutter_pin(root, a["dir"])) for a in apps.values()]
-        open(os.path.join(str(root), "codemagic.yaml"), "w").write(yaml_for(pinned))
-        ws.git(root, "add", "codemagic.yaml")
-        if ws.git(root, "status", "--porcelain").strip():
-            ws.git(root, "commit", "--quiet", "-m", "AI Project Dashboard: test build settings (codemagic.yaml)")
-        ws.git(root, "push", "--quiet", "--force", "origin", f"HEAD:refs/heads/{build_branch}", auth=True)
+        ws.git(tmp, "clone", "--quiet", "--depth", "1", "--branch", source, ws.remote_url(project), str(dest), auth=True)
+        ws.git(dest, "checkout", "-B", build_branch, "--quiet")
+        pinned = [dict(a, flutter=flutter_pin(dest, a["dir"])) for a in apps.values()]
+        open(os.path.join(str(dest), "codemagic.yaml"), "w").write(yaml_for(pinned))
+        ws.git(dest, "add", "codemagic.yaml")
+        if ws.git(dest, "status", "--porcelain").strip():
+            ws.git(dest, "commit", "--quiet", "-m", "AI Project Dashboard: test build settings (codemagic.yaml)")
+        ws.git(dest, "push", "--quiet", "--force", "origin", f"HEAD:refs/heads/{build_branch}", auth=True)
     except ws.WorkspaceError as e:
         raise MobileError(f"Could not prepare the build branch: {e}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    variables = {"LIVE_HOST": live_host, "BETA_HOST": beta_host}
+    if target == "live":
+        variables["KEEP_LIVE"] = "1"
     try:
         app_id = codemagic.app_id_for(project.github_repo)
-        build_id = codemagic.start_build(app_id, workflow_id(app_dir), build_branch,
-                                         {"LIVE_HOST": live_host, "BETA_HOST": beta_host})
+        build_id = codemagic.start_build(app_id, workflow_id(app_dir), build_branch, variables)
     except codemagic.CodemagicError as e:
         raise MobileError(str(e))
     b = AppBuild(project_id=project.id, change_id=change.id if change is not None else None, app_dir=app_dir,
-                 branch=build_branch, cm_build_id=build_id, status="building", by_user_id=user.id if user else None)
+                 branch=build_branch, cm_build_id=build_id, status="building", by_user_id=user.id if user else None, target=target, source=source)
     db.session.add(b)
     log("App build", project_id=project.id, user=user,
-        details=f"Test APK of {app_dir} started ({'change #' + str(change.id) if change is not None else base}) → beta {beta_host}")
+        details=f"Test APK of {app_dir} started (from {source}) → " + ("the LIVE API" if target == "live" else f"preview / beta {beta_host}"))
     db.session.commit()
     return b
 

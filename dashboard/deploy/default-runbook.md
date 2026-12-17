@@ -39,7 +39,17 @@ This is only the usual way to do it. The owner decides, and any word from the ow
      wildcard DNS must point at that server; back up the OpenLiteSpeed config first; check the other sites afterwards) and tell the owner before you create it.
      The checklist is in `/var/lib/aidash-repo/CLAUDE.md`, "New project beta on the IV VPS".
 3. Give the owner the preview link, say what to look at, and WAIT for the owner's OK. Do not go live without it.
-4. Publish (section 2). Then discard the preview: remove the services, vhost additions and files you created for it, and restore any config you backed up.
+   Also announce the preview to the dashboard, so the owner gets an **Open preview** button on the project page and in the terminal dock without having to ask for the link:
+   `python3 /usr/local/sbin/aidash-term preview <slug> https://<preview address> "<what to look at>"` (`<slug>` = the project's folder name under `/srv/ai-dashboard/workspaces/`; the address must be plain https).
+4. Publish (section 2). Then discard the preview: remove the services, vhost additions and files you created for it, restore any config you backed up, and run
+   `python3 /usr/local/sbin/aidash-term preview-clear <slug>` so the button goes away.
+
+## 1b. A change in the mobile app (Flutter): a suggestion
+Edit in your workspace and push a branch as usual. The owner builds a test APK from the project's **Apps** tab (button **Build**; it uses its own clone, so your terminal is not disturbed). Tell the owner:
+- the branch to build from (the Apps tab has a "Build from branch" box; empty = the default branch);
+- what the test app should talk to: **Preview backend** when the API changed too (make the preview first, section 1: the build then points the app at that preview's address),
+  or **Live API** when only the app changed (the test app then uses real data and can change it, so say that plainly).
+You do not need to start the build yourself.
 
 ## 2. Publish to live
 1. **Backups first.** (a) If the project is linked to a backup entry in the IV CRM (the dashboard's "Backups" card on the project page, or the project's CLAUDE.md names it), run that

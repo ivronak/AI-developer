@@ -2108,6 +2108,58 @@ with app.app_context():
        and "aidash_android_eye_app" in yml, "a test build: own branch with codemagic.yaml, Codemagic told the live + beta addresses")
     main_yaml = subprocess.run(["git", "--git-dir", bare, "show", "main:codemagic.yaml"], capture_output=True, text=True)
     ok(main_yaml.returncode != 0, "the default branch is never touched by a test build")
+    _calls_n, _last_b = len(calls), AppBuild.query.order_by(AppBuild.id.desc()).first().id
+    # --- app detection by the GitHub tree, builds from their own clone, target live / beta, branch, terminal open (owner 2026-12-17) ---
+    from app import github as _gh, terminal as _tmx, workspace as _wsx
+    class _R:
+        def __init__(s_, code, js): s_.status_code, s_._j, s_.headers = code, js, {}
+        def json(s_): return s_._j
+    _tree = {"tree": [{"path": "FlutterAppCode", "type": "tree"}, {"path": "FlutterAppCode/android", "type": "tree"}, {"path": "FlutterAppCode/pubspec.yaml", "type": "blob"},
+                      {"path": "web_only", "type": "tree"}, {"path": "web_only/pubspec.yaml", "type": "blob"},
+                      {"path": "vendor/x", "type": "tree"}, {"path": "vendor/x/android", "type": "tree"}, {"path": "vendor/x/pubspec.yaml", "type": "blob"},
+                      {"path": "a/b/c/d", "type": "tree"}, {"path": "a/b/c/d/android", "type": "tree"}, {"path": "a/b/c/d/pubspec.yaml", "type": "blob"},
+                      {"path": "dartonly", "type": "tree"}, {"path": "dartonly/android", "type": "tree"}, {"path": "dartonly/pubspec.yaml", "type": "blob"}]}
+    import base64 as _b64
+    def _fake_get(url, **kw):
+        if "/git/trees/" in url: return _R(200, _tree)
+        pth = url.split("/contents/")[1]
+        txt = {"FlutterAppCode/pubspec.yaml": "name: gotilo_job\ndependencies:\n  flutter:\n    sdk: flutter\n", "dartonly/pubspec.yaml": "name: plain_dart\n"}.get(pth, "name: x\n")
+        return _R(200, {"content": _b64.b64encode(txt.encode()).decode()})
+    _get_keep = _gh.requests.get; _gh.requests.get = _fake_get
+    ok(_gh.find_flutter_apps("o/r", "main") == [{"dir": "FlutterAppCode", "name": "gotilo_job"}],
+       "Flutter apps are found from the GitHub tree alone: needs sdk: flutter and an android folder, skips vendor and anything deeper than 3 folders")
+    _gh.requests.get = _get_keep
+    _ws_keep = _wsx.prepare
+    def _no_ws(*a, **k): raise AssertionError("the workspace must not be touched by a scan")
+    _wsx.prepare = _no_ws; _gf_keep = _gh.find_flutter_apps; _gh.find_flutter_apps = lambda repo, br: [{"dir": "app1", "name": "app_one"}]
+    ok(mobile_mod.scan(newp) == [{"dir": "app1", "name": "app_one"}] and newp.mobile_apps == [{"dir": "app1", "name": "app_one"}], "Look for apps reads the repo through GitHub and never resets / cleans the workspace")
+    _wsx.prepare = _ws_keep; _gh.find_flutter_apps = _gf_keep
+    newp.mobile_apps = [{"dir": "eye_app", "name": "eye_care_app"}]; db.session.commit()
+    _root = _wsx.root_for(newp); open(os.path.join(str(_root), "claude-wip.txt"), "w").write("uncommitted work in the terminal")
+    _tm_keep = _tmx.open_for; _tmx.open_for = lambda pid: {"project_id": newp.id, "port": 7681, "token": "t" * 48}
+    import glob as _gl
+    _nb = AppBuild.query.count()
+    c.post(f"/projects/{newp.id}/apps/build", data={"app_dir": "eye_app", "target": "live", "branch": "main"})
+    _bl = AppBuild.query.order_by(AppBuild.id.desc()).first()
+    _sb2 = [cl for cl in calls if cl[1] == "/builds"][-1]
+    ok(AppBuild.query.count() == _nb + 1 and _bl.target == "live" and _bl.source == "main" and _sb2[2]["environment"]["variables"] == {"LIVE_HOST": lh, "BETA_HOST": lh, "KEEP_LIVE": "1"},
+       "a build can be made while the terminal is open, and 'Live API' keeps the live address (KEEP_LIVE) for the test app")
+    ok(open(os.path.join(str(_root), "claude-wip.txt")).read() == "uncommitted work in the terminal" and not _gl.glob("/var/tmp/aidash-app-*"),
+       "the workspace (Claude's uncommitted work) is untouched by a build, and the short-lived clone is removed")
+    _yml2 = subprocess.run(["git", "--git-dir", bare, "show", "aidash/app-main:codemagic.yaml"], capture_output=True, text=True).stdout
+    ok('KEEP_LIVE:-' in _yml2 and "The live address is still in the app" in _yml2, "the build script has the KEEP_LIVE switch and still stops when live is left by mistake")
+    _tmx.open_for = _tm_keep
+    _nb = AppBuild.query.count(); c.post(f"/projects/{newp.id}/apps/build", data={"app_dir": "eye_app", "branch": "bad branch; rm -rf /"})
+    ok(AppBuild.query.count() == _nb, "an odd branch name is refused")
+    import json, tempfile as _tf; _pv_dir = _tf.mkdtemp(); from app import chat as _chx, preview as _pvx
+    _chk = _chx.STATE_DIR; _chx.STATE_DIR = _pv_dir
+    import time as _tm2
+    open(os.path.join(_pv_dir, f"preview-{_wsx.root_for(newp).name}.json"), "w").write(json.dumps({"url": "https://eye.beta2.ivinfotech.com/", "note": "login page", "at": _tm2.time()}))
+    c.post(f"/projects/{newp.id}/apps/build", data={"app_dir": "eye_app", "target": "beta"})
+    _sb3 = [cl for cl in calls if cl[1] == "/builds"][-1]
+    ok(_sb3[2]["environment"]["variables"] == {"LIVE_HOST": lh, "BETA_HOST": "eye.beta2.ivinfotech.com"}, "with a preview running, a 'Preview backend' build points the test app at the preview's address")
+    _chx.STATE_DIR = _chk
+    AppBuild.query.filter(AppBuild.id > _last_b).delete(); db.session.commit(); del calls[_calls_n:]      # the later app tests start from the one build they made themselves
     n_alerts = Alert.query.count()
     page = c.get(f"/projects/{newp.id}").data
     ok(b"Building" in page and AppBuild.query.get(b1.id).status == "building", "a running build shows as building")
@@ -2872,7 +2924,7 @@ with app.app_context():
     import re as _re2
     _rb = open(os.path.join(os.path.dirname(__file__), "..", "deploy", "default-runbook.md")).read()
     ok("## 0. Before you change ANYTHING" in _rb and "git -C <live folder> status --short" in _rb and "git pull --ff-only" in _rb and "never `.env`" in _rb and "never force-push" in _rb
-       and "## 0b. Audit, review or a bug" in _rb and "a SUGGESTION, not a rule" in _rb and "by default wait for the owner's answer" in _rb and "do NOT start the work" not in _rb
+       and "aidash-term preview <slug>" in _rb and "aidash-term preview-clear <slug>" in _rb and "## 1b. A change in the mobile app" in _rb and "Preview backend" in _rb and "Live API" in _rb and "## 0b. Audit, review or a bug" in _rb and "a SUGGESTION, not a rule" in _rb and "by default wait for the owner's answer" in _rb and "do NOT start the work" not in _rb
        and _rb.index("## 0.") < _rb.index("## 0b.") < _rb.index("## 1."), "the default runbook starts with Step 0 and a soft 'audit on live first' suggestion (the owner's word beats both): look at live, ask the owner, push live's edits first, then pull and work")
     # a project that just arrived from GitHub has no workspace folder: the terminal clones it first (owner 2026-12-17: "folder is not a project checkout")
     _cl = Project(name="Clone me", slug="term-clone", client_name="T", tech_stack=[], host_type="vps", github_repo="company-org/new-crm", default_branch="main")
@@ -3180,6 +3232,38 @@ with app.app_context():
        "every terminal's Claude gets the owner's note PLUS the default runbook (preview first, publish steps, always-rules): no project needs its own copy")
     _h.RUNBOOK = "/nonexistent/runbook.md"
     ok(_h.full_note() == _h.OWNER_NOTE, "a missing runbook file never stops a terminal from starting: it falls back to the plain owner note")
+    # PREVIEW LINK (owner 2026-12-17): Claude announces it with the root helper, the dashboard only reads it and shows an "Open preview" button
+    import time as _tp
+    from app import preview as _pv, chat as _cx2, workspace as _wsp
+    _pvroot = _tf.mkdtemp(); _pvstate = _tf.mkdtemp(); os.makedirs(os.path.join(_pvroot, "pv-test"))
+    _h.WORK_ROOT, _h.STATE_DIR = _pvroot, _pvstate
+    def _helper_call(fn, *args):
+        try:
+            fn(list(args)); return ""
+        except SystemExit as e:
+            return str(e)
+    ok(_helper_call(_h.cmd_preview, "pv-test", "https://pv.beta2.ivinfotech.com/login", "check", "the", "login") == "" and os.path.exists(os.path.join(_pvstate, "preview-pv-test.json")), "the helper records a preview for a project folder")
+    _pj = json.load(open(os.path.join(_pvstate, "preview-pv-test.json")))
+    ok(_pj["url"] == "https://pv.beta2.ivinfotech.com/login" and _pj["note"] == "check the login" and oct(os.stat(os.path.join(_pvstate, "preview-pv-test.json")).st_mode & 0o777) == "0o644", "with the note, readable by the dashboard")
+    for bad_url in ("http://pv.example.com", "https://user:pw@pv.example.com", "javascript:alert(1)", "https://pv example.com", "https://x.com/<script>", "https://localhost"):
+        ok(_helper_call(_h.cmd_preview, "pv-test", bad_url) != "", f"the helper refuses a preview address like {bad_url!r}")
+    ok(_helper_call(_h.cmd_preview, "../etc", "https://a.example.com") != "" and _helper_call(_h.cmd_preview, "nofolder", "https://a.example.com") != "", "and a slug that is not a project folder")
+    _pp = Project(name="Pv Test", slug="pv-test", client_name="T", tech_stack=[], host_type="vps", github_repo="company-org/new-crm", default_branch="main")
+    db.session.add(_pp); db.session.commit()
+    _cxk = _cx2.STATE_DIR; _cx2.STATE_DIR = _pvstate
+    _rd = _pv.read(_pp)
+    ok(_rd and _rd["host"] == "pv.beta2.ivinfotech.com" and _rd["note"] == "check the login", "the dashboard reads the announced preview")
+    _pgp = c.get(f"/projects/{_pp.id}").data
+    ok(b'id="po-preview"' in _pgp and b'href="https://pv.beta2.ivinfotech.com/login"' in _pgp and b'rel="noopener noreferrer"' in _pgp and b'data-pv="' in _pgp, "the project page has an Open preview button that the page keeps up to date (the dock bar is part of the open terminal)")
+    ok(c.get(f"/projects/{_pp.id}/preview.json").get_json()["preview"]["url"] == "https://pv.beta2.ivinfotech.com/login" and dv.get(f"/projects/{_pp.id}/preview.json").status_code == 403, "the page polls the preview, owner only")
+    open(os.path.join(_pvstate, "preview-pv-test.json"), "w").write(json.dumps({"url": "javascript:alert(1)", "note": "x", "at": _tp.time()}))
+    ok(_pv.read(_pp) is None, "a file with a bad address is ignored by the dashboard even if something wrote it")
+    open(os.path.join(_pvstate, "preview-pv-test.json"), "w").write(json.dumps({"url": "https://old.example.com", "note": "x", "at": _tp.time() - 8 * 86400}))
+    ok(_pv.read(_pp) is None, "a preview older than 7 days disappears by itself")
+    ok(b'id="po-preview"' in c.get(f"/projects/{_pp.id}").data and b'id="po-preview" href="#" target="_blank" rel="noopener noreferrer" hidden' in c.get(f"/projects/{_pp.id}").data, "with no preview the button is hidden")
+    _helper_call(_h.cmd_preview, "pv-test", "https://again.example.com"); _helper_call(_h.cmd_preview_clear, "pv-test")
+    ok(_pv.read(_pp) is None and not os.path.exists(os.path.join(_pvstate, "preview-pv-test.json")), "preview-clear removes it")
+    _cx2.STATE_DIR = _cxk
     _hk = _load(os.path.join(os.path.dirname(__file__), "..", "deploy", "aidash-chat-hook"), "achook_t")
     _pd = _tf.mkdtemp(); open(os.path.join(_pd, "ping"), "w").close()
     _pc = _hk.prompt_context(_pd, {"prompt": "explain rebase"})

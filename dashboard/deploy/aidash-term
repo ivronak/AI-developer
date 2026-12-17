@@ -522,6 +522,42 @@ def cmd_stop(a):
     print("stopped")
 
 
+PREVIEW_URL_RE = re.compile(r"^https://((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24})(/[^\s<>\"'\\]{0,150})?$", re.I)
+
+
+def preview_file(slug):
+    if not SLUG_RE.match(slug or "") or not os.path.isdir(os.path.join(WORK_ROOT, slug)):
+        die("project folder not found (use the folder name under /srv/ai-dashboard/workspaces)")
+    return os.path.join(STATE_DIR, f"preview-{slug}.json")
+
+
+def cmd_preview(a):
+    """preview SLUG https://address [note...] : tell the dashboard that this project has a preview to look at (it shows an 'Open preview' button)."""
+    if len(a) < 2:
+        die('preview SLUG https://address ["what to look at"]')
+    path = preview_file(a[0])
+    if not PREVIEW_URL_RE.match(a[1]):
+        die("the preview address must be a plain https:// address (no user name, no odd characters)")
+    note = re.sub(r"[\x00-\x1f\x7f]", " ", " ".join(a[2:])).strip()[:200]
+    tmp = path + ".new"
+    with open(tmp, "w") as f:
+        json.dump({"url": a[1], "note": note, "at": time.time()}, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+    print(f"preview set for {a[0]}: {a[1]}")
+
+
+def cmd_preview_clear(a):
+    """preview-clear SLUG : the preview is gone (published or discarded): the dashboard button goes away."""
+    if len(a) != 1:
+        die("preview-clear SLUG")
+    try:
+        os.unlink(preview_file(a[0]))
+        print(f"preview cleared for {a[0]}")
+    except FileNotFoundError:
+        print("no preview was set")
+
+
 def main():
     if os.geteuid() != 0:
         die("run as root (through sudo)")
@@ -529,7 +565,8 @@ def main():
         die(__doc__.splitlines()[0])
     op, args = sys.argv[1], sys.argv[2:]
     {"start": cmd_start, "allow": cmd_allow, "stop": cmd_stop, "after": cmd_after, "run": cmd_run, "chat-send": cmd_chat_send, "chat-key": cmd_chat_key,
-     "chat-decide": cmd_chat_decide, "chat-pane": cmd_chat_pane, "chat-history": cmd_chat_history}.get(op, lambda _a: die("unknown command"))(args)
+     "chat-decide": cmd_chat_decide, "chat-pane": cmd_chat_pane, "chat-history": cmd_chat_history,
+     "preview": cmd_preview, "preview-clear": cmd_preview_clear}.get(op, lambda _a: die("unknown command"))(args)
 
 
 if __name__ == "__main__":

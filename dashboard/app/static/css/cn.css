@@ -91,3 +91,8 @@
 .live-warn .btn { flex: none; }
 .tpanel > .live-warn { margin: 0; border-radius: 0; border-width: 0 0 1px; flex: none; }
 @media (max-width: 560px) { .live-warn { flex-wrap: wrap; } .live-warn .btn { width: 100%; } }
+
+/* preview ready (green variant of the live-warn bar) */
+.live-warn.pv-bar { background: var(--ok-soft); border-color: var(--ok); }
+.live-warn.pv-bar .lw-ic { color: var(--ok-ink, var(--ok)); }
+.live-warn[hidden] { display: none; }

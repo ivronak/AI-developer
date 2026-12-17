@@ -166,6 +166,13 @@ def sync(user=None):
         p.default_branch = r["default_branch"]
         p.repo_pushed_at = _parse_time(r["pushed_at"])
 
+    if not current_app.config.get("TESTING"):
+        for np_ in new:                                    # a new repo: look for its Flutter apps once (2-3 API calls, no clone); a failure is ignored
+            try:
+                np_.mobile_apps = find_flutter_apps(np_.github_repo, np_.default_branch or "main")
+            except Exception:
+                pass
+
     # a project whose repo belongs to this owner but is no longer on GitHub → flag it (never delete)
     prefix = f"{(owner or '').lower()}/"
     missing = [p for k, p in by_repo.items() if k.startswith(prefix) and k not in seen]
@@ -196,6 +203,50 @@ def resolve_repo(full_name):
     d = r.json()
     return d.get("id"), d.get("full_name") or full_name
 
+
+
+APP_SKIP = ("vendor", "node_modules", ".dart_tool", "build", ".idea", "ios", "android", "storage", "public", ".git")
+
+
+def find_flutter_apps(full_name, branch):
+    """Flutter apps in a repo's branch WITHOUT cloning it (the repo tree + each pubspec.yaml over the GitHub API): folders up to 3 deep with a
+    pubspec.yaml that uses the Flutter SDK and an android/ folder. -> [{dir, name}]. Raises GitHubError."""
+    import base64
+    import re as _re
+    token = decrypt_secret(get_setting("github_token_enc") or "")
+    try:
+        r = requests.get(f"{API}/repos/{full_name}/git/trees/{branch}?recursive=1", headers=_headers(token), timeout=TIMEOUT)
+    except requests.RequestException as e:
+        raise GitHubError(f"Could not reach GitHub ({e.__class__.__name__}).")
+    if r.status_code in (404, 409):
+        raise GitHubError("GitHub has no such repo or branch (or it is empty).")
+    if r.status_code != 200:
+        raise GitHubError(f"GitHub answered {r.status_code}.")
+    tree = r.json().get("tree", [])
+    dirs = {t["path"] for t in tree if t.get("type") == "tree"}
+    found = []
+    for t in tree:
+        path = t.get("path", "")
+        if t.get("type") != "blob" or not (path == "pubspec.yaml" or path.endswith("/pubspec.yaml")):
+            continue
+        d = path.rsplit("/", 1)[0] if "/" in path else "."
+        parts = [] if d == "." else d.split("/")
+        if len(parts) > 3 or any(p in APP_SKIP or p.startswith(".") for p in parts):
+            continue
+        if ("android" if d == "." else d + "/android") not in dirs or not (d == "." or _re.fullmatch(r"[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*", d)):
+            continue
+        try:
+            c = requests.get(f"{API}/repos/{full_name}/contents/{path}", params={"ref": branch}, headers=_headers(token), timeout=TIMEOUT)
+            text = base64.b64decode(c.json().get("content", "")).decode("utf-8", "replace") if c.status_code == 200 else ""
+        except (requests.RequestException, ValueError):
+            continue
+        if "sdk: flutter" not in text:
+            continue
+        m = _re.search(r"^name:\s*([\w-]+)", text, _re.M)
+        found.append({"dir": d, "name": m.group(1) if m else (d.rsplit("/", 1)[-1] if d != "." else full_name.split("/")[-1])})
+        if len(found) >= 8:
+            break
+    return sorted(found, key=lambda a: a["dir"])
 
 
 MEMORY_SKIP = ("node_modules/", "vendor/", "storage/", ".git/", "dist/", "build/", "venv/", ".venv/")

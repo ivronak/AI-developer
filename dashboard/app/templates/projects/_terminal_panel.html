@@ -180,6 +180,11 @@
     </form>
   </div>
   {% include "projects/_live_warn.html" %}
+  <div class="live-warn pv-bar" id="tpreview" role="status"{% if not preview %} hidden{% endif %}>
+    <span class="lw-ic" aria-hidden="true">{{ icon('check') }}</span>
+    <div class="lw-t"><strong>Preview ready</strong><span id="tpreview-note">{{ preview.note if preview and preview.note else "Claude made a preview of the change." }}</span></div>
+    <a class="btn btn-sm btn-primary" id="tpreview-a" href="{{ preview.url if preview else '#' }}" target="_blank" rel="noopener noreferrer">Open preview</a>
+  </div>
   <div class="tframe">
     <div class="tload" id="tload"><div class="tspin"></div><span id="tloadtxt">Loading terminal…</span></div>
     <iframe id="tframe" src="{{ src }}" title="Claude terminal" allow="clipboard-read; clipboard-write"></iframe>

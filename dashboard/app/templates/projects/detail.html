@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=6) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/fm.css', v=3) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/project.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=4) }}" defer></script><script src="{{ url_for('static', filename='js/fm.js', v=1) }}" defer></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=7) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/fm.css', v=4) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/project.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=4) }}" defer></script><script src="{{ url_for('static', filename='js/fm.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/pv.js', v=1) }}" defer></script>{% endblock %}
 {% macro pill(c) %}{% set si = status_info(c) %}<span class="pill{% if si[1] %} pill-{{ si[1] }}{% endif %}">{{ si[0] }}</span>{% endmacro %}
 {% block content %}
 {% set owner = current_user.is_owner %}
@@ -211,7 +211,7 @@
     <div class="ap">
       <div class="ap-head">
         <span class="h-ic" style="--h:285">{{ icon('upload') }}</span>
-        <div class="ap-t"><h2>Mobile apps</h2><p>Test apps are built on Codemagic and talk to the <strong>beta</strong>, never to live. They are built only when you press a button{% if current %}, from change #{{ current.id }}{% endif %}.</p></div>
+        <div class="ap-t"><h2>Mobile apps</h2><p>Test apps are built on Codemagic from a branch you choose. They talk to a <strong>preview backend</strong> or, when only the app changed, to the <strong>live API</strong> (your choice each time). Built only when you press a button{% if current %}, from change #{{ current.id }}{% endif %}.</p></div>
         <form method="post" action="{{ url_for('projects.apps_scan', project_id=p.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">{{ icon('sync') }}{{ "Look for apps again" if p.mobile_apps else "Look for apps in the repo" }}</button></form>
       </div>
       {% if p.mobile_apps %}
@@ -219,9 +219,14 @@
         {% for a in p.mobile_apps %}
         <article class="ap-card">
           <div class="ap-card-t"><strong>{{ a.name }}</strong><span class="mono">{{ a.dir }}</span></div>
-          <form method="post" action="{{ url_for('projects.apps_build', project_id=p.id) }}" class="inline-form">
+          <form method="post" action="{{ url_for('projects.apps_build', project_id=p.id) }}" class="ap-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="app_dir" value="{{ a.dir }}">
             {% if current %}<input type="hidden" name="change_id" value="{{ current.id }}">{% endif %}
+            <label class="ap-f"><span>Build from branch</span><input name="branch" class="mono" placeholder="{{ p.default_branch or 'main' }}" autocomplete="off" spellcheck="false"></label>
+            <fieldset class="ap-f ap-target"><legend>The test app talks to</legend>
+              <label class="ap-opt"><input type="radio" name="target" value="beta" checked><span><strong>Preview backend</strong><small>{% if preview %}{{ preview.host }} is running now (Claude made it){% else %}No preview is running. Ask Claude to make one first.{% endif %}</small></span></label>
+              <label class="ap-opt"><input type="radio" name="target" value="live"><span><strong>Live API</strong><small>For a change that is only in the app. The test app uses real data: it can change it.</small></span></label>
+            </fieldset>
             <button class="btn btn-sm{% if a.dir in app_todo %} btn-primary{% endif %}" type="submit">{{ icon('upload') }}Build · {{ a.name }}</button>
           </form>
           {% if a.dir in app_todo %}<span class="ap-todo">Needs a new build</span>{% endif %}
@@ -238,7 +243,7 @@
         <div class="row build-row">
           <span class="row-lead"><span class="row-ic" style="--h:{{ 150 if b.status == 'ready' else (245 if b.status in ('queued', 'building') else 35) }}">{{ icon('upload') }}</span>
             <span class="row-main"><span class="row-title">{{ b.app_dir }}</span>
-              <span class="row-sub">{{ "change #" ~ b.change_id if b.change_id else (p.default_branch or "main") }} · {{ b.created_at|ago }}{% if b.error %} · {{ b.error }}{% endif %}</span></span></span>
+              <span class="row-sub">{{ "change #" ~ b.change_id if b.change_id else (b.source or p.default_branch or "main") }} · {{ "live API" if b.target == "live" else "preview / beta" }} · {{ b.created_at|ago }}{% if b.error %} · {{ b.error }}{% endif %}</span></span></span>
           <span class="row-side">
             {% if b.status == "ready" and b.file_url and (not b.url_expires_at or b.url_expires_at > now_ts) %}
               <a class="btn btn-sm btn-primary" href="{{ b.file_url }}" rel="noopener noreferrer">Download</a>

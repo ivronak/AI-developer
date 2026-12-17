@@ -65,6 +65,8 @@ class AppBuild(TimestampMixin, db.Model):
     file_name = db.Column(db.String(200), nullable=False, default="")
     url_expires_at = db.Column(db.DateTime)
     error = db.Column(db.String(255), nullable=False, default="")
+    target = db.Column(db.String(10), nullable=False, default="beta", server_default="beta")        # beta (a preview backend) | live (the real API; owner's choice)
+    source = db.Column(db.String(160), nullable=False, default="", server_default="")               # the branch the app was built from
     by_user_id = db.Column(db.Integer, db.ForeignKey("users.id"))
     finished_at = db.Column(db.DateTime)
 
