@@ -4,6 +4,7 @@ from flask_login import current_user, login_required
 
 from app import cc_logins, terminal
 from app.auth import owner_required, project_or_404
+from app.extensions import db
 from app.models import ClaudeAccount
 
 bp = Blueprint("terminal", __name__)
@@ -30,7 +31,26 @@ def start(project_id):
         terminal.start(p, current_user, acc, request.remote_addr or "")
     except terminal.TerminalError as e:
         flash(str(e), "bad")
+        return _back(p)
+    _warn_live_ahead(p)
     return _back(p)
+
+
+def _warn_live_ahead(p):
+    """Look at the live folder right now (read-only) and say it when it has edits GitHub does not have: Claude works on the GitHub code (owner 2026-12-17).
+    Never stops the terminal: the page banner and Claude's own Step 0 do the rest."""
+    from app import livesync
+    try:
+        st = livesync.refresh(p)
+    except Exception:                       # unreachable server, not a git folder, ...: the card on the page says "could not compare"
+        db.session.rollback()
+        return
+    if not st or not st.get("fetch_ok"):
+        return
+    n, ahead = len(st.get("files", [])) + len(st.get("new", [])), st.get("ahead", 0)
+    if n or ahead:
+        flash("Terminal opened. Live has " + (f"{n} file{'s' if n != 1 else ''} not on GitHub" if n else "") + (" and " if n and ahead else "") + (f"{ahead} commit{'s' if ahead != 1 else ''} not pushed" if ahead else "")
+              + ". Push them first (Code on live card), or Claude starts from older code.", "warn")
 
 
 @bp.post("/projects/<int:project_id>/terminal/stop")

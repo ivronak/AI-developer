@@ -81,3 +81,13 @@
 @media (prefers-reduced-motion: reduce) { .sw-track, .sw-track::after { transition: none; } }
 .pf-bar { display: flex; justify-content: flex-end; padding: 14px 20px; }
 @media (max-width: 560px) { .pf-sec { padding: 16px; } .pf-bar { padding: 14px 16px; } .pf-bar .btn { flex: 1; } }
+
+/* Live has edits GitHub does not have: shown in the idle terminal card and in the dock (owner 2026-12-17) */
+.live-warn { display: flex; align-items: center; gap: 12px; padding: 10px 14px; margin: 0 0 12px; border-radius: var(--r-md); background: var(--warn-soft); border: 1px solid var(--warn); color: var(--fg); font-size: 13px; line-height: 1.4; }
+.live-warn .lw-ic { flex: none; color: var(--warn); display: inline-flex; }
+.live-warn .lw-ic svg { width: 18px; height: 18px; }
+.live-warn .lw-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.live-warn .lw-t span { color: var(--muted); font-size: 12.5px; }
+.live-warn .btn { flex: none; }
+.tpanel > .live-warn { margin: 0; border-radius: 0; border-width: 0 0 1px; flex: none; }
+@media (max-width: 560px) { .live-warn { flex-wrap: wrap; } .live-warn .btn { width: 100%; } }

@@ -3,6 +3,7 @@
 a.me { color: inherit; text-decoration: none; border-radius: var(--r-md); }
 a.me:hover .me-txt strong { text-decoration: underline; }
 .toast-bad { background: var(--bad); color: #ffffff; }
+.toast-warn { background: var(--warn-soft, #f6ecc8); color: var(--fg); border-left: 4px solid var(--warn, #9a6b00); }
 .alerts-head .link-btn { font-size: 13px; }
 
 /* Forms on cards */

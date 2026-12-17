@@ -2739,6 +2739,36 @@ with app.app_context():
     except term_mod.TerminalError:
         bad_ip = True
     ok(bad_ip and not term_mod.open_for(tp.id), "an unreadable address is refused before anything is run")
+    # live has edits that GitHub does not have: warned before / while the terminal is open, fresh look when it is opened (owner 2026-12-17)
+    from app import livesync as _ls
+    _lp = Project(name="Live Warn", slug="live-warn", client_name="T", tech_stack=[], host_type="vps", github_repo="company-org/new-crm", default_branch="main")
+    db.session.add(_lp); db.session.commit()
+    _lenv = Environment(project_id=_lp.id, kind="live", url="https://lw.example.com", branch="main", server_id=s1.id if "s1" in dir() else None, deploy_path="/home/lw/public_html")
+    db.session.add(_lenv); db.session.commit()
+    _lenv.server_id = db.session.query(Server).first().id; db.session.commit()
+    _pg = c.get(f"/projects/{_lp.id}").data
+    ok(b'class="live-warn"' not in _pg, "no warning while live has not been compared or is clean")
+    _lenv.drift = {"fetch_ok": True, "files": ["a.php", "b.php"], "new": ["c.php"], "ahead": 1, "behind": 0, "head": "x"}; db.session.commit()
+    _pg = c.get(f"/projects/{_lp.id}").data
+    ok(_pg.count(b'class="live-warn"') >= 1 and b"3 files that are not on GitHub" in _pg and b"1 commit that is not pushed" in _pg and b'data-open="dlg-livepush"' in _pg,
+       "the idle terminal card warns: live has 3 files not on GitHub and 1 commit not pushed, with a Commit & push button")
+    _lenv.drift = {"fetch_ok": True, "files": [], "new": [], "ahead": 0, "behind": 2, "head": "x"}; db.session.commit()
+    ok(b'class="live-warn"' not in c.get(f"/projects/{_lp.id}").data, "live clean (only behind GitHub): no warning")
+    _ls_keep = _ls.refresh
+    _ls.refresh = lambda p_: {"head": "x", "ahead": 0, "behind": 0, "fetch_ok": True, "files": ["m.php"], "new": ["n.php", "o.php"]}
+    r = c.post(f"/projects/{_lp.id}/terminal/start", data={}, follow_redirects=True)
+    ok(b"Live has 3 files not on GitHub" in r.data and b"Claude starts from older code" in r.data, "opening the terminal looks at live right then and says so when it has edits GitHub lacks")
+    term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
+    def _boom(p_): raise RuntimeError("ssh down")
+    _ls.refresh = _boom
+    r = c.post(f"/projects/{_lp.id}/terminal/start", data={}, follow_redirects=True)
+    ok(r.status_code == 200 and b"not on GitHub" not in r.data, "an unreachable live server never stops the terminal from opening")
+    term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
+    _ls.refresh = _ls_keep
+    import re as _re2
+    _rb = open(os.path.join(os.path.dirname(__file__), "..", "deploy", "default-runbook.md")).read()
+    ok("## 0. Before you change ANYTHING" in _rb and "git -C <live folder> status --short" in _rb and "git pull --ff-only" in _rb and "never `.env`" in _rb and "never force-push" in _rb
+       and _rb.index("## 0.") < _rb.index("## 1."), "the default runbook starts with Step 0: look at live, ask the owner, push live's edits first, then pull and work")
     # a project that just arrived from GitHub has no workspace folder: the terminal clones it first (owner 2026-12-17: "folder is not a project checkout")
     _cl = Project(name="Clone me", slug="term-clone", client_name="T", tech_stack=[], host_type="vps", github_repo="company-org/new-crm", default_branch="main")
     _nr = Project(name="No repo", slug="term-norepo", client_name="T", tech_stack=[], host_type="vps")

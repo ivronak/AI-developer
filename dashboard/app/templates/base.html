@@ -101,7 +101,7 @@
   </nav>
 
   <div class="toasts" id="toasts" aria-live="polite">
-    {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="toast{% if cat == 'bad' %} toast-bad{% endif %}">{{ msg }}</div>{% endfor %}
+    {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="toast{% if cat == 'bad' %} toast-bad{% elif cat == 'warn' %} toast-warn{% endif %}">{{ msg }}</div>{% endfor %}
   </div>
 </body>
 </html>

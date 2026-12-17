@@ -6,6 +6,19 @@ The project's own CLAUDE.md adds the details of that project (paths, services, c
 "use a copy of the live database" or anything else, do exactly that. For something big and hard to undo, say the risk in one line and go ahead; do not ask the
 owner to confirm what was just said. Always tell the owner plainly what you did.
 
+## 0. Before you change ANYTHING: is live ahead of GitHub? (owner's rule, 2026-12-17)
+Your folder here (`/srv/ai-dashboard/workspaces/<slug>`) is only a CLONE of GitHub. The live site runs from another folder, often on another server, and people edit it by hand.
+Working on an old clone and publishing later means work that has to be redone or merged. So, first:
+1. Find where live is: the project's CLAUDE.md, or the dashboard database (read-only, `/home/aided.ivinfotech.com/app/instance/app.db`): `environments` row `kind='live'` gives `deploy_path` and `server_id`
+   (`servers` has host and ssh_user; the dashboard's SSH key is in `/home/aided.ivinfotech.com/app/instance/ssh/`; the live folder may be on this same machine).
+2. Look at live: `git -C <live folder> status --short`, and `git -C <live folder> fetch origin` then `git -C <live folder> rev-list --count origin/<branch>..HEAD` (commits not pushed).
+3. If live has files changed that are not on GitHub (or commits not pushed): tell the owner in a line or two, with the file names ("Live has 6 files that are not on GitHub: ...  Shall I push them first?"),
+   and do NOT start the work before. On the owner's yes: commit from the live folder ONLY code (never `.env`, keys, `*.sql` dumps, sqlite files, uploads, session / cache / log files; list what you will commit and check it),
+   push to the branch (never force-push; if GitHub moved and the push is rejected, push to branch `dashboard/live-edits` and tell the owner), then `git pull --ff-only` in your workspace.
+4. If live is clean: just `git pull --ff-only` in your workspace, then start.
+5. If the live folder is not a git checkout, or you cannot reach it: say so and ask the owner before you rely on the workspace.
+6. The owner's words override this: if the owner says "ignore live, just work", do that.
+
 ## 1. Order of work for any change to a live project
 1. Tell the owner the plan in a few lines (which files, what risk). Then work.
 2. **PREVIEW FIRST (the owner's rule): a change is shown on a preview address before it touches live.**

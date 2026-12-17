@@ -1,0 +1,13 @@
+{# Live has edits GitHub does not have (owner 2026-12-17): Claude works on the GitHub code, so this is shown before / while the terminal is open. Uses the state the dashboard
+   already keeps (`live.drift`, refreshed every 30 min and right when the terminal is opened). Needs `p` and `owner`. #}
+{% set _lv = p.env("live") %}
+{% set _dr = (_lv.drift if _lv and _lv.drift else {}) %}
+{% set _n = (_dr.get("files", []) + _dr.get("new", [])) if _dr else [] %}
+{% if owner and _lv and _lv.server_id and _lv.deploy_path and _dr and _dr.get("fetch_ok") and (_n or _dr.get("ahead")) %}
+<div class="live-warn" role="status">
+  <span class="lw-ic" aria-hidden="true">{{ icon('alert') }}</span>
+  <div class="lw-t"><strong>Live has {% if _n %}{{ _n|length }} file{{ "s" if _n|length != 1 }} that {{ "are" if _n|length != 1 else "is" }} not on GitHub{% endif %}{% if _n and _dr.get("ahead") %} and {% endif %}{% if _dr.get("ahead") %}{{ _dr.ahead }} commit{{ "s" if _dr.ahead != 1 }} that {{ "are" if _dr.ahead != 1 else "is" }} not pushed{% endif %}.</strong>
+    <span>Claude works on the GitHub code. Push these first (or tell Claude to), or it starts from older code.</span></div>
+  <button class="btn btn-sm btn-primary" type="button" data-open="dlg-livepush">Commit &amp; push</button>
+</div>
+{% endif %}
