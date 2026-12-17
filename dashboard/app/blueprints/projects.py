@@ -776,6 +776,31 @@ def detect_live(project_id):
     return jsonify(**found)
 
 
+_BRANCH_CACHE = {}
+
+
+@bp.get("/projects/<int:project_id>/apps/branches")
+@login_required
+@owner_required
+def apps_branches(project_id):
+    """Branches of the project's repo for the Apps tab dropdown (GitHub, cached for a minute)."""
+    import time
+    from app import github
+    p = project_or_404(project_id)
+    if not p.github_repo:
+        return jsonify(error="This project has no GitHub repo.", branches=[], default=""), 400
+    default = p.default_branch or "main"
+    hit = _BRANCH_CACHE.get(p.github_repo)
+    if hit and time.time() - hit[0] < 60 and request.args.get("fresh") != "1":
+        return jsonify(branches=hit[1], default=default)
+    try:
+        names = github.list_branches(p.github_repo, default)
+    except github.GitHubError as e:
+        return jsonify(error=str(e), branches=[], default=default), 502
+    _BRANCH_CACHE[p.github_repo] = (time.time(), names)
+    return jsonify(branches=names, default=default)
+
+
 @bp.get("/projects/<int:project_id>/preview.json")
 @login_required
 @owner_required

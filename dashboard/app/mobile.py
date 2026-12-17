@@ -192,6 +192,10 @@ def start(project, app_dir, user, change=None, branch=None, target="beta"):
         raise MobileError("That branch name is not valid.")
     source = branch or (change.branch if change is not None and change.branch else base)
     build_branch = f"aidash/app-{'change-' + str(change.id) if change is not None else re.sub(r'[^A-Za-z0-9-]', '-', source).strip('-')[:40] or 'main'}"
+    try:
+        app_id = codemagic.app_id_for(project.github_repo, private=bool(project.repo_private))      # first: a Codemagic app that cannot read the repo is told before anything is pushed
+    except codemagic.CodemagicError as e:
+        raise MobileError(str(e))
     tmp = Path(tempfile.mkdtemp(prefix="aidash-app-", dir="/var/tmp"))
     dest = tmp / "repo"
     try:
@@ -214,7 +218,6 @@ def start(project, app_dir, user, change=None, branch=None, target="beta"):
     if target == "live":
         variables["KEEP_LIVE"] = "1"
     try:
-        app_id = codemagic.app_id_for(project.github_repo)
         build_id = codemagic.start_build(app_id, workflow_id(app_dir), build_branch, variables)
     except codemagic.CodemagicError as e:
         raise MobileError(str(e))
@@ -255,7 +258,10 @@ def refresh(build):
                     build.project)
     else:
         build.status = "canceled" if state == "canceled" else "failed"
-        build.error = ("Built, but no app file came out." if state == "ready" else f"Codemagic: {raw or state}")[:255]
+        why = raw or state
+        if "Authentication failed" in why or "Cannot access the repository" in why:
+            why = "Codemagic cannot read the repo (no GitHub access for its app): delete the app in Codemagic and add it again with Add application → GitHub"
+        build.error = ("Built, but no app file came out." if state == "ready" else f"Codemagic: {why}")[:255]
         db.session.commit()
         raise_alert("error", f"{build.project.name}: test app {build.app_dir} did not build ({build.error})", build.project)
     return build

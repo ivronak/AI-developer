@@ -2129,6 +2129,32 @@ with app.app_context():
     ok(_gh.find_flutter_apps("o/r", "main") == [{"dir": "FlutterAppCode", "name": "gotilo_job"}],
        "Flutter apps are found from the GitHub tree alone: needs sdk: flutter and an android folder, skips vendor and anything deeper than 3 folders")
     _gh.requests.get = _get_keep
+    def _br_get(url, **kw):
+        pg = (kw.get("params") or {}).get("page", 1)
+        names = ["zeta", "main", "preview/map-colors", "aidash/app-main", "Alpha", "preview/login"] if pg == 1 else []
+        return _R(200, [{"name": n} for n in names])
+    _gh.requests.get = _br_get
+    ok(_gh.list_branches("o/r", "main") == ["main", "preview/login", "preview/map-colors", "Alpha", "zeta"], "the branch list: default first, then preview/*, then A-Z, and the dashboard's own aidash/* build branches are left out")
+    _gh.requests.get = _get_keep
+    _gl_keep = _gh.list_branches; _gh.list_branches = lambda repo, default=None: ["main", "preview/x", "dev"]
+    _bj = c.get(f"/projects/{newp.id}/apps/branches").get_json()
+    ok(_bj == {"branches": ["main", "preview/x", "dev"], "default": newp.default_branch or "main"} and dv.get(f"/projects/{newp.id}/apps/branches").status_code == 403, "the Apps tab dropdown gets its branches from the server, owner only")
+    _gh.list_branches = _gl_keep
+    _pg_apps = c.get(f"/projects/{newp.id}").data
+    ok(b'<select name="branch"' in _pg_apps and b'<input name="branch"' not in _pg_apps, "the branch is a dropdown, not a text box")
+    _api_keep = cm_mod.api
+    def _api_manual(method, path, json=None):
+        return {"applications": [{"_id": "man1", "appName": "new-crm", "repository": {"provider": "generic"}}]}
+    cm_mod.api = _api_manual
+    try:
+        cm_mod.app_id_for("company-org/new-crm", private=True); _e2 = ""
+    except cm_mod.CodemagicError as e:
+        _e2 = str(e)
+    ok("added by hand" in _e2 and "Add application" in _e2 and "private" in _e2, "a Codemagic app added by hand cannot read a private repo: told at once with the way out")
+    ok(cm_mod.app_id_for("company-org/new-crm", private=False) == "man1", "the same app is fine for a public repo")
+    cm_mod.api = lambda m_, p_, j_=None: {"applications": [{"_id": "man1", "appName": "new-crm", "repository": {"provider": "generic"}}, {"_id": "gh1", "appName": "new-crm", "repository": {"provider": "github"}}]}
+    ok(cm_mod.app_id_for("company-org/new-crm", private=True) == "gh1", "when both exist the GitHub-connected app is used")
+    cm_mod.api = _api_keep
     _ws_keep = _wsx.prepare
     def _no_ws(*a, **k): raise AssertionError("the workspace must not be touched by a scan")
     _wsx.prepare = _no_ws; _gf_keep = _gh.find_flutter_apps; _gh.find_flutter_apps = lambda repo, br: [{"dir": "app1", "name": "app_one"}]

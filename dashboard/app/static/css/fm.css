@@ -84,3 +84,6 @@
 .ap-opt input { margin-top: 3px; }
 .ap-opt span { display: grid; gap: 1px; min-width: 0; }
 .ap-opt small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.ap-f select.ap-branch { min-height: 38px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line-strong, var(--line)); background: var(--surface); color: var(--fg); font-size: 13px; width: 100%; }
+.ap-bh { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.ap-bh:empty { display: none; }

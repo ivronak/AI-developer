@@ -249,6 +249,26 @@ def find_flutter_apps(full_name, branch):
     return sorted(found, key=lambda a: a["dir"])
 
 
+def list_branches(full_name, default=None):
+    """Branch names of a repo for the build form's dropdown: the default branch first, then `preview/*` branches (where Claude puts changes to look at), then the rest A-Z.
+    The dashboard's own build branches (aidash/*) are left out. Raises GitHubError."""
+    token = decrypt_secret(get_setting("github_token_enc") or "")
+    names = []
+    for page in (1, 2):
+        try:
+            r = requests.get(f"{API}/repos/{full_name}/branches", params={"per_page": 100, "page": page}, headers=_headers(token), timeout=TIMEOUT)
+        except requests.RequestException as e:
+            raise GitHubError(f"Could not reach GitHub ({e.__class__.__name__}).")
+        if r.status_code != 200:
+            raise GitHubError(f"GitHub answered {r.status_code}.")
+        got = [b.get("name") for b in r.json() if b.get("name")]
+        names += got
+        if len(got) < 100:
+            break
+    names = [n for n in names if not n.startswith("aidash/")]
+    return sorted(names, key=lambda n: (n != default, not n.startswith("preview/"), n.lower()))
+
+
 MEMORY_SKIP = ("node_modules/", "vendor/", "storage/", ".git/", "dist/", "build/", "venv/", ".venv/")
 
 

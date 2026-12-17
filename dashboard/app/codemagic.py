@@ -50,12 +50,18 @@ def check():
     return len(api("GET", "/apps").get("applications") or [])
 
 
-def app_id_for(repo_full_name):
-    """The Codemagic app for this GitHub repo (found by name); added from the repo when it isn't there yet."""
+def app_id_for(repo_full_name, private=False):
+    """The Codemagic app for this GitHub repo (found by name); added from the repo when it isn't there yet. An app that was added BY HAND (provider "generic",
+    a plain git address) cannot read a PRIVATE repo: that is told at once, with the way out, instead of a build that fails a second later."""
     name = repo_full_name.split("/")[-1].lower()
-    for a in api("GET", "/apps").get("applications") or []:
-        if (a.get("appName") or "").lower() == name:
-            return a.get("_id")
+    hits = [a for a in api("GET", "/apps").get("applications") or [] if (a.get("appName") or "").lower() == name]
+    hits.sort(key=lambda a: ((a.get("repository") or {}).get("provider") or "") == "generic")          # a GitHub-connected app first
+    if hits:
+        a = hits[0]
+        if private and ((a.get("repository") or {}).get("provider") or "") == "generic":
+            raise CodemagicError(f"The Codemagic app for {repo_full_name} was added by hand (a plain git address) and the repo is private, so Codemagic cannot read it. "
+                                 f"In Codemagic delete that app and add it again: Add application → GitHub → {repo_full_name} (give Codemagic access to the repo on GitHub if it is not listed). Then press Build again.")
+        return a.get("_id")
     try:
         out = api("POST", "/apps", {"repositoryUrl": f"https://github.com/{repo_full_name}.git"})
     except CodemagicError as e:
@@ -81,7 +87,7 @@ def build_state(build_id):
     raw = str(b.get("status") or "").lower()
     files = [a for a in (b.get("artefacts") or b.get("artifacts") or [])
              if str(a.get("name") or a.get("url") or "").lower().endswith(FILE_ENDINGS) and a.get("url")]
-    return DONE.get(raw, "building"), files, raw
+    return DONE.get(raw, "building"), files, raw if not b.get("message") or raw not in ("failed", "canceled") else f"{raw}: {b.get('message')}"
 
 
 def public_url(artifact_url, days=7):
