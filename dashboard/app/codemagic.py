@@ -62,6 +62,10 @@ def app_id_for(repo_full_name, private=False):
             raise CodemagicError(f"The Codemagic app for {repo_full_name} was added by hand (a plain git address) and the repo is private, so Codemagic cannot read it. "
                                  f"In Codemagic delete that app and add it again: Add application → GitHub → {repo_full_name} (give Codemagic access to the repo on GitHub if it is not listed). Then press Build again.")
         return a.get("_id")
+    if private:
+        # Codemagic's POST /apps only ever makes a "manually added" app (a plain git address, no GitHub login): for a PRIVATE repo that app can never read the code
+        # (Goalfoundation, 2026-12-17). So the dashboard does not make one: the owner adds the repo from GitHub in Codemagic, once per repo.
+        raise CodemagicError(f"{repo_full_name} is not in Codemagic yet. In Codemagic press Add application → GitHub → {repo_full_name} (once per repo; Codemagic already has access to your repos), then press Build again.")
     try:
         out = api("POST", "/apps", {"repositoryUrl": f"https://github.com/{repo_full_name}.git"})
     except CodemagicError as e:

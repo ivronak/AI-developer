@@ -2154,6 +2154,15 @@ with app.app_context():
     ok(cm_mod.app_id_for("company-org/new-crm", private=False) == "man1", "the same app is fine for a public repo")
     cm_mod.api = lambda m_, p_, j_=None: {"applications": [{"_id": "man1", "appName": "new-crm", "repository": {"provider": "generic"}}, {"_id": "gh1", "appName": "new-crm", "repository": {"provider": "github"}}]}
     ok(cm_mod.app_id_for("company-org/new-crm", private=True) == "gh1", "when both exist the GitHub-connected app is used")
+    _posts = []
+    def _api_none(method, path, json=None):
+        _posts.append((method, path)); return {"applications": []}
+    cm_mod.api = _api_none
+    try:
+        cm_mod.app_id_for("company-org/brand-new", private=True); _e3 = ""
+    except cm_mod.CodemagicError as e:
+        _e3 = str(e)
+    ok("Add application" in _e3 and "GitHub" in _e3 and ("POST", "/apps") not in _posts, "a PRIVATE repo that is not in Codemagic yet is NOT added by the dashboard (that would make a 'manually added' app that cannot read it): the owner is told to add it from GitHub")
     cm_mod.api = _api_keep
     _ws_keep = _wsx.prepare
     def _no_ws(*a, **k): raise AssertionError("the workspace must not be touched by a scan")
