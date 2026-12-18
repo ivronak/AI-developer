@@ -2970,9 +2970,10 @@ with app.app_context():
     _rm.run_bytes, _rm.popen_script = _rm_keep
     import re as _re2
     _rb = open(os.path.join(os.path.dirname(__file__), "..", "deploy", "default-runbook.md")).read()
-    ok("## 0. Before you change ANYTHING" in _rb and "git -C <live folder> status --short" in _rb and "git pull --ff-only" in _rb and "never `.env`" in _rb and "never force-push" in _rb
-       and "aidash-term preview <slug>" in _rb and "aidash-term preview-clear <slug>" in _rb and "## 1b. A change in the mobile app" in _rb and "Preview backend" in _rb and "Live API" in _rb and "ONLY AFTER you have checked that it answers" in _rb and "## 2b. If Claude Code blocks a command" in _rb and "Ask each time" in _rb and "## 2c. Keep the project's notes up to date" in _rb and "MEMORY.md" in _rb and "auto-compact" in _rb and "## 0b. Audit, review or a bug" in _rb and "a SUGGESTION, not a rule" in _rb and "by default wait for the owner's answer" in _rb and "do NOT start the work" not in _rb
-       and _rb.index("## 0.") < _rb.index("## 0b.") < _rb.index("## 1."), "the default runbook starts with Step 0 and a soft 'audit on live first' suggestion (the owner's word beats both): look at live, ask the owner, push live's edits first, then pull and work")
+    ok(len(_rb) < 5000 and "DEFAULTS, a way of working" in _rb and "words in this terminal always come first" in _rb and "Live me karun ya preview banau" in _rb and "Live ka database use karun ya copy banau" in _rb
+       and "IV CRM me backup lun" in _rb and "not as a dump on this VPS" in _rb and "Keep it afterwards" in _rb and "aidash-term preview <slug>" in _rb and "aidash-term preview-clear <slug>" in _rb
+       and "If Claude Code blocks a command" in _rb and "MEMORY.md" in _rb and "git revert" in _rb and "Live = GitHub = developer's local" in _rb and "Open preview" in _rb and "Apps** tab" in _rb,
+       "the default runbook is short (under 5000 characters) and says it the owner's way: his words first, ask live-or-preview once, live DB or copy, IV CRM backup only if he agrees, a fixed preview address that is kept, announce the preview")
     # a project that just arrived from GitHub has no workspace folder: the terminal clones it first (owner 2026-12-17: "folder is not a project checkout")
     _cl = Project(name="Clone me", slug="term-clone", client_name="T", tech_stack=[], host_type="vps", github_repo="company-org/new-crm", default_branch="main")
     _nr = Project(name="No repo", slug="term-norepo", client_name="T", tech_stack=[], host_type="vps")
@@ -3275,7 +3276,7 @@ with app.app_context():
     ok(_h.RID_RE.match("1797400273244348971") and not _h.RID_RE.match("../x") and "Escape" in _h.CHAT_KEYS and "y" not in _h.CHAT_KEYS, "chat-decide / chat-key only accept a numeric request id and a short list of keys")
     _rb = os.path.join(os.path.dirname(__file__), "..", "deploy", "default-runbook.md")
     _h.RUNBOOK = _rb; _fn = _h.full_note()
-    ok(_fn.startswith(_h.OWNER_NOTE) and "AI-DAD DEFAULT RUNBOOK" in _fn and "PREVIEW FIRST" in _fn and "DEFAULTS, not rules" in _fn,
+    ok(_fn.startswith(_h.OWNER_NOTE) and "AI-DAD DEFAULT RUNBOOK" in _fn and "Live me karun ya preview banau" in _fn and "a way of working" in _fn,
        "every terminal's Claude gets the owner's note PLUS the default runbook (preview first, publish steps, always-rules): no project needs its own copy")
     _h.RUNBOOK = "/nonexistent/runbook.md"
     ok(_h.full_note() == _h.OWNER_NOTE, "a missing runbook file never stops a terminal from starting: it falls back to the plain owner note")
