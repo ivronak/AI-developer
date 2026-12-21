@@ -305,6 +305,33 @@ def month_usage():
     return {"minutes": round(mins), "builds": n, "limit": FREE_MINUTES, "level": level}
 
 
+def plan(project):
+    """What the Apps tab pre-fills so the owner only presses Build (owner 2026-12-18): the app, the branch Claude announced, and what the test app talks to
+    (the preview when one is running, else the live API). {app_dir, branch, target, preview, api_host, note, from_claude, fresh, blocked, choose_app}."""
+    from app import preview
+    dirs = [a["dir"] for a in (project.mobile_apps or [])]
+    ac = preview.app_change(project)
+    app_dir = ac["app_dir"] if ac and ac["app_dir"] in dirs else (dirs[0] if len(dirs) == 1 else "")
+    pv = preview.read(project)
+    backend = ac["backend"] if ac else ""
+    try:
+        live_host = _hosts(project, "live")[0]
+    except MobileError:
+        live_host = ""
+    built = False
+    if ac:
+        for b in AppBuild.query.filter_by(project_id=project.id).order_by(AppBuild.id.desc()).limit(10).all():
+            if b.created_at.timestamp() > ac["at"] and (not app_dir or b.app_dir == app_dir):
+                built = True
+                break
+    return {"app_dir": app_dir, "branch": ac["branch"] if ac else (project.default_branch or "main"), "preview": pv,
+            "target": "beta" if pv and backend != "live" else "live", "api_host": (ac["api"] if ac and ac["api"] else live_host), "live_host": live_host,
+            "note": ac["note"] if ac else "", "from_claude": bool(ac), "fresh": bool(ac) and not built, "built": built,
+            "blocked": ("Claude says this change needs the preview backend, but no preview is running yet. Ask Claude to make one, or tick the box below to build against the live API anyway."
+                        if backend == "preview" and not pv else ""),
+            "choose_app": not app_dir and len(dirs) > 1}
+
+
 def needs_build(project, change):
     """App folders this change touched that have no test build since Claude's last edit — the page highlights them
     (owner, 2026-10-22: builds are started by hand, after checking the web on beta)."""

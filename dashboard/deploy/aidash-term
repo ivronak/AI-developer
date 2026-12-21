@@ -558,6 +558,55 @@ def cmd_preview_clear(a):
         print("no preview was set")
 
 
+APP_BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,98}$")
+APP_DIR_RE = re.compile(r"^(\.|[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*)$")
+APP_HOST_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{1,188}[a-z0-9]$")
+
+
+def cmd_app_change(a):
+    """app-change SLUG BRANCH APP_DIR [--api HOST] [--backend live|preview] [note...] : tell the dashboard that the mobile app of this project changed on BRANCH,
+    so the Apps tab fills itself in (nothing to select: just Build and Download)."""
+    if len(a) < 3:
+        die('app-change SLUG BRANCH APP_DIR [--api HOST] [--backend live|preview] ["what changed"]')
+    slug, branch, app_dir, rest = a[0], a[1], a[2], a[3:]
+    if not SLUG_RE.match(slug or "") or not os.path.isdir(os.path.join(WORK_ROOT, slug)):
+        die("project folder not found (use the folder name under /srv/ai-dashboard/workspaces)")
+    if not APP_BRANCH_RE.match(branch) or ".." in branch:
+        die("not a valid branch name")
+    if not APP_DIR_RE.match(app_dir) or ".." in app_dir:
+        die("not a valid app folder (the folder of the Flutter app inside the repo, e.g. project123/FlutterAppCode)")
+    api, backend, words, i = "", "", [], 0
+    while i < len(rest):
+        if rest[i] == "--api" and i + 1 < len(rest):
+            api = rest[i + 1].lower(); i += 2
+        elif rest[i] == "--backend" and i + 1 < len(rest):
+            backend = rest[i + 1].lower(); i += 2
+        else:
+            words.append(rest[i]); i += 1
+    if api and not APP_HOST_RE.match(api):
+        die("--api must be a plain host name like goalfoundation.org.in")
+    if backend not in ("", "live", "preview"):
+        die("--backend is live or preview")
+    note = re.sub(r"[\x00-\x1f\x7f]", " ", " ".join(words)).strip()[:200]
+    path = os.path.join(STATE_DIR, f"appchange-{slug}.json")
+    tmp = path + ".new"
+    with open(tmp, "w") as f:
+        json.dump({"branch": branch, "app_dir": app_dir, "api": api, "backend": backend, "note": note, "at": time.time()}, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+    print(f"app change recorded for {slug}: {app_dir} on {branch}")
+
+
+def cmd_app_change_clear(a):
+    if len(a) != 1 or not SLUG_RE.match(a[0] or ""):
+        die("app-change-clear SLUG")
+    try:
+        os.unlink(os.path.join(STATE_DIR, f"appchange-{a[0]}.json"))
+        print(f"app change cleared for {a[0]}")
+    except FileNotFoundError:
+        print("nothing was recorded")
+
+
 def main():
     if os.geteuid() != 0:
         die("run as root (through sudo)")
@@ -566,7 +615,7 @@ def main():
     op, args = sys.argv[1], sys.argv[2:]
     {"start": cmd_start, "allow": cmd_allow, "stop": cmd_stop, "after": cmd_after, "run": cmd_run, "chat-send": cmd_chat_send, "chat-key": cmd_chat_key,
      "chat-decide": cmd_chat_decide, "chat-pane": cmd_chat_pane, "chat-history": cmd_chat_history,
-     "preview": cmd_preview, "preview-clear": cmd_preview_clear}.get(op, lambda _a: die("unknown command"))(args)
+     "preview": cmd_preview, "preview-clear": cmd_preview_clear, "app-change": cmd_app_change, "app-change-clear": cmd_app_change_clear}.get(op, lambda _a: die("unknown command"))(args)
 
 
 if __name__ == "__main__":

@@ -13,9 +13,15 @@
     }
     if (bar) { bar.hidden = !pv; if (pv) { barA.href = pv.url; barN.textContent = pv.note || "Claude made a preview of the change."; } }
   }
+  function appDot(fresh) {
+    var tab = document.querySelector('[data-tab="apps"]'); if (!tab) return;
+    var dot = tab.querySelector(".tab-dot");
+    if (fresh && !dot) { dot = document.createElement("span"); dot.className = "tab-dot"; dot.setAttribute("aria-label", "needs a build"); tab.appendChild(document.createTextNode(" ")); tab.appendChild(dot); }
+    if (!fresh && dot) dot.remove();
+  }
   function tick() {
     if (document.hidden) return;
-    fetch(url, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j) show(j.preview); }).catch(function () {});
+    fetch(url, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j) { show(j.preview); appDot(!!j.app_fresh); } }).catch(function () {});
   }
   setInterval(tick, 6000); document.addEventListener("visibilitychange", tick);
 })();

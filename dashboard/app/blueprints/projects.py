@@ -103,7 +103,7 @@ def detail(project_id):
     return render_template("projects/detail.html", page="projects", crumb=p.name, title=p.name, p=p, r=r, term=term, recent_activity=recent_activity,
                            text_off=__import__("app.monitor", fromlist=["x"]).text_watch_off(p),
                            hide_old=old_flow_hidden(p),
-                           app_builds=app_builds, qr=mobile.qr_svg, app_usage=mobile.month_usage(), preview=__import__("app.preview", fromlist=["read"]).read(p),
+                           app_builds=app_builds, qr=mobile.qr_svg, app_usage=mobile.month_usage(), app_plan=mobile.plan(p), preview=__import__("app.preview", fromlist=["read"]).read(p),
                            open_questions=open_questions, app_todo=mobile.needs_build(p, current),
                            short_dl=lambda b: (current_app.config.get("PUBLIC_URL") or request.url_root).rstrip("/")
                            + url_for("projects.app_download", build_id=b.id, token=mobile.download_token(b)), now_ts=__import__("app.clock", fromlist=["now"]).now(),
@@ -808,7 +808,8 @@ def preview_state(project_id):
     """The preview Claude announced for this project (or null): the page polls this to show / hide the 'Open preview' button."""
     from app import preview
     p = project_or_404(project_id)
-    return jsonify(preview=preview.read(p))
+    from app import mobile
+    return jsonify(preview=preview.read(p), app_fresh=bool(p.mobile_apps and mobile.plan(p)["fresh"]))
 
 
 @bp.post("/projects/<int:project_id>/auto-setup")
@@ -1308,33 +1309,33 @@ def apps_scan(project_id):
 @bp.post("/projects/<int:project_id>/apps/build")
 @login_required
 def apps_build(project_id):
-    """A test build (Android APK) of one app: from a change, a branch or the default branch; it talks to the preview / beta, or (owner's choice) to the live API."""
-    from app import mobile, preview
+    """A test build (Android APK). The form can be nearly empty: whatever is blank is filled from what Claude announced (app, branch) and from the rule
+    "the preview when one is running, else the live API" (mobile.plan). The owner can still change all of it."""
+    from app import mobile
     from app.models import Job
     p = project_or_404(project_id)
-    running = Job.query.filter(Job.project_id == p.id, Job.state.in_(("queued", "running"))).first()     # a dashboard job on the repo; a terminal being open is fine: builds use their own clone
+    back = redirect(url_for("projects.detail", project_id=p.id) + "#apps")
+    running = Job.query.filter(Job.project_id == p.id, Job.state.in_(("queued", "running"))).first()     # a dashboard job on the repo; a terminal being open is fine
     if running is not None:
         flash(f"Another job is running on this project ({running.kind.replace('_', ' ')}) — start the test app build when it has finished.", "bad")
-        return redirect(url_for("projects.detail", project_id=p.id) + "#apps")
+        return back
+    pl = mobile.plan(p)
     change = None
     cid = request.form.get("change_id", type=int)
     if cid:
         change = Change.query.filter_by(id=cid, project_id=p.id).first() or abort(404)
-    target = "live" if request.form.get("target") == "live" else "beta"
+    app_dir = (request.form.get("app_dir") or "").strip() or pl["app_dir"]
+    branch = (request.form.get("branch") or "").strip() or (pl["branch"] if pl["from_claude"] else "")
+    target = request.form.get("target") if request.form.get("target") in ("beta", "live") else pl["target"]
+    if pl["blocked"] and request.form.get("anyway") != "1":
+        flash("Claude says this change needs the preview backend, but no preview is running yet. Ask Claude to make one first (or tick the box to build against the live API anyway).", "bad")
+        return back
+    if pl["blocked"]:
+        target = "live"
     try:
-        b = mobile.start(p, (request.form.get("app_dir") or "").strip(), current_user, change, branch=request.form.get("branch"), target=target)
-        warn = " No preview is running for this project: the test app will not reach a backend until Claude makes one (or build against the live API)." if target == "beta" and not preview.read(p) else ""
-        flash(f"Test app build started on Codemagic ({'live API' if target == 'live' else 'preview / beta'}, from {b.source}): 10–20 minutes. This page shows the download link when it is ready." + warn, "ok")
+        b = mobile.start(p, app_dir, current_user, change, branch=branch, target=target)
+        flash(f"Test app build started on Codemagic ({'live API' if target == 'live' else 'preview'}, from {b.source}): about 10 minutes. This page shows the download when it is ready."
+              + (" No preview is running, so the app will not reach a backend until Claude makes one." if target == "beta" and not pl["preview"] else ""), "ok")
     except mobile.MobileError as e:
         flash(str(e), "bad")
-    return redirect(url_for("projects.detail", project_id=p.id) + "#apps")
-    change = None
-    cid = request.form.get("change_id", type=int)
-    if cid:
-        change = Change.query.filter_by(id=cid, project_id=p.id).first() or abort(404)
-    try:
-        mobile.start(p, (request.form.get("app_dir") or "").strip(), current_user, change)
-        flash("Test app build started on Codemagic — it takes 10–20 minutes; this page shows the download link when it is ready.", "ok")
-    except mobile.MobileError as e:
-        flash(str(e), "bad")
-    return redirect(url_for("projects.detail", project_id=p.id) + "#apps")
+    return back

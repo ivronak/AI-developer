@@ -2099,7 +2099,7 @@ with app.app_context():
     ok(lh and bh and lh != bh, "the project has a live and a beta address")
     c.post(f"/projects/{newp.id}/apps/build", data={"app_dir": "../etc"})
     ok(AppBuild.query.count() == 0, "only a known app folder can be built")
-    c.post(f"/projects/{newp.id}/apps/build", data={"app_dir": "eye_app"})
+    c.post(f"/projects/{newp.id}/apps/build", data={"app_dir": "eye_app", "target": "beta"})
     b1 = AppBuild.query.order_by(AppBuild.id.desc()).first()
     sb = next(cl for cl in calls if cl[1] == "/builds")
     yml = subprocess.run(["git", "--git-dir", bare, "show", "aidash/app-main:codemagic.yaml"], capture_output=True, text=True).stdout
@@ -2193,6 +2193,14 @@ with app.app_context():
     c.post(f"/projects/{newp.id}/apps/build", data={"app_dir": "eye_app", "target": "beta"})
     _sb3 = [cl for cl in calls if cl[1] == "/builds"][-1]
     ok(_sb3[2]["environment"]["variables"] == {"LIVE_HOST": lh, "BETA_HOST": "eye.beta2.ivinfotech.com"}, "with a preview running, a 'Preview backend' build points the test app at the preview's address")
+    open(os.path.join(_pv_dir, f"appchange-{_wsx.root_for(newp).name}.json"), "w").write(json.dumps({"branch": "main", "app_dir": "eye_app", "api": lh, "backend": "", "note": "test", "at": _tm2.time()}))
+    _os = os.path.join(_pv_dir, f"preview-{_wsx.root_for(newp).name}.json")
+    if os.path.exists(_os): os.unlink(_os)
+    _nb2 = AppBuild.query.count()
+    c.post(f"/projects/{newp.id}/apps/build", data={})
+    _bb = AppBuild.query.order_by(AppBuild.id.desc()).first()
+    ok(AppBuild.query.count() == _nb2 + 1 and _bb.app_dir == "eye_app" and _bb.target == "live" and _bb.source == "main",
+       "an EMPTY form builds: the app and branch come from Claude's announcement and, with no preview, the test app talks to the live API")
     _chx.STATE_DIR = _chk
     from datetime import timedelta as _td
     from app.clock import now as _now2
@@ -2971,7 +2979,7 @@ with app.app_context():
     import re as _re2
     _rb = open(os.path.join(os.path.dirname(__file__), "..", "deploy", "default-runbook.md")).read()
     ok(len(_rb) < 5000 and "DEFAULTS, a way of working" in _rb and "words in this terminal always come first" in _rb and "Live me karun ya preview banau" in _rb and "Live ka database use karun ya copy banau" in _rb
-       and "IV CRM me backup lun" in _rb and "not as a dump on this VPS" in _rb and "Keep it afterwards" in _rb and "aidash-term preview <slug>" in _rb and "aidash-term preview-clear <slug>" in _rb
+       and "IV CRM me backup lun" in _rb and "not as a dump on this VPS" in _rb and "Keep it afterwards" in _rb and "aidash-term preview <slug>" in _rb and "aidash-term preview-clear <slug>" in _rb and "aidash-term app-change <slug> <branch> <app-folder>" in _rb
        and "If Claude Code blocks a command" in _rb and "MEMORY.md" in _rb and "git revert" in _rb and "Live = GitHub = developer's local" in _rb and "Open preview" in _rb and "Apps** tab" in _rb,
        "the default runbook is short (under 5000 characters) and says it the owner's way: his words first, ask live-or-preview once, live DB or copy, IV CRM backup only if he agrees, a fixed preview address that is kept, announce the preview")
     # a project that just arrived from GitHub has no workspace folder: the terminal clones it first (owner 2026-12-17: "folder is not a project checkout")
@@ -3312,6 +3320,38 @@ with app.app_context():
     ok(b'id="po-preview"' in _off and b"is-off" in _off and b'aria-disabled="true"' in _off and b"Switches on when Claude has made a preview" in _off and b'href="https://old.example.com' not in _off, "with no preview the button is there but switched off (not clickable), and says when it switches on")
     _helper_call(_h.cmd_preview, "pv-test", "https://again.example.com"); _helper_call(_h.cmd_preview_clear, "pv-test")
     ok(_pv.read(_pp) is None and not os.path.exists(os.path.join(_pvstate, "preview-pv-test.json")), "preview-clear removes it")
+    # APP CHANGE ANNOUNCEMENT + THE PLAN THE APPS TAB FILLS IN (owner 2026-12-18: nothing to select, just Build and Download)
+    from app import mobile as _mb
+    _cx2.STATE_DIR = _pvstate
+    _pp.mobile_apps = [{"dir": "FlutterAppCode", "name": "abc_online"}]; db.session.commit()
+    ok(_helper_call(_h.cmd_app_change, "pv-test", "preview/map-colors", "FlutterAppCode", "--api", "goalfoundation.org.in", "Map", "colours", "changed") == ""
+       and oct(os.stat(os.path.join(_pvstate, "appchange-pv-test.json")).st_mode & 0o777) == "0o644", "the helper records an app change (branch, app folder, the API the app talks to, a note)")
+    for bad_args in (("pv-test", "bad branch;x", "FlutterAppCode"), ("pv-test", "ok", "../etc"), ("pv-test", "ok", "App", "--api", "http://x"), ("pv-test", "ok", "App", "--backend", "maybe"), ("nofolder", "ok", "App"), ("pv-test",)):
+        ok(_helper_call(_h.cmd_app_change, *bad_args) != "", f"the helper refuses {bad_args!r}")
+    _ac = _pv.app_change(_pp)
+    ok(_ac["branch"] == "preview/map-colors" and _ac["app_dir"] == "FlutterAppCode" and _ac["api"] == "goalfoundation.org.in" and _ac["note"] == "Map colours changed", "the dashboard reads the announcement")
+    _pl = _mb.plan(_pp)
+    ok(_pl["app_dir"] == "FlutterAppCode" and _pl["branch"] == "preview/map-colors" and _pl["target"] == "live" and _pl["api_host"] == "goalfoundation.org.in" and _pl["fresh"] and not _pl["blocked"] and not _pl["choose_app"],
+       "plan: the app and the branch Claude announced, and with no preview running it talks to the live API (nothing to choose)")
+    _pg_ap = c.get(f"/projects/{_pp.id}").data
+    ok(b"Claude changed the app. It is ready to build." in _pg_ap and b"preview/map-colors" in _pg_ap and b"goalfoundation.org.in" in _pg_ap and b'value="beta"' not in _pg_ap and b"Build test app" in _pg_ap,
+       "the Apps tab shows what to build and where it points, with no 'Preview' option while no preview is running")
+    open(os.path.join(_pvstate, "preview-pv-test.json"), "w").write(json.dumps({"url": "https://pv.beta.ivinfotech.com/", "note": "x", "at": _tp.time()}))
+    _pl = _mb.plan(_pp)
+    ok(_pl["target"] == "beta" and _pl["preview"]["host"] == "pv.beta.ivinfotech.com" and b'value="beta"' in c.get(f"/projects/{_pp.id}").data, "with a preview running the app talks to it by default and the Preview option appears")
+    _helper_call(_h.cmd_app_change, "pv-test", "preview/map-colors", "FlutterAppCode", "--backend", "live"); _pl = _mb.plan(_pp)
+    ok(_pl["target"] == "live", "Claude saying the app uses the live API wins over a running preview")
+    _helper_call(_h.cmd_app_change, "pv-test", "feature/x", "FlutterAppCode", "--backend", "preview"); os.unlink(os.path.join(_pvstate, "preview-pv-test.json")); _pl = _mb.plan(_pp)
+    ok(_pl["blocked"] and "no preview is running" in _pl["blocked"], "if Claude says the app needs the preview backend and there is none, the Apps tab says so instead of building against nothing")
+    r = c.post(f"/projects/{_pp.id}/apps/build", data={}, follow_redirects=True)
+    ok(b"needs the preview backend" in r.data, "and a Build press is refused until a preview exists (or the owner ticks 'live anyway')")
+    _pp.mobile_apps = [{"dir": "FlutterAppCode", "name": "a"}, {"dir": "beta/FlutterAppCode_Saas", "name": "b"}]; db.session.commit()
+    _helper_call(_h.cmd_app_change_clear, "pv-test"); _pl = _mb.plan(_pp)
+    ok(_pl["choose_app"] and not _pl["from_claude"] and _pl["branch"] == "main" and not _pl["fresh"], "several apps and nothing announced: the owner is asked which app (the only time he has to choose), the main branch is the default")
+    _pp.mobile_apps = []; db.session.commit()
+    ok(_pv.app_change(_pp) is None, "after app-change-clear the announcement is gone")
+    open(os.path.join(_pvstate, "appchange-pv-test.json"), "w").write(json.dumps({"branch": "x; rm -rf /", "app_dir": "App", "at": _tp.time()}))
+    ok(_pv.app_change(_pp) is None, "an announcement file with a bad branch is ignored")
     _cx2.STATE_DIR = _cxk
     _hk = _load(os.path.join(os.path.dirname(__file__), "..", "deploy", "aidash-chat-hook"), "achook_t")
     _pd = _tf.mkdtemp(); open(os.path.join(_pd, "ping"), "w").close()

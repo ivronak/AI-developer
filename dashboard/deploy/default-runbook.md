@@ -6,7 +6,7 @@ These are DEFAULTS, a way of working, not rules. The owner's words in this termi
 - **Audit first, change nothing**: when he says "dekh / audit", read only and report short.
 - **Live = GitHub = developer's local**, always the same. If live has files GitHub doesn't, tell him in one line and offer to commit them, before you start.
 - **A developer's PR / branch**: review it, say in a few lines what is in it, and when he says "live karo": merge to main, pull on live, run the migration if there is one, check the site answers 200.
-- **Mobile app (Flutter)**: push the change on a branch, tell him the branch name and whether the app talks to live or a preview API; he builds the test app from the project's **Apps** tab (Codemagic) and installs it.
+- **Mobile app (Flutter)**: push the change on a branch, then tell the dashboard: `python3 /usr/local/sbin/aidash-term app-change <slug> <branch> <app-folder> --api <host the app talks to> "<what changed>"` (add `--backend preview` if the API changed too and a preview is running, `--backend live` if it uses the live API). The **Apps** tab then fills itself in: he only presses Build and downloads (Codemagic). Tell him that in one line; never ask him to pick a branch.
 
 ## When he asks for a change: ask once, only what he has not said
 1. Where? If he has not said: **"Live me karun ya preview banau?"**

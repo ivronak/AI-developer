@@ -147,3 +147,29 @@
 .ap-link { display: flex; align-items: center; gap: 10px; justify-self: stretch; min-width: 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 12px; }
 .ap-link .mono { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 560px) { .ap-b { grid-template-columns: 32px minmax(0, 1fr); } .ap-b-a { grid-column: 2; justify-content: flex-start; } .ap2-go { padding-left: 0; } .ap2-step { grid-template-columns: 24px minmax(0, 1fr); gap: 10px; } }
+
+/* Apps tab, third version: nothing to select, just Build (2026-12-18) */
+.ap3 { display: grid; gap: 14px; }
+.ap3-from { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r-md); background: var(--ok-soft); border: 1px solid var(--ok); }
+.ap3-from.is-done { background: var(--surface-2); border-color: var(--line); }
+.ap3-ic { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--ok); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.ap3-from.is-done .ap3-ic { background: var(--line-strong, var(--line)); color: var(--muted); }
+.ap3-ic svg { width: 14px; height: 14px; }
+.ap3-from div { display: grid; gap: 2px; min-width: 0; }
+.ap3-from span { color: var(--muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.ap3-sum { margin: 0; display: grid; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.ap3-sum > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); align-items: baseline; }
+.ap3-sum > div:last-child { border-bottom: 0; }
+.ap3-sum dt { color: var(--muted); font-size: 12.5px; }
+.ap3-sum dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.ap3-dim { color: var(--muted); font-size: 12.5px; }
+.ap3-warn { color: var(--warn); font-size: 12.5px; margin-left: 4px; }
+.ap3-block { margin: 0; padding: 10px 12px; border-radius: var(--r-md); background: var(--warn-soft); border: 1px solid var(--warn); font-size: 13px; line-height: 1.5; }
+.ap3-go { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ap3-go .btn { min-height: 44px; padding-left: 22px; padding-right: 22px; }
+.ap3-go span { color: var(--muted); font-size: 12.5px; }
+.ap3-more { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.ap3-more > summary { cursor: pointer; padding: 10px 14px; font-size: 13px; color: var(--muted); min-height: 40px; display: flex; align-items: center; }
+.ap3-more[open] > summary { border-bottom: 1px solid var(--line); color: var(--fg); }
+.ap3-fields { display: grid; gap: 14px; padding: 14px; }
+@media (max-width: 560px) { .ap3-sum > div { grid-template-columns: 1fr; gap: 2px; } }

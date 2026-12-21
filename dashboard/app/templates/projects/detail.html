@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=8) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/fm.css', v=10) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/project.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=4) }}" defer></script><script src="{{ url_for('static', filename='js/fm.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/pv.js', v=3) }}" defer></script><script src="{{ url_for('static', filename='js/ap.js', v=2) }}" defer></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/cn.css', v=8) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/fm.css', v=11) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css', v=9) }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/project.js', v=2) }}" defer></script><script src="{{ url_for('static', filename='js/cn.js', v=4) }}" defer></script><script src="{{ url_for('static', filename='js/fm.js', v=1) }}" defer></script><script src="{{ url_for('static', filename='js/pv.js', v=4) }}" defer></script><script src="{{ url_for('static', filename='js/ap.js', v=2) }}" defer></script>{% endblock %}
 {% macro pill(c) %}{% set si = status_info(c) %}<span class="pill{% if si[1] %} pill-{{ si[1] }}{% endif %}">{{ si[0] }}</span>{% endmacro %}
 {% block content %}
 {% set owner = current_user.is_owner %}
@@ -137,7 +137,7 @@
   <nav class="tabs" role="tablist" aria-label="Project sections" id="tabs">
     {% set app_tab = p.github_repo and owner %}
     {% for key, label in [("chat", "Claude"), ("files", "Files"), ("changes", "Changes"), ("apps", "Apps"), ("deploys", "History"), ("settings", "Settings")] %}
-      {% if (key != "apps" or app_tab) and (key != "files" or (owner and live)) and not (key == "changes" and hide_old) %}<button type="button" role="tab" data-tab="{{ key }}" aria-selected="{{ 'true' if key == 'chat' else 'false' }}">{{ label }}{% if key == "apps" and app_todo %} <span class="tab-dot" aria-label="needs a build"></span>{% endif %}</button>{% endif %}
+      {% if (key != "apps" or app_tab) and (key != "files" or (owner and live)) and not (key == "changes" and hide_old) %}<button type="button" role="tab" data-tab="{{ key }}" aria-selected="{{ 'true' if key == 'chat' else 'false' }}">{{ label }}{% if key == "apps" and (app_todo or app_plan.fresh) %} <span class="tab-dot" aria-label="needs a build"></span>{% endif %}</button>{% endif %}
     {% endfor %}
   </nav>
 
@@ -215,23 +215,34 @@
           <form method="post" action="{{ url_for('projects.apps_scan', project_id=p.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">{{ icon('sync') }}{{ "Look for apps again" if p.mobile_apps else "Look for apps in the repo" }}</button></form>
         </div>
         {% if p.mobile_apps %}
-        <form method="post" action="{{ url_for('projects.apps_build', project_id=p.id) }}" class="ap2-form">
+        {% set pl = app_plan %}
+        <form method="post" action="{{ url_for('projects.apps_build', project_id=p.id) }}" class="ap3">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           {% if current %}<input type="hidden" name="change_id" value="{{ current.id }}">{% endif %}
-          <div class="ap2-step"><span class="ap2-n" aria-hidden="true">1</span>
-            <label class="ap2-f"><span>App</span>
-              {% if p.mobile_apps|length > 1 %}<select name="app_dir" class="mono" required><option value="" disabled selected>Choose the app…</option>{% for a in p.mobile_apps %}<option value="{{ a.dir }}">{{ a.dir }}{% if a.dir in app_todo %} · needs a build{% endif %}</option>{% endfor %}</select>
-              {% else %}<input type="hidden" name="app_dir" value="{{ p.mobile_apps[0].dir }}"><span class="ap2-one mono">{{ p.mobile_apps[0].dir }}</span>{% endif %}
-              <small>{% if p.mobile_apps|length > 1 %}Several apps were found in this repo: pick the one to build.{% else %}App name: {{ p.mobile_apps[0].name }}{% endif %}</small></label></div>
-          <div class="ap2-step"><span class="ap2-n" aria-hidden="true">2</span>
-            <label class="ap2-f"><span>Branch</span><select name="branch" class="ap-branch mono" data-default="{{ p.default_branch or 'main' }}"><option value="">{{ p.default_branch or 'main' }} (default)</option></select>
-              <small class="ap-bh" aria-live="polite">Loading the branches…</small></label></div>
-          <div class="ap2-step"><span class="ap2-n" aria-hidden="true">3</span>
-            <fieldset class="ap2-f ap2-target"><legend>The test app talks to</legend>
-              <label class="ap-opt"><input type="radio" name="target" value="beta" required{% if preview %} checked{% endif %}><span><strong>Preview backend</strong><small>{% if preview %}<b>{{ preview.host }}</b> is running now (Claude made it). Use this when the API changed too.{% else %}No preview is running. Ask Claude to make one first.{% endif %}</small></span></label>
-              <label class="ap-opt"><input type="radio" name="target" value="live" required><span><strong>Live API</strong><small>For a change that is only in the app. The test app uses real data and can change it.</small></span></label>
-            </fieldset></div>
-          <div class="ap2-go"><button class="btn btn-primary" type="submit">{{ icon('upload') }}Build test app</button><span>Takes about 10 minutes. You can leave this page.</span></div>
+          {% if pl.from_claude %}
+          <div class="ap3-from{% if not pl.fresh %} is-done{% endif %}"><span class="ap3-ic" aria-hidden="true">{{ icon('check') }}</span>
+            <div><strong>{% if pl.fresh %}Claude changed the app. It is ready to build.{% else %}Claude's latest app change{% endif %}</strong>{% if pl.note %}<span>{{ pl.note }}</span>{% endif %}
+              {% if pl.built %}<span>A test build of it was already made (see below). Press Build only if you want a new one.</span>{% endif %}</div></div>
+          {% endif %}
+          <dl class="ap3-sum">
+            <div><dt>App</dt><dd class="mono">{{ pl.app_dir or "Choose it below" }}</dd></div>
+            <div><dt>Branch</dt><dd class="mono">{{ pl.branch }}{% if not pl.from_claude %} <span class="ap3-dim">(the main branch)</span>{% endif %}</dd></div>
+            <div><dt>Talks to</dt><dd>{% if pl.target == "beta" %}<strong>Preview</strong> <span class="mono">{{ pl.preview.host }}</span>{% else %}<strong>Live API</strong> <span class="mono">{{ pl.api_host or "the live site" }}</span> <span class="ap3-warn">Real data: the test app can change it.</span>{% endif %}</dd></div>
+          </dl>
+          {% if pl.blocked %}<p class="ap3-block" role="alert">{{ pl.blocked }}</p>{% endif %}
+          <div class="ap3-go"><button class="btn btn-primary" type="submit">{{ icon('upload') }}Build test app</button><span>About 10 minutes. You can leave this page; the download shows up below.</span></div>
+          <details class="ap3-more"{% if pl.choose_app or pl.blocked %} open{% endif %}><summary>Change the app, the branch or what it talks to</summary>
+            <div class="ap3-fields">
+              {% if p.mobile_apps|length > 1 %}<label class="ap2-f"><span>App</span><select name="app_dir" class="mono"{% if pl.choose_app %} required{% endif %}>{% if pl.choose_app %}<option value="" disabled selected>Choose the app…</option>{% endif %}{% for a in p.mobile_apps %}<option value="{{ a.dir }}"{% if a.dir == pl.app_dir %} selected{% endif %}>{{ a.dir }}</option>{% endfor %}</select></label>
+              {% else %}<input type="hidden" name="app_dir" value="{{ p.mobile_apps[0].dir }}">{% endif %}
+              <label class="ap2-f"><span>Branch</span><select name="branch" class="ap-branch mono" data-default="{{ p.default_branch or 'main' }}"><option value="{{ '' if pl.branch == (p.default_branch or 'main') else pl.branch }}" selected>{{ pl.branch }}{% if pl.branch == (p.default_branch or 'main') %} (default){% endif %}</option></select><small class="ap-bh" aria-live="polite"></small></label>
+              <fieldset class="ap2-f ap2-target"><legend>The test app talks to</legend>
+                {% if pl.preview %}<label class="ap-opt"><input type="radio" name="target" value="beta"{% if pl.target == "beta" %} checked{% endif %}><span><strong>Preview</strong><small><b>{{ pl.preview.host }}</b> is running now. Use it when the API changed too.</small></span></label>{% endif %}
+                <label class="ap-opt"><input type="radio" name="target" value="live"{% if pl.target == "live" %} checked{% endif %}><span><strong>Live API</strong><small>{{ pl.api_host or "The live site" }}. The test app uses real data and can change it.</small></span></label>
+              </fieldset>
+              {% if pl.blocked %}<label class="ap-opt"><input type="checkbox" name="anyway" value="1"><span><strong>Build against the live API anyway</strong><small>Only if you know the app does not need the new backend.</small></span></label>{% endif %}
+            </div>
+          </details>
         </form>
         {% else %}
         <div class="ap-empty"><strong>No mobile app found in this repo yet</strong><p>The dashboard looks for Flutter app folders in the repo. Press the button above after one is added.</p></div>

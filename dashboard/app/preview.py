@@ -29,3 +29,27 @@ def read(project):
     if not m or not isinstance(at, (int, float)) or time.time() - at > TTL:
         return None
     return {"url": url, "host": m.group(1).lower(), "note": re.sub(r"[\x00-\x1f]", " ", note)[:200], "at": at, "age": max(0, int(time.time() - at))}
+
+
+APP_TTL = 14 * 86400
+_BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,98}$")
+_DIR = re.compile(r"^(\.|[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*)$")
+_HOST = re.compile(r"^[a-z0-9][a-z0-9.-]{1,188}[a-z0-9]$")
+
+
+def app_change(project):
+    """What Claude announced about the project's mobile app (`aidash-term app-change ...`): {branch, app_dir, api, backend, note, at}, or None. Re-checked here: nothing in
+    the file is trusted (branch and folder must be plain names, the API a plain host, 14 days at most)."""
+    try:
+        with open(os.path.join(chat.STATE_DIR, f"appchange-{workspace.root_for(project).name}.json")) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    at = (d or {}).get("at")
+    branch, app_dir, api, backend = (str((d or {}).get(k) or "") for k in ("branch", "app_dir", "api", "backend"))
+    if not isinstance(at, (int, float)) or time.time() - at > APP_TTL or not _BRANCH.match(branch) or ".." in branch or not _DIR.match(app_dir) or ".." in app_dir:
+        return None
+    if api and not _HOST.match(api):
+        api = ""
+    return {"branch": branch, "app_dir": app_dir, "api": api, "backend": backend if backend in ("live", "preview") else "",
+            "note": re.sub(r"[\x00-\x1f]", " ", str((d or {}).get("note") or ""))[:200], "at": at}
