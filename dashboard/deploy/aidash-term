@@ -262,6 +262,12 @@ def tmux_alive(port):
         return False
 
 
+# The ONLY commands Claude Code may run without asking (and without the auto-mode classifier stopping them), by the owner's explicit OK of 2026-12-21: the helper's own
+# announce / preview-address commands. Nothing broader: no Bash(*), no other command, no file rule.
+ALLOW_RULES = [f"Bash({prefix} {cmd}:*)" for prefix in ("python3 /usr/local/sbin/aidash-term", "/usr/local/sbin/aidash-term")
+               for cmd in ("preview", "preview-clear", "app-change", "app-change-clear", "site-ensure")]
+
+
 def prep_chat(port):
     """A fresh event log, the decide folder and the `ping` file (the dashboard user may only touch that one) for a new session."""
     import pwd
@@ -293,7 +299,7 @@ def prep_chat(port):
         hooks[ev] = [ent]
     path = os.path.join(d, "settings.json")
     with open(path, "w") as f:
-        json.dump({"hooks": hooks}, f, indent=1)
+        json.dump({"hooks": hooks, "permissions": {"allow": ALLOW_RULES}}, f, indent=1)
     os.chmod(path, 0o644)
     return path
 

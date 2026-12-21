@@ -3423,6 +3423,12 @@ with app.app_context():
     open(os.path.join(_pdir, "tr.state"), "w").write(json.dumps({"path": _oldf, "off": 5}))
     _h.prep_chat(7681)
     ok(not os.path.exists(os.path.join(_pdir, "tr.state")) and os.path.getsize(os.path.join(_pdir, "events.jsonl")) == 0, "a new terminal on a port forgets which transcript the previous one followed")
+    _st = json.load(open(os.path.join(_pdir, "settings.json")))
+    _allow = _st.get("permissions", {}).get("allow", [])
+    ok(len(_allow) == 10 and all(r.startswith("Bash(") and r.endswith(":*)") for r in _allow)
+       and {r.split(" ")[-1].rstrip(":*)") for r in _allow} == {"preview", "preview-clear", "app-change", "app-change-clear", "site-ensure"}
+       and all("aidash-term " in r for r in _allow) and not any(x in " ".join(_allow) for x in ("Bash(*)", "Bash(:*)", " rm", "ssh", "sudo", "cyberpanel", "git ")) and set(_st.keys()) == {"hooks", "permissions"} and "deny" not in _st["permissions"],
+       "a new terminal's settings pre-approve ONLY the helper's five announce / preview-address commands (both ways of writing the path), nothing broader")
     ok(len(_hk.clip("x" * 50000)) < 20100 and _hk.clip({"a": ["y" * 30000]})["a"][0].endswith("[cut]"), "the hook cuts huge tool outputs before they are written")
 
     # ---------- the chat interface's server side: hook events + transcript copy -> chat events; messages / answers go to the root helper ----------
