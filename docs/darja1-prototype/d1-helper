@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""The `aidash-term` and `crm` commands inside a Darja 1 room (PROTOTYPE). One script, two names: when it is called as `crm` it asks the host's helper
+broker for the CRM helper, otherwise (`python3 /usr/local/sbin/aidash-term preview ...`, the way the runbook writes it) for the project's preview /
+app-change / site-ensure helpers. It holds no secret and no right: it hands its stdin/stdout/stderr to the broker (/d1run/helper.sock) and exits with the
+broker's exit code."""
+import json
+import os
+import socket
+import sys
+
+SOCK = "/d1run/helper.sock"
+svc = "crm" if os.path.basename(sys.argv[0]) == "crm" else "term"
+c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+try:
+    c.connect(SOCK)
+except OSError:
+    sys.stderr.write("the helper service is not available in this sandbox\n")
+    sys.exit(255)
+sys.stdout.flush()
+socket.send_fds(c, [json.dumps({"svc": svc, "argv": sys.argv[1:]}).encode()], [0, 1, 2])
+buf = b""
+while not buf.endswith(b"\n"):
+    d = c.recv(4096)
+    if not d:
+        break
+    buf += d
+try:
+    sys.exit(int(json.loads(buf.decode()).get("exit", 255)))
+except ValueError:
+    sys.exit(255)

@@ -82,6 +82,7 @@ def main():
     ap.add_argument("--actor", required=True)
     ap.add_argument("--servers", default="")
     ap.add_argument("--backup-dir", default="/root/db-backups")
+    ap.add_argument("--link-file", default="", help="project-add writes {\"crm_id\": ...} here (the broker and the dashboard read it)")
     ap.add_argument("cmd")
     ap.add_argument("rest", nargs=argparse.REMAINDER)
     a = ap.parse_args()
@@ -261,6 +262,12 @@ def main():
                    (pid, dn["code"], dn["name"], dn["client_id"], dn["client_name"], dn["start_ms"], dn["due_ms"], dn["est_hr"], dn["used_hr"], dn["status"],
                     json.dumps(form), json.dumps(lr), json.dumps(det), now, now))
         db.commit()
+        if a.link_file:
+            tmp = a.link_file + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump({"crm_id": pid, "code": dn["code"], "name": dn["name"], "at": now}, f)
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, a.link_file)
         out({"ok": True, "crm_id": pid, "code": dn["code"], "name": dn["name"], "local_copy": copy, "link_this_id_to_the_dashboard_project": True})
 
     die("unknown command (show, project-add, backup-add, backup-update, backup-delete)")
