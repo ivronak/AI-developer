@@ -1,0 +1,100 @@
+{
+ "hooks": {
+  "SessionStart": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "command": "python3 /d1hooks/aidash-chat-hook-d1 7684 SessionStart",
+      "timeout": 30
+     }
+    ]
+   }
+  ],
+  "UserPromptSubmit": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "command": "python3 /d1hooks/aidash-chat-hook-d1 7684 UserPromptSubmit",
+      "timeout": 30
+     }
+    ]
+   }
+  ],
+  "PreToolUse": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "command": "python3 /d1hooks/aidash-chat-hook-d1 7684 PreToolUse",
+      "timeout": 30
+     },
+     {
+      "type": "command",
+      "command": "python3 /d1hooks/d1-guard.py",
+      "timeout": 10
+     }
+    ],
+    "matcher": "*"
+   }
+  ],
+  "PostToolUse": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "command": "python3 /d1hooks/aidash-chat-hook-d1 7684 PostToolUse",
+      "timeout": 30
+     }
+    ],
+    "matcher": "*"
+   }
+  ],
+  "PermissionRequest": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "command": "python3 /d1hooks/aidash-chat-hook-d1 7684 PermissionRequest",
+      "timeout": 660
+     }
+    ],
+    "matcher": "*"
+   }
+  ],
+  "Notification": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "command": "python3 /d1hooks/aidash-chat-hook-d1 7684 Notification",
+      "timeout": 30
+     }
+    ]
+   }
+  ],
+  "Stop": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "command": "python3 /d1hooks/aidash-chat-hook-d1 7684 Stop",
+      "timeout": 30
+     }
+    ]
+   }
+  ],
+  "SessionEnd": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "command": "python3 /d1hooks/aidash-chat-hook-d1 7684 SessionEnd",
+      "timeout": 30
+     }
+    ]
+   }
+  ]
+ }
+}
