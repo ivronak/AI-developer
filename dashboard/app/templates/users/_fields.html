@@ -14,6 +14,20 @@
 </fieldset>
 
 <fieldset class="ufs">
+  <legend><span class="h-ic" style="--h:285">{{ icon('lock') }}</span>Claude level</legend>
+  {% if u and u.is_owner %}
+    <p class="hint"><strong>Root</strong> (always, for the owner). The owner's Claude has no limits.</p>
+  {% else %}
+  <div class="field"><label for="u-lvl-{{ sfx }}">How far this person's Claude may reach</label>
+    <select id="u-lvl-{{ sfx }}" name="claude_level">
+      <option value="darja1"{% if not u or u.effective_claude_level == "darja1" %} selected{% endif %}>Darja 1: only this person's projects (their workspace and live-server folder)</option>
+      <option value="root"{% if u and u.effective_claude_level == "root" %} selected{% endif %}>Root: everything, like the owner</option>
+    </select>
+    <span class="hint">Only the level is saved for now. Employees do not get a Claude terminal yet, so nothing changes today.</span></div>
+  {% endif %}
+</fieldset>
+
+<fieldset class="ufs">
   <legend><span class="h-ic" style="--h:24">{{ icon('send') }}</span>Gmail login</legend>
   <div class="form-row two">
     <div class="field"><label for="u-gm-{{ sfx }}">Gmail ID</label><input id="u-gm-{{ sfx }}" name="gmail_id" type="email" autocomplete="off" placeholder="name@gmail.com" value="{{ u.gmail_id if u else '' }}"></div>

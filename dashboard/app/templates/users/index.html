@@ -55,7 +55,7 @@
       <article class="ucard{% if not u.is_active %} is-off{% endif %}" style="--h:{{ h }}">
         <div class="ucard-band">
           <span class="pav{% if not u.is_active %} off{% endif %}">{{ u.initials }}</span>
-          <div class="ucard-id"><h2>{{ u.name }}{% if mine %} <span class="hint">(you)</span>{% endif %} <span class="role-chip">{{ "Owner" if u.is_owner else "Developer" }}</span></h2>
+          <div class="ucard-id"><h2>{{ u.name }}{% if mine %} <span class="hint">(you)</span>{% endif %} <span class="role-chip">{{ "Owner" if u.is_owner else "Developer" }}</span>{% if not u.is_owner %} <span class="role-chip" title="How far this person's Claude may reach (recorded only, not active yet)">Claude: {{ "Root" if u.effective_claude_level == "root" else "Darja 1" }}</span>{% endif %}</h2>
             {% if u.designation %}<p class="desig">{{ u.designation }}</p>{% endif %}
             <p class="contact">{{ u.email }} · {{ u.mobile }}</p></div>
           <span class="hpill {{ 's-ok' if u.is_active else 's-bad' }}">{{ "Access on" if u.is_active else "Access off" }}</span>

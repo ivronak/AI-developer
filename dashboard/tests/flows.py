@@ -3218,6 +3218,40 @@ with app.app_context():
     ok(b"us-tiles" in up and b"Authenticator on" in up and b"Waiting to join" in up, "Users page shows the people summary tiles")
     ok((b"has not joined yet" in up) == (User.query.filter(User.password_hash.is_(None)).count() > 0 or User.query.filter(User.password_hash == "").count() > 0),
        "Users page shows the 'has not joined yet' box exactly when someone has no password")
+    # Claude level on a user (Darja 1 plan, step 1: recorded only). The owner is always Root, a developer defaults to Darja 1.
+    from app.models.user import CLAUDE_LEVELS
+    own = User.query.filter_by(role="owner").first()
+    ok(CLAUDE_LEVELS == ("root", "darja1") and own.effective_claude_level == "root", "the owner's Claude level is always Root")
+    own.claude_level = "darja1"                       # even a wrong stored value cannot lower the owner
+    ok(own.effective_claude_level == "root", "a stored 'darja1' on the owner still reads as Root")
+    own.claude_level = "root"
+    lv_u = User.query.filter_by(email="dev9@demo.test").one()
+    ok(lv_u.claude_level == "darja1" and lv_u.effective_claude_level == "darja1", "a new developer defaults to Darja 1")
+    up = c.get("/users").data
+    ok(b'name="claude_level"' in up and b"Claude: Darja 1" in up and b"Claude level" in up, "Users page: the level select in the form and a Darja 1 chip on the developer's card")
+    ok(b"Claude: Root" not in up.split(b"Developer 9")[0], "the owner's card has no level chip (always Root)")
+    c.post(f"/users/{lv_u.id}/edit", data={"name": lv_u.name, "email": lv_u.email, "mobile": lv_u.mobile, "claude_level": "root"})
+    db.session.refresh(lv_u)
+    ok(lv_u.claude_level == "root" and b"Claude: Root" in c.get("/users").data, "owner can give a developer Root; the card shows it")
+    c.post(f"/users/{lv_u.id}/edit", data={"name": lv_u.name, "email": lv_u.email, "mobile": lv_u.mobile, "claude_level": "banana"})
+    db.session.refresh(lv_u)
+    ok(lv_u.claude_level == "root", "an unknown level is refused, nothing changes")
+    c.post(f"/users/{lv_u.id}/edit", data={"name": lv_u.name, "email": lv_u.email, "mobile": lv_u.mobile})
+    db.session.refresh(lv_u)
+    ok(lv_u.claude_level == "root", "a form without the field keeps the saved level")
+    c.post(f"/users/{lv_u.id}/edit", data={"name": lv_u.name, "email": lv_u.email, "mobile": lv_u.mobile, "claude_level": "darja1"})
+    db.session.refresh(lv_u)
+    ok(lv_u.claude_level == "darja1", "owner can set a developer back to Darja 1")
+    c.post("/users/new", data={"name": "Level Tester", "email": "lvl@demo.test", "mobile": "+91 90000 00077", "claude_level": "root"})
+    ok(User.query.filter_by(email="lvl@demo.test").one().claude_level == "root", "a new user can be created with Root")
+    # REGRESSION (owner's rule 2026-12-21): Darja 1 never touches today's Root Claude. Step 1 records the level only: the start path and the helper do not read it.
+    import inspect
+    tsrc = inspect.getsource(term_mod)
+    hsrc = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "deploy", "aidash-term")).read()
+    ok("claude_level" not in tsrc and "darja" not in tsrc.lower(), "step 1: the terminal start code does not read the Claude level")
+    ok("claude_level" not in hsrc and "darja" not in hsrc.lower(), "step 1: the root helper does not know about levels")
+    sc = term_mod.start_command(tp, None, "203.0.113.5", "a" * 48).split()
+    ok(sc[0].endswith("aidash-term") and sc[1] == "start" and len(sc) == 8 and sc[-1] == str(term_mod.PORT), "the Root start command keeps its shape (helper start token ip cfg folder session port)")
     # PWA: manifest, service worker and offline page are public; pages carry the install pieces; the worker never caches pages
     pc = app.test_client()
     r = pc.get("/manifest.webmanifest")

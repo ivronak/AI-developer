@@ -59,6 +59,23 @@ def _validate(name, email, mobile, user=None):
     return None
 
 
+def _save_level(u):
+    """The Claude level the owner picked (a recorded setting only for now). The owner stays Root; an unknown value is refused; a change is logged."""
+    from app.models.user import CLAUDE_LEVELS
+    if u.is_owner:
+        u.claude_level = "root"
+        return None
+    val = request.form.get("claude_level")
+    if val is None:                      # a form without the field (older page): keep what is saved
+        return None
+    if val not in CLAUDE_LEVELS:
+        return "Pick a Claude level from the list."
+    if val != u.claude_level:
+        log("User level", details=f"{u.name}: Claude level {u.claude_level or '-'} → {val}")
+    u.claude_level = val
+    return None
+
+
 def _save_profile(u, new=False):
     """Designation, notes, Gmail and GitHub logins. A blank password box keeps the saved one; "clear_*" removes it."""
     f = request.form
@@ -150,9 +167,14 @@ def create():
     if err:
         flash(err, "bad")
         return redirect(url_for("users.index"))
-    u = User(name=name, email=email, mobile=mobile, role="developer", is_active=True)
+    u = User(name=name, email=email, mobile=mobile, role="developer", is_active=True, claude_level="darja1")
     db.session.add(u)
     db.session.flush()
+    err = _save_level(u)
+    if err:
+        db.session.rollback()
+        flash(err, "bad")
+        return redirect(url_for("users.index"))
     _set_projects(u, _form_projects())
     _save_profile(u, new=True)
     token = new_setup_link(u)
@@ -173,6 +195,11 @@ def edit(uid):
     mobile = request.form.get("mobile", "").strip()
     err = _validate(name, email, mobile, user=u)
     if err:
+        flash(err, "bad")
+        return redirect(url_for("users.index"))
+    err = _save_level(u)
+    if err:
+        db.session.rollback()
         flash(err, "bad")
         return redirect(url_for("users.index"))
     u.name, u.email, u.mobile = name, email, mobile

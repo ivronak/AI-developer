@@ -7,6 +7,9 @@ from app.extensions import db
 from .mixins import TimestampMixin
 
 ROLES = ("owner", "developer")
+# How far a person's Claude may reach (docs/discuss.md section 9): "root" = like the owner's terminal today; "darja1" = only the person's own projects (workspace + live-server folder).
+# STEP 1 ONLY RECORDS IT: no terminal reads this yet, and the owner is always Root.
+CLAUDE_LEVELS = ("root", "darja1")
 
 
 class User(UserMixin, TimestampMixin, db.Model):
@@ -42,6 +45,7 @@ class User(UserMixin, TimestampMixin, db.Model):
     github_id = db.Column(db.String(120), nullable=False, default="")
     github_pass_enc = db.Column(db.Text, nullable=False, default="")
     profile_notes = db.Column(db.Text, nullable=False, default="")
+    claude_level = db.Column(db.String(10), nullable=False, default="darja1", server_default="darja1")
 
     memberships = db.relationship("ProjectMember", back_populates="user", cascade="all, delete-orphan")
     trusted_devices = db.relationship("TrustedDevice", back_populates="user", cascade="all, delete-orphan",
@@ -52,6 +56,11 @@ class User(UserMixin, TimestampMixin, db.Model):
     @property
     def is_owner(self):
         return self.role == "owner"
+
+    @property
+    def effective_claude_level(self):
+        """The owner is ALWAYS Root (whatever is stored); everybody else has the level the owner picked, "darja1" when unknown."""
+        return "root" if self.role == "owner" else (self.claude_level if self.claude_level in CLAUDE_LEVELS else "darja1")
 
     def get_id(self):
         # Flask-Login session id carries the version, so bumping session_version signs every old session out
