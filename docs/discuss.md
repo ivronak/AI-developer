@@ -92,3 +92,29 @@ PRD ka bada plan alag doc me hai ("AI-DAD PRD"). Ye file sirf hamari baat-cheet 
 1. Rules ko sudharna (3.1) aur session ko har chat ke hisaab se karna (3.2).
 2. Ek test project (Pawcount) par Claude terminal ka chhota test (3.5).
 3. Phir preview, checks, undo (Phase 2).
+
+---
+
+## 9. DARJA 1 FOR EMPLOYEES: decisions of 2026-12-21 (still only discussion, nothing built)
+Context: the owner makes **employee** users, gives each some projects (`project_members`), and the user gets one more field: **Claude level = Root or Darja 1**. Root = like the owner's terminal today. **Darja 1** = Claude works for THAT project only (its workspace, its live server folder), never in another project, never as root. The old "Darja 3" (owner card for big jobs) is gone: the card idea lives inside Darja 1 (below). Asked one by one with cards; the answers:
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Live DB writes in Darja 1 | **Yes**, but a job that can DESTROY data (delete, drop, truncate, a big update) shows an Allow card; normal jobs (new column, a migration that deletes nothing, a small update) run without a card |
+| 2 | GitHub push | **As it is today** (Claude runs a normal `git push`). Implementation note (mine): done behind the scenes so the token never reaches Claude and a push only works for that project's repo, no force-push |
+| 3 | Claude account | **As it is today**: the account switcher shows the employee the accounts the owner has added. Note: only the CHOSEN account's folder may be visible inside the sandbox and reading its login file is denied |
+| 4 | CRM entries of the project in IV CRM | Add + update (backup entry, project details, add the project if missing); **delete shows a card** |
+| 5 | Where the card appears | In the **project's one shared chat**, for the employee AND the owner (one project = one chat, both see it); whoever presses Allow, it is allowed; no separate owner approval, no Telegram |
+| 6 | What the employee sees | **Terminal + Chat both**, like the owner (account switch, upload, one session per project) |
+| 7 | First preview address | Already agreed by the owner: the employee may make it (the exception) |
+| 8 | First real test | **Hardik Vaghela on IV Vision CRM** (production CRM!). My condition: the sandbox is tested first on a throw-away project; the IV CRM test happens with the owner present |
+
+The exceptions of Darja 1 (owner, 2026-12-21): (a) make the project's preview address once (`site-ensure`, only `<own-slug>.beta…`), (b) add / update that project's entries in IV CRM (backup, details; delete needs a card).
+Hardik today: role developer, 5 projects (AI Developer = this dashboard's own repo, IV Vision CRM, Eye Saas Hms, Wire Soldering, AISalesTeam), never signed in.
+
+### How the boundary must be enforced (my proposal, to be built in small steps)
+1. Claude does NOT run as root for a Darja 1 user: a non-root Linux user inside a sandbox (`bwrap`) that shows only: the project's workspace, the project's live folder (when it is on this VPS), the chosen Claude account folder, the helper sockets. No /root, no other /home, no dashboard folder, no other workspaces.
+2. Live servers: no raw SSH key; a wrapper runs a command only on that project's server and folder (as the site user).
+3. Exceptions are small scoped helpers run through sudo: `site-ensure` (own slug only), `preview`, `app-change`, `crm-backup` (own CRM entries; add / update; delete via card), `git` network commands through a shim.
+4. The terminal start (`terminal.start`) takes the level of the user: a developer user can only start Darja 1 for an assigned project; Root only for the owner / users the owner marks Root.
+5. Order of work: (1) the field "Claude level" on the user (no effect yet) → (2) sandbox prototype on a throw-away project: prove it cannot read / write another project or the dashboard → (3) the scoped helpers → (4) terminal start honours the level → (5) real test: Hardik on IV Vision CRM, owner present.
