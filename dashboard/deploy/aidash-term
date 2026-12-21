@@ -607,6 +607,75 @@ def cmd_app_change_clear(a):
         print("nothing was recorded")
 
 
+# ---- preview address: made ONCE per project and kept (owner 2026-12-18) ----
+SITE_LOCAL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?\.beta\.ivinfotech\.com$")      # IV Live VPS (this machine)
+SITE_VPS2_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?\.beta2\.ivinfotech\.com$")      # VPS 2 (reached with the dashboard's SSH key)
+SITE_PHP_RE = re.compile(r"^8\.[0-4]$")
+VPS2_SSH = ["ssh", "-i", "/home/aided.ivinfotech.com/app/instance/ssh/dashboard_ed25519", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+            "-o", 'UserKnownHostsFile="/home/aided.ivinfotech.com/app/instance/ssh/known_hosts_2"', "-o", "ConnectTimeout=15", "root@187.127.130.116", "bash", "-se"]
+SITES_DIR = os.path.join(STATE_DIR, "sites")
+
+SITE_SCRIPT = r"""H=@H@; PHP=@PHP@
+sites(){ ls /usr/local/lsws/conf/vhosts/ | grep '\.' | grep -vx "$H" | xargs -P 6 -I{} sh -c 'printf "%s %s\n" "{}" "$(curl -sk -o /dev/null -w %{http_code} --max-time 15 --resolve {}:443:127.0.0.1 https://{}/)"' | sort; }
+if [ -d /home/$H ] && [ -d /usr/local/lsws/conf/vhosts/$H ]; then
+  echo "STATE=exists"; echo "HTTPS=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 15 --resolve $H:443:127.0.0.1 https://$H/)"; exit 0
+fi
+if [ -e /home/$H ]; then echo "STATE=odd: /home/$H exists but has no web server site; not touched"; exit 3; fi
+TS=$(date +%Y%m%d-%H%M%S)
+cp -a /usr/local/lsws/conf/httpd_config.conf /root/httpd_config.conf.before-site-$H-$TS && echo "BACKUP=/root/httpd_config.conf.before-site-$H-$TS"
+T=$(mktemp -d); sites > $T/before; echo "SITES_CHECKED=$(wc -l < $T/before)"
+timeout 300 cyberpanel createWebsite --package Default --owner admin --domainName $H --email webmaster@ivinfotech.com --php $PHP --ssl 1 > $T/out 2>&1
+tail -2 $T/out | cut -c1-200
+if [ ! -d /home/$H/public_html ]; then echo "STATE=failed: the site folder was not made"; exit 4; fi
+sites > $T/after
+if diff -q $T/before $T/after > /dev/null; then echo "OTHERS=same"; else echo "OTHERS=CHANGED"; diff $T/before $T/after | head -10; fi
+echo "SITE_USER=$(stat -c %U /home/$H)"; echo "CERT=$([ -f /etc/letsencrypt/live/$H/fullchain.pem ] && echo yes || echo no)"
+echo "HTTPS=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 20 --resolve $H:443:127.0.0.1 https://$H/)"
+rm -rf "$T"; echo "STATE=created"
+"""
+
+
+def site_target(host):
+    """'local' (this machine), 'vps2', or None when the name is not a preview address the helper may make."""
+    if SITE_LOCAL_RE.match(host or ""):
+        return "local"
+    if SITE_VPS2_RE.match(host or ""):
+        return "vps2"
+    return None
+
+
+def site_script(host, php="8.3"):
+    return SITE_SCRIPT.replace("@H@", shlex.quote(host)).replace("@PHP@", shlex.quote(php))
+
+
+def cmd_site_ensure(a):
+    """site-ensure HOST [--php 8.3] : the preview address of a project (<slug>.beta.ivinfotech.com here, <slug>.beta2.ivinfotech.com on VPS 2). Already there = nothing is touched.
+    Not there = ONE CyberPanel website with SSL, after a backup of the web server config and a status check of every other site (compared again afterwards).
+    It is never removed by the helper: the address is kept for the next preview."""
+    if not a:
+        die("site-ensure HOST [--php 8.3]")
+    host, php = a[0].lower(), "8.3"
+    if len(a) == 3 and a[1] == "--php":
+        php = a[2]
+    elif len(a) != 1:
+        die("site-ensure HOST [--php 8.3]")
+    target = site_target(host)
+    if target is None:
+        die("the host must be <name>.beta.ivinfotech.com (this server) or <name>.beta2.ivinfotech.com (VPS 2)")
+    if not SITE_PHP_RE.match(php):
+        die("--php must be 8.0 to 8.4")
+    script = site_script(host, php)
+    if target == "local":
+        rc = subprocess.run(["bash", "-se"], input=script, text=True).returncode
+    else:
+        rc = subprocess.run(VPS2_SSH, input=script, text=True).returncode
+    if rc == 0:
+        os.makedirs(SITES_DIR, exist_ok=True)
+        with open(os.path.join(SITES_DIR, host + ".json"), "w") as f:
+            json.dump({"host": host, "server": target, "at": time.time()}, f)
+    sys.exit(rc)
+
+
 def main():
     if os.geteuid() != 0:
         die("run as root (through sudo)")
@@ -615,7 +684,7 @@ def main():
     op, args = sys.argv[1], sys.argv[2:]
     {"start": cmd_start, "allow": cmd_allow, "stop": cmd_stop, "after": cmd_after, "run": cmd_run, "chat-send": cmd_chat_send, "chat-key": cmd_chat_key,
      "chat-decide": cmd_chat_decide, "chat-pane": cmd_chat_pane, "chat-history": cmd_chat_history,
-     "preview": cmd_preview, "preview-clear": cmd_preview_clear, "app-change": cmd_app_change, "app-change-clear": cmd_app_change_clear}.get(op, lambda _a: die("unknown command"))(args)
+     "preview": cmd_preview, "preview-clear": cmd_preview_clear, "app-change": cmd_app_change, "app-change-clear": cmd_app_change_clear, "site-ensure": cmd_site_ensure}.get(op, lambda _a: die("unknown command"))(args)
 
 
 if __name__ == "__main__":

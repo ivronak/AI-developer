@@ -2979,7 +2979,7 @@ with app.app_context():
     import re as _re2
     _rb = open(os.path.join(os.path.dirname(__file__), "..", "deploy", "default-runbook.md")).read()
     ok(len(_rb) < 5000 and "DEFAULTS, a way of working" in _rb and "words in this terminal always come first" in _rb and "Live me karun ya preview banau" in _rb and "Live ka database use karun ya copy banau" in _rb
-       and "IV CRM me backup lun" in _rb and "not as a dump on this VPS" in _rb and "Keep it afterwards" in _rb and "aidash-term preview <slug>" in _rb and "aidash-term preview-clear <slug>" in _rb and "aidash-term app-change <slug> <branch> <app-folder>" in _rb
+       and "IV CRM me backup lun" in _rb and "not as a dump on this VPS" in _rb and "Keep it afterwards" in _rb and "aidash-term site-ensure <address>" in _rb and "aidash-term preview <slug>" in _rb and "aidash-term preview-clear <slug>" in _rb and "aidash-term app-change <slug> <branch> <app-folder>" in _rb
        and "If Claude Code blocks a command" in _rb and "MEMORY.md" in _rb and "git revert" in _rb and "Live = GitHub = developer's local" in _rb and "Open preview" in _rb and "Apps** tab" in _rb,
        "the default runbook is short (under 5000 characters) and says it the owner's way: his words first, ask live-or-preview once, live DB or copy, IV CRM backup only if he agrees, a fixed preview address that is kept, announce the preview")
     # a project that just arrived from GitHub has no workspace folder: the terminal clones it first (owner 2026-12-17: "folder is not a project checkout")
@@ -3320,6 +3320,42 @@ with app.app_context():
     ok(b'id="po-preview"' in _off and b"is-off" in _off and b'aria-disabled="true"' in _off and b"Switches on when Claude has made a preview" in _off and b'href="https://old.example.com' not in _off, "with no preview the button is there but switched off (not clickable), and says when it switches on")
     _helper_call(_h.cmd_preview, "pv-test", "https://again.example.com"); _helper_call(_h.cmd_preview_clear, "pv-test")
     ok(_pv.read(_pp) is None and not os.path.exists(os.path.join(_pvstate, "preview-pv-test.json")), "preview-clear removes it")
+    # PREVIEW ADDRESS MADE ONCE AND KEPT: `aidash-term site-ensure` (owner 2026-12-18)
+    for _good, _tg in (("goalfoundation-abc.beta.ivinfotech.com", "local"), ("zobpot.beta2.ivinfotech.com", "vps2"), ("a.beta.ivinfotech.com", "local")):
+        ok(_h.site_target(_good) == _tg, f"site-ensure accepts {_good} ({_tg})")
+    for _bad in ("aided.ivinfotech.com", "x.beta.ivinfotech.com.evil.com", "-x.beta.ivinfotech.com", "a/b.beta.ivinfotech.com", "crm.ivinfotech.ca", "x.beta3.ivinfotech.com", "." + "a" * 50 + ".beta.ivinfotech.com", "x y.beta.ivinfotech.com", ""):
+        ok(_h.site_target(_bad) is None, f"site-ensure refuses {_bad!r}")
+    _sc = _h.site_script("zz.beta.ivinfotech.com", "8.3")
+    ok("cyberpanel createWebsite" in _sc and "--ssl 1" in _sc and "httpd_config.conf.before-site-" in _sc and "OTHERS=" in _sc and "STATE=exists" in _sc and "deleteWebsite" not in _sc and "rm -rf /home" not in _sc and "zz.beta.ivinfotech.com" in _sc,
+       "the site script: leaves an existing address alone, backs up the web server config, makes ONE site with SSL, compares every other site afterwards, and never deletes a site")
+    class _FakeSp:
+        calls = []
+        class R:
+            returncode = 0
+        def run(self, args, input=None, text=None):
+            self.calls.append((args, input)); r = self.R(); r.returncode = getattr(self, "rc", 0); return r
+    _fsp = _FakeSp(); _sp_keep, _h.subprocess = _h.subprocess, _fsp; _h.SITES_DIR = os.path.join(_pvstate, "sites")
+    try:
+        _h.cmd_site_ensure(["zz.beta.ivinfotech.com"]); _ex = 0
+    except SystemExit as e:
+        _ex = e.code
+    ok(_ex == 0 and _fsp.calls[-1][0] == ["bash", "-se"] and "zz.beta.ivinfotech.com" in _fsp.calls[-1][1] and os.path.exists(os.path.join(_pvstate, "sites", "zz.beta.ivinfotech.com.json")), "a .beta. address is made on this server and remembered")
+    try:
+        _h.cmd_site_ensure(["zobpot.beta2.ivinfotech.com", "--php", "8.4"]); _ex = 0
+    except SystemExit as e:
+        _ex = e.code
+    ok(_fsp.calls[-1][0][0] == "ssh" and "root@187.127.130.116" in _fsp.calls[-1][0] and "PHP=8.4" in _fsp.calls[-1][1].replace("'", ""), "a .beta2. address is made on VPS 2 over SSH with the dashboard's key")
+    _fsp.rc = 4
+    try:
+        _h.cmd_site_ensure(["fail.beta.ivinfotech.com"]); _ex = 0
+    except SystemExit as e:
+        _ex = e.code
+    ok(_ex == 4 and not os.path.exists(os.path.join(_pvstate, "sites", "fail.beta.ivinfotech.com.json")), "a failed creation is not remembered and its exit code is passed on")
+    _n_calls = len(_fsp.calls)
+    ok(all(_helper_call(_h.cmd_site_ensure, *a_) != "" for a_ in (["bad.example.com"], ["x.beta.ivinfotech.com", "--php", "9.9"], ["x.beta.ivinfotech.com", "extra", "args", "here"], [])) and len(_fsp.calls) == _n_calls,
+       "bad host, bad PHP version, extra words: refused before anything runs")
+    _h.subprocess = _sp_keep
+
     # APP CHANGE ANNOUNCEMENT + THE PLAN THE APPS TAB FILLS IN (owner 2026-12-18: nothing to select, just Build and Download)
     from app import mobile as _mb
     _cx2.STATE_DIR = _pvstate
