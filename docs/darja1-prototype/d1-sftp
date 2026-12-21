@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/sftp -S /d1bin/ssh "$@"
