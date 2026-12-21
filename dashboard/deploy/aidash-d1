@@ -1,0 +1,558 @@
+#!/usr/bin/env python3
+"""aidash-d1: the root helper for DARJA 1 terminals (an employee's Claude, owner's plan docs/discuss.md section 9). A SEPARATE file: the owner's Root
+terminal (deploy/aidash-term) is never changed by it; this file only IMPORTS aidash-term to reuse its constants and small functions.
+A Darja 1 session uses the SAME unit name (aidash-term[-<port>]), state files (started-<port>.json, cwd-<port>, last-<slug>.json) and chat folder
+(chat-<port>) as a Root session, so the dashboard's chat, `aidash-term stop`, `chat-send / -key / -decide / -history / -pane` work on it unchanged.
+Ops (all run as root through sudo; every argument is checked):
+  start  TOKEN IP ACCOUNT_CFG|- CWD SESSION_ID|- PORT SPEC_B64   open the terminal (ttyd) with Claude in the sandbox
+  run    PORT                                                    inside the unit: start the sandbox + tmux once, attach
+  after  PORT                                                    when the unit ends: stop helpers, take rights back, tidy
+  chatsync PORT                                                  helper unit: copy the sandbox's chat files into the root-owned chat folder, safely
+SPEC (JSON, base64): {"pid": 31, "slug": "..", "name": "Project name", "actor": "Person (Darja 1)", "repo": "owner/name" | "", "live_path": "/home/x/y" | "",
+  "mysql": bool, "ssh": [{"alias","user","host","port","known_hosts"}], "hosts": ["<slug>.beta.ivinfotech.com"], "crm": {"id": "", "dir": "", "python": ""},
+  "servers": ["ip"]}.  AIDASH_D1_DRYRUN=1 prints every external action instead of doing it."""
+import base64
+import importlib.machinery
+import importlib.util
+import ipaddress
+import json
+import os
+import re
+import shlex
+import stat
+import subprocess
+import sys
+import time
+
+TERM_BIN = os.environ.get("AIDASH_TERM_BIN", "/usr/local/sbin/aidash-term")
+SHARE = os.environ.get("AIDASH_D1_SHARE", "/usr/local/share/aidash-d1")
+D1 = os.environ.get("AIDASH_D1_ROOT", "/var/lib/d1")
+DRY = os.environ.get("AIDASH_D1_DRYRUN") == "1"
+UID_BASE = 61000
+GIT_PORT_BASE = 19100
+ACCOUNT_RE = re.compile(r"^a[0-9]+$")
+LIVE_RE = re.compile(r"^/home/[a-z0-9.-]+/[A-Za-z0-9._/-]{1,150}$")
+HOST_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}\.beta2?\.ivinfotech\.com$")
+REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+ALIAS_RE = re.compile(r"^[A-Za-z0-9_.-]{1,30}$")
+IP_OR_HOST_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,100}$")
+KH_RE = re.compile(r"^/home/aided\.ivinfotech\.com/app/instance/ssh/known_hosts_[0-9]{1,3}$")
+CRM_ID_RE = re.compile(r"^(p_[a-z0-9]{4,12})?$")
+MAX_ACL_ENTRIES = 300000
+ETC_ALLOW = ("passwd group nsswitch.conf resolv.conf hosts host.conf hostname localtime os-release redhat-release ld.so.cache ld.so.conf ld.so.conf.d ssl pki "
+             "alternatives crypto-policies profile profile.d bashrc bash_completion.d environment shells services protocols inputrc locale.conf gai.conf mime.types "
+             "ca-certificates krb5.conf krb5.conf.d").split()
+
+_ldr = importlib.machinery.SourceFileLoader("aidash_term_mod", TERM_BIN)
+T = importlib.util.module_from_spec(importlib.util.spec_from_loader("aidash_term_mod", _ldr))
+_ldr.exec_module(T)                                      # constants + small functions only; its main() runs only as a script
+
+
+def die(msg):
+    print("aidash-d1: " + msg, file=sys.stderr)
+    sys.exit(1)
+
+
+def run(*args, check=False, quiet=False):
+    """An external action. In dry-run it is only printed."""
+    if DRY:
+        print("DRY:", " ".join(shlex.quote(str(a)) for a in args))
+        return subprocess.CompletedProcess(args, 0, "", "")
+    r = subprocess.run([str(a) for a in args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if check and r.returncode != 0:
+        die(f"{args[0]} failed: {(r.stdout or '').strip()[:300]}")
+    return r
+
+
+# ------------------------------------------------------------------------------------------------------------------------------------- spec
+def parse_spec(b64):
+    try:
+        s = json.loads(base64.b64decode(b64.encode(), validate=True).decode())
+    except (ValueError, UnicodeError):
+        die("bad spec")
+    if not isinstance(s, dict):
+        die("bad spec")
+    pid = s.get("pid")
+    if not isinstance(pid, int) or not 1 <= pid <= 999:
+        die("bad project id (1..999)")
+    if not isinstance(s.get("slug"), str) or not T.SLUG_RE.match(s["slug"]):
+        die("bad slug")
+    if not isinstance(s.get("name"), str) or not 1 <= len(s["name"]) <= 120 or re.search(r"[\x00-\x1f]", s["name"]):
+        die("bad project name")
+    if not isinstance(s.get("actor"), str) or not re.fullmatch(r"[A-Za-z0-9 ._()-]{2,80}", s["actor"]):
+        die("bad actor")
+    repo = s.get("repo") or ""
+    if repo and not REPO_RE.match(repo):
+        die("bad repo")
+    live = s.get("live_path") or ""
+    if live and not (LIVE_RE.match(live) or (os.environ.get("AIDASH_D1_TEST") == "1" and re.fullmatch(r"/var/tmp/zz-[A-Za-z0-9._-]{1,60}", live))):
+        die("bad live path")
+    if live and (any(x in ("", ".", "..") for x in live.split("/")[1:]) or live.startswith("/home/aided.ivinfotech.com")):
+        die("bad live path (no '..', no empty part, never the dashboard's own site)")
+    hosts = s.get("hosts") or []
+    if not isinstance(hosts, list) or len(hosts) > 4 or not all(isinstance(h, str) and HOST_RE.match(h) for h in hosts):
+        die("bad hosts")
+    ssh = s.get("ssh") or []
+    if not isinstance(ssh, list) or len(ssh) > 4:
+        die("bad ssh list")
+    for e in ssh:
+        if not (isinstance(e, dict) and ALIAS_RE.match(str(e.get("alias", ""))) and re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", str(e.get("user", "")))
+                and IP_OR_HOST_RE.match(str(e.get("host", ""))) and isinstance(e.get("port"), int) and 1 <= e["port"] <= 65535 and KH_RE.match(str(e.get("known_hosts", "")))):
+            die("bad ssh target")
+    crm = s.get("crm") or {}
+    if crm and not (CRM_ID_RE.match(str(crm.get("id", ""))) and all(isinstance(crm.get(k, ""), str) and re.fullmatch(r"(/[A-Za-z0-9._/-]{1,150})?", crm.get(k, "")) for k in ("dir", "python"))):
+        die("bad crm")
+    servers = s.get("servers") or []
+    if not isinstance(servers, list) or not all(isinstance(x, str) and IP_OR_HOST_RE.match(x) for x in servers):
+        die("bad servers")
+    return {"pid": pid, "slug": s["slug"], "name": s["name"], "actor": s["actor"], "repo": repo, "live_path": live, "mysql": bool(s.get("mysql")),
+            "ssh": ssh, "hosts": hosts, "crm": {"id": crm.get("id", ""), "dir": crm.get("dir", ""), "python": crm.get("python", "")}, "servers": servers}
+
+
+# ------------------------------------------------------------------------------------------------------------------------------------ paths
+def user_name(pid):
+    return f"d1p{pid}"
+
+
+def uid_of(pid):
+    return UID_BASE + pid
+
+
+def sess(port):
+    return os.path.join(D1, f"sess-{port}")
+
+
+def spec_file(port):
+    return os.path.join(T.STATE_DIR, f"d1-{port}.json")
+
+
+def load_state(port):
+    try:
+        with open(spec_file(port)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        die("no Darja 1 session is prepared on that port")
+
+
+def own(path, uid, mode=None):
+    if DRY:
+        return
+    os.chown(path, uid, uid)
+    if mode is not None:
+        os.chmod(path, mode)
+
+
+def mkdir(path, mode=0o755, uid=0):
+    if DRY:
+        print("DRY: mkdir", path, oct(mode), uid)
+        return
+    os.makedirs(path, mode=mode, exist_ok=True)
+    os.chmod(path, mode)
+    os.chown(path, uid, uid)
+
+
+def write_file(path, text, mode=0o644, uid=0):
+    if DRY:
+        print("DRY: write", path, len(text), "bytes")
+        return
+    with open(path, "w") as f:
+        f.write(text)
+    os.chmod(path, mode)
+    os.chown(path, uid, uid)
+
+
+# ---------------------------------------------------------------------------------------------------------------------------- user and rights
+def ensure_user(pid):
+    name, uid = user_name(pid), uid_of(pid)
+    r = subprocess.run(["id", "-u", name], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if r.returncode == 0:
+        if int(r.stdout.strip()) != uid:
+            die(f"user {name} exists with another uid")
+        return name, uid
+    home = os.path.join(D1, "home", name)
+    mkdir(os.path.join(D1, "home"), 0o711)
+    run("useradd", "-M", "-u", uid, "-U", "-d", home, "-s", "/sbin/nologin", "-c", f"Darja 1 sandbox of project {pid}", name, check=True)
+    return name, uid
+
+
+def count_entries(path):
+    r = subprocess.run(f"find {shlex.quote(path)} -xdev 2>/dev/null | head -n {MAX_ACL_ENTRIES + 1} | wc -l", shell=True, stdout=subprocess.PIPE, text=True)
+    return int(r.stdout.strip() or 0)
+
+
+def grant(path, uid, recursive=True):
+    flag = ["-R"] if recursive else []
+    run("setfacl", *flag, "-m", f"u:{uid}:rwX", path, check=True)
+    if recursive:
+        run("setfacl", "-R", "-d", "-m", f"u:{uid}:rwX", path, check=True)
+
+
+def revoke(path, uid, recursive=True):
+    if DRY or os.path.exists(path):
+        flag = ["-R"] if recursive else []
+        run("setfacl", *flag, "-x", f"u:{uid}", path)
+        if recursive:
+            run("setfacl", "-R", "-d", "-x", f"u:{uid}", path)
+
+
+def fw_rules(uid, ports, guarded=()):
+    """The sandbox user's loopback traffic (runtime rules, removed in `after`): only the listed TCP ports (the project's broker, its database), the rest rejected.
+    A broker port (`guarded`) is also closed to EVERY other local user, so no site's PHP code can use the broker."""
+    rules = [("0", f"-o lo -p tcp --dport {p} -m owner ! --uid-owner {uid} -j REJECT") for p in guarded]
+    rules += [("0", f"-o lo -p tcp --dport {p} -m owner --uid-owner {uid} -j ACCEPT") for p in ports]
+    rules.append(("1", f"-o lo -p tcp -m owner --uid-owner {uid} -j REJECT"))
+    return rules
+
+
+def fw(action, uid, ports, guarded=()):
+    for prio, rule in fw_rules(uid, ports, guarded):
+        run("firewall-cmd", f"--direct", f"--{action}-rule", "ipv4", "filter", "OUTPUT", prio, *rule.split())
+
+
+# ------------------------------------------------------------------------------------------------------------------------------ notes / env
+def d1_note(S):
+    ssh = ", ".join(f"`ssh {e['alias']}` ({e['user']}@{e['host']})" for e in S["ssh"]) or "none"
+    return (f"You are Claude in a SANDBOX of the AI Project Dashboard, working on ONE project: '{S['name']}' (folder {T.WORK_ROOT}/{S['slug']}) for {S['actor']}. "
+            "You can see only this project's workspace, its live folder (when it is on this server) and your own home. Other projects, the dashboard and other servers are not "
+            "reachable on purpose: do not try to get around that. Use git normally (a push reaches this project's own GitHub repository only, no branch or tag deletes). "
+            f"For this project's other servers use ssh with these names only: {ssh}. Helper commands: `python3 /usr/local/sbin/aidash-term preview|preview-clear|app-change|"
+            "app-change-clear <project> ...`, `python3 /usr/local/sbin/aidash-term site-ensure <your preview address>`, and `crm show|backup-add|backup-update|backup-delete|"
+            "backup-run|project-add` for this project's entries in IV CRM. A command that can destroy data (DROP, TRUNCATE, DELETE, migrate:fresh, a CRM delete) stops with an "
+            "Allow card in the shared chat: wait for the answer, do not retry it in pieces. The person in this terminal decides what to do; ordinary care applies: back up a live "
+            "database before a migration, look at what you are about to change on live first, tell them plainly what you did. Never read, print or send any Claude login or "
+            "credential, and never ask for the dashboard's own keys or secrets.")
+
+
+def full_note_d1(S):
+    try:
+        with open(T.RUNBOOK, encoding="utf-8") as f:
+            book = f.read(24000).strip()
+    except OSError:
+        book = ""
+    return d1_note(S) + ("\n\n=== AI-DAD DEFAULT RUNBOOK (applies to every project; the project's own CLAUDE.md adds its details) ===\n" + book if book else "")
+
+
+def managed_settings():
+    H = lambda ev: {"type": "command", "command": f"python3 /usr/local/sbin/aidash-chat-hook {{PORT}} {ev}", "timeout": 660 if ev == "PermissionRequest" else 30}
+    hooks = {e: [{"hooks": [H(e)]}] for e in T.HOOK_EVENTS}
+    for e in ("PreToolUse", "PostToolUse", "PermissionRequest"):
+        hooks[e][0]["matcher"] = "*"
+    hooks["PreToolUse"][0]["hooks"].append({"type": "command", "command": "python3 /d1hooks/d1-guard.py", "timeout": 10})
+    return {"hooks": hooks, "permissions": {"allow": T.ALLOW_RULES}}
+
+
+def git_identity():
+    out = {}
+    for k, env in (("user.name", "NAME"), ("user.email", "EMAIL")):
+        r = subprocess.run(["git", "config", "--global", k], stdout=subprocess.PIPE, text=True)
+        v = (r.stdout or "").strip()
+        if v:
+            out[f"GIT_AUTHOR_{env}"] = out[f"GIT_COMMITTER_{env}"] = v
+    return out
+
+
+# --------------------------------------------------------------------------------------------------------------------------------- the room
+def room_argv(port, S, st, inner):
+    """bwrap argv that shows ONLY: /usr (ro), an allow-list of /etc, the project's workspace, its live folder, the sandbox user's home and the session folders."""
+    W, L, name, uid = st["cwd"], S["live_path"], st["user"], st["uid"]
+    sd = sess(port)
+    etc = []
+    for n in ETC_ALLOW:
+        e = "/etc/" + n
+        if os.path.islink(e):
+            etc += ["--symlink", os.readlink(e), e]
+        elif os.path.exists(e):
+            etc += ["--ro-bind", e, e]
+    parents = []
+    for p in [W] + ([L] if L else []):
+        cur, parts = "", p.strip("/").split("/")
+        for x in parts[:-1]:
+            cur += "/" + x
+            parents += ["--perms", "0755", "--dir", cur]
+    a = ["bwrap", "--new-session", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--cap-drop", "ALL", "--cap-add", "CAP_SETUID", "--cap-add", "CAP_SETGID",
+         "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+         "--tmpfs", "/etc", *etc, "--tmpfs", "/home", "--tmpfs", "/srv", "--tmpfs", "/root", "--tmpfs", "/var/lib", "--tmpfs", "/var/tmp", "--perms", "1777", "--tmpfs", "/tmp",
+         "--tmpfs", "/run", "--tmpfs", "/mnt", "--tmpfs", "/opt", "--proc", "/proc", "--dev", "/dev", *parents,
+         "--bind", st["home"], "/d1home"]
+    if st["cred"]:
+        a += ["--bind", st["cred"], "/d1home/.claude/.credentials.json"]
+    a += ["--perms", "0755", "--dir", T.STATE_DIR,
+          "--bind", os.path.join(sd, "chat"), T.chat_dir(port), "--ro-bind", os.path.join(T.chat_dir(port), "decide"), os.path.join(T.chat_dir(port), "decide"),
+          "--bind", os.path.join(sd, "run"), "/d1run", "--ro-bind", os.path.join(sd, "managed"), "/etc/claude-code", "--ro-bind", os.path.join(sd, "hooks"), "/d1hooks",
+          "--ro-bind", os.path.join(sd, "bin"), "/d1bin", "--ro-bind", os.path.join(sd, "bin", "aidash-term"), "/usr/local/sbin/aidash-term",
+          "--bind", W, W]
+    if L:
+        a += ["--bind", L, L]
+    env = {"HOME": "/d1home", "USER": name, "LOGNAME": name, "SHELL": "/bin/bash", "LANG": "C.UTF-8", "TERM": "xterm-256color", "CLAUDE_CONFIG_DIR": "/d1home/.claude",
+           "PATH": "/d1bin:/usr/local/bin:/usr/bin:/bin", "D1_LIVE_PATHS": L, "GIT_TERMINAL_PROMPT": "0", **git_identity()}
+    if S["repo"]:
+        env.update({"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": f"url.http://127.0.0.1:{GIT_PORT_BASE + port}/.insteadOf", "GIT_CONFIG_VALUE_0": "https://github.com/",
+                    "GIT_CONFIG_KEY_1": "safe.directory", "GIT_CONFIG_VALUE_1": "*"})
+    for k, v in env.items():
+        a += ["--setenv", k, v]
+    a += ["setpriv", f"--reuid={uid}", f"--regid={uid}", "--clear-groups", "--bounding-set=-all", "--inh-caps=-all", "--no-new-privs",
+          "sh", "-c", 'cd "$0" && exec "$@"', W, "sh", "-c", inner]
+    return a
+
+
+def inner_script(port, claude_line):
+    t = f"tmux -S /d1run/s -f /dev/null"
+    opts = " ".join(f"{t} set-option -g {k} {v};" for k, v in (("status", "off"), ("window-size", "latest"), ("prefix", "None"), ("prefix2", "None"), ("mouse", "on"),
+                                                              ("history-limit", "50000"), ("escape-time", "10"), ("focus-events", "on"), ("default-terminal", "xterm-256color")))
+    return (f"{t} new-session -d -s {T.tmux_name(port)} -x 200 -y 50 {shlex.quote(claude_line)} && {opts} "
+            f"{t} set-option -ga terminal-overrides ',xterm-256color:Tc'; while {t} has-session -t {T.tmux_name(port)} 2>/dev/null; do sleep 2; done")
+
+
+# ------------------------------------------------------------------------------------------------------------------------------------ ops
+def _forget(port):
+    for p in (spec_file(port), os.path.join(T.STATE_DIR, f"cwd-{port}")):
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
+
+
+def cmd_start(a):
+    if len(a) != 7:
+        die("start TOKEN IP ACCOUNT_CFG|- CWD SESSION_ID|- PORT SPEC_B64")
+    token, ip, cfg_arg, cwd_arg, sid, port_arg, b64 = a
+    port = T.check_port(port_arg)
+    if not T.TOKEN_RE.match(token):
+        die("bad token")
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        die("bad address")
+    if addr.is_unspecified or addr.is_multicast:
+        die("bad address")
+    cfg, cwd = T.check_config_dir(cfg_arg), T.check_cwd(cwd_arg)
+    if sid != "-" and not T.SESSION_RE.match(sid):
+        die("bad session id")
+    S = parse_spec(b64)
+    if os.path.basename(cwd) != S["slug"]:
+        die("the spec's project does not match the folder")
+    if T.unit_active(port):
+        die("that terminal port is already in use — close it first")
+    for other in T.PORTS:
+        p = os.path.join(T.STATE_DIR, f"cwd-{other}")
+        if other != port and T.unit_active(other) and os.path.exists(p) and open(p).read().strip() == cwd:
+            die("a terminal is already open on that project")
+    live = S["live_path"]
+    if live:
+        if not os.path.isdir(live) or os.path.realpath(live) != live:
+            die("the project's live folder does not exist on this server (or it is a link)")
+        if not DRY and count_entries(live) > MAX_ACL_ENTRIES:
+            die("the live folder is too large to open for the sandbox (more than 300000 entries)")
+    name, uid = ensure_user(S["pid"])
+    home, sd = os.path.join(D1, "home", name), sess(port)
+    cred = os.path.join(cfg, ".credentials.json")
+    st = {"port": port, "cwd": cwd, "cfg": cfg_arg, "cfg_dir": cfg, "cred": cred if os.path.exists(cred) or DRY else "", "user": name, "uid": uid, "home": home, "slug": S["slug"],
+          "spec": S, "started": int(time.time()), "ip": ip}
+    try:
+        for d, m, u in ((D1, 0o711, 0), (os.path.join(D1, "home"), 0o711, 0), (home, 0o700, uid), (os.path.join(home, ".claude"), 0o700, uid), (sd, 0o755, 0),
+                        (os.path.join(sd, "chat"), 0o755, uid), (os.path.join(sd, "run"), 0o755, uid), (os.path.join(sd, "managed"), 0o755, 0),
+                        (os.path.join(sd, "hooks"), 0o755, 0), (os.path.join(sd, "bin"), 0o755, 0)):
+            mkdir(d, m, u)
+        cj = os.path.join(home, ".claude", ".claude.json")
+        if DRY or not os.path.exists(cj):                  # first start only: later starts keep what Claude saved there
+            write_file(cj, json.dumps({"hasCompletedOnboarding": True, "theme": "dark", "projects": {cwd: {"hasTrustDialogAccepted": True}}}), 0o600, uid)
+        write_file(os.path.join(sd, "managed", "managed-settings.json"), json.dumps(managed_settings()).replace("{PORT}", str(port)), 0o644)
+        for f in ("d1-guard.py",):
+            run("install", "-m", "755", "-o", "root", "-g", "root", os.path.join(SHARE, f), os.path.join(sd, "hooks", f))
+        for src, dst in (("d1-ssh", "ssh"), ("d1-scp", "scp"), ("d1-sftp", "sftp"), ("d1-helper", "crm"), ("d1-helper", "aidash-term")):
+            run("install", "-m", "755", "-o", "root", "-g", "root", os.path.join(SHARE, src), os.path.join(sd, "bin", dst))
+        write_file(spec_file(port), json.dumps(st), 0o600)         # before any helper unit starts: they read it
+        grant(cwd, uid)
+        if live:
+            grant(live, uid)
+        if st["cred"]:
+            grant(st["cred"], uid, recursive=False)
+        T.prep_chat(port) if not DRY else print("DRY: prep_chat", port)
+        for n in ("events.jsonl", "transcript.jsonl", "tr.lock", "ping"):
+            write_file(os.path.join(sd, "chat", n), "", 0o644, uid)
+        ports = ([GIT_PORT_BASE + port] if S["repo"] else []) + ([3306] if S["mysql"] else [])
+        fw("add", uid, ports, [GIT_PORT_BASE + port] if S["repo"] else [])
+        me = os.path.abspath(sys.argv[0])
+        unit = lambda kind: f"aidash-d1-{kind}-{port}"
+        sock = lambda n: os.path.join(sd, "run", n)
+        run("systemd-run", f"--unit={unit('chat')}", "--collect", "--quiet", sys.executable, me, "chatsync", str(port), check=True)
+        if S["repo"]:
+            run("systemd-run", f"--unit={unit('git')}", "--collect", "--quiet", sys.executable, os.path.join(SHARE, "git-broker.py"), "--listen", f"127.0.0.1:{GIT_PORT_BASE + port}",
+                "--repo", S["repo"], "--log", os.path.join(sd, "git.log"), check=True)
+        if S["ssh"]:
+            targets = [f"--target={e['alias']}={e['user']}@{e['host']}:{e['port']}:{e['known_hosts']}" for e in S["ssh"]]
+            run("systemd-run", f"--unit={unit('ssh')}", "--collect", "--quiet", sys.executable, os.path.join(SHARE, "ssh-broker.py"), "--sock", sock("ssh.sock"), "--uid", str(uid),
+                "--key", "/home/aided.ivinfotech.com/app/instance/ssh/dashboard_ed25519", *targets, "--log", os.path.join(sd, "ssh.log"), check=True)
+        hb = [sys.executable, os.path.join(SHARE, "helper-broker.py"), "--sock", sock("helper.sock"), "--uid", str(uid), "--slug", S["slug"], "--hosts", ",".join(S["hosts"]),
+              "--actor", S["actor"], "--servers", ",".join(S["servers"]), "--term-bin", TERM_BIN, "--link-file", os.path.join(T.STATE_DIR, f"crmlink-{S['slug']}.json"),
+              "--crm-helper", os.path.join(SHARE, "crm-helper.py"), "--log", os.path.join(sd, "helper.log")]
+        if S["crm"]["dir"]:
+            hb += ["--crm-id", S["crm"]["id"], "--crm-dir", S["crm"]["dir"], "--crm-python", S["crm"]["python"]]
+        run("systemd-run", f"--unit={unit('helper')}", "--collect", "--quiet", *hb, check=True)
+        r = run("firewall-cmd", f"--add-rich-rule={T.rich_rule(addr, port)}", f"--timeout={T.MAX_SECONDS}")
+        if r.returncode != 0:
+            die("could not open the firewall for your address: " + (r.stdout or "").strip()[:200])
+        path = os.path.dirname(os.path.realpath(sys.executable)) + ":/usr/local/bin:/usr/bin:/bin"
+        cmd = ["systemd-run", f"--unit={T.unit_for(port)}", "--collect", "--quiet", "-p", f"RuntimeMaxSec={T.MAX_SECONDS}", "-p", "KillMode=control-group",
+               "-p", f"ExecStopPost={me} after {port}", "-E", "HOME=/root", "-E", f"PATH={path}", "-E", "TERM=xterm-256color",
+               "/usr/bin/ttyd", "-p", str(port), "-b", f"/term/{token}", "-W", "-m", "2", "-P", "20", "-S", "-C", T.CERT, "-K", T.KEY,
+               *(["-I", T.INDEX] if os.path.isfile(T.INDEX) else []), "-t", "fontSize=15", "-t", "rendererType=dom", "-t", "scrollback=20000",
+               "-t", "titleFixed=Claude terminal (Darja 1)", me, "run", str(port), sid]
+        r = run(*cmd)
+        if r.returncode != 0:
+            die("could not start the terminal: " + (r.stdout or "").strip()[:300])
+        write_file(os.path.join(T.STATE_DIR, f"started-{port}.json"), json.dumps({"cwd": cwd, "cfg": cfg, "at": int(time.time()), "sid_before": sid}), 0o644)
+        write_file(os.path.join(T.STATE_DIR, f"cwd-{port}"), cwd, 0o644)
+    except SystemExit:
+        cleanup(port, st)
+        _forget(port)
+        raise
+    except Exception as e:
+        cleanup(port, st)
+        _forget(port)
+        die(f"could not prepare the sandbox: {e.__class__.__name__}: {e}")
+    print("started")
+
+
+def cmd_run(a):
+    if len(a) not in (1, 2):
+        die("run PORT [SESSION_ID]")
+    port = T.check_port(a[0])
+    sid = a[1] if len(a) == 2 else "-"
+    st = load_state(port)
+    S, sock = st["spec"], os.path.join(sess(port), "run", "s")
+    if not T.tmux_alive(port):
+        base = os.path.join(st["home"], ".claude")
+        if sid == "-" or not T.SESSION_RE.match(sid):
+            sid = T.newest_session(st["cwd"], base) or "-"
+        claude_line = shlex.join(["/usr/local/bin/claude", "--append-system-prompt", full_note_d1(S)] + (["--resume", sid] if sid != "-" else []))
+        argv = room_argv(port, S, st, inner_script(port, claude_line))
+        if DRY:
+            print("DRY: room:", " ".join(shlex.quote(x) for x in argv)[:600], "...")
+            return
+        subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=open(os.path.join(sess(port), "room.log"), "ab"), stderr=subprocess.STDOUT, start_new_session=True)
+        for _ in range(100):
+            if os.path.exists(sock):
+                break
+            time.sleep(0.2)
+        else:
+            T.die("the sandbox did not start")
+        link = T.tmux_sock(port)
+        try:
+            os.unlink(link)
+        except OSError:
+            pass
+        os.symlink(sock, link)
+        for _ in range(50):
+            if T.tmux_alive(port):
+                break
+            time.sleep(0.2)
+    os.execv(T.TMUX, [T.TMUX, "-S", T.tmux_sock(port), "attach-session", "-t", T.tmux_name(port)])
+
+
+def cleanup(port, st):
+    """Everything `start` and `run` set up, taken back. Safe to run twice."""
+    uid, name, S = st["uid"], st["user"], st["spec"]
+    for kind in ("chat", "git", "ssh", "helper"):
+        run("systemctl", "stop", f"aidash-d1-{kind}-{port}")
+    run("pkill", "-KILL", "-u", str(uid))
+    try:
+        os.unlink(T.tmux_sock(port))
+    except OSError:
+        pass
+    fw("remove", uid, ([GIT_PORT_BASE + port] if S["repo"] else []) + ([3306] if S["mysql"] else []), [GIT_PORT_BASE + port] if S["repo"] else [])
+    if S["live_path"]:
+        run("sh", "-c", f"find {shlex.quote(S['live_path'])} -xdev -user {uid} -exec chown --reference={shlex.quote(S['live_path'])} {{}} +")
+        revoke(S["live_path"], uid)
+    run("chown", "-R", "--from", str(uid), T.WORK_OWNER, st["cwd"])
+    run("chmod", "-R", "g+rwX", st["cwd"])
+    revoke(st["cwd"], uid)
+    if st.get("cred"):
+        revoke(st["cred"], uid, recursive=False)
+
+
+def cmd_after(a):
+    if len(a) != 1:
+        die("after PORT")
+    port = T.check_port(a[0])
+    st = load_state(port)
+    cleanup(port, st)
+    T.close_port(port) if not DRY else None
+    sid = T.newest_session(st["cwd"], os.path.join(st["home"], ".claude"))
+    tmp = os.path.join(T.STATE_DIR, f"last-{st['slug']}.json.tmp")
+    write_file(tmp, json.dumps({"cwd": st["cwd"], "sid": sid, "at": int(time.time())}), 0o644)
+    if not DRY:
+        os.replace(tmp, os.path.join(T.STATE_DIR, f"last-{st['slug']}.json"))
+    for p in (os.path.join(T.STATE_DIR, f"cwd-{port}"), spec_file(port)):
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
+
+
+def safe_copy(src, dst, state, cap=60_000_000):
+    """Append what is new in the sandbox's file `src` to the root-owned `dst`. The sandbox owns `src`, so: no symlink, regular file only, size limit."""
+    try:
+        fd = os.open(src, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return
+    try:
+        sb = os.fstat(fd)
+        if not stat.S_ISREG(sb.st_mode) or sb.st_size > cap:
+            return
+        off = state.get(src, 0)
+        if sb.st_size < off:
+            off = 0
+        if sb.st_size == off:
+            return
+        os.lseek(fd, off, os.SEEK_SET)
+        data = os.read(fd, min(sb.st_size - off, 4_000_000))
+        out = os.open(dst, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644)
+        try:
+            os.fchmod(out, 0o644)
+            os.write(out, data)
+        finally:
+            os.close(out)
+        state[src] = off + len(data)
+    finally:
+        os.close(fd)
+
+
+def cmd_chatsync(a):
+    if len(a) != 1:
+        die("chatsync PORT")
+    port = T.check_port(a[0])
+    src, dst, state = os.path.join(sess(port), "chat"), T.chat_dir(port), {}
+    st = load_state(port)
+    hk, base = T._hook_module(), os.path.realpath(os.path.join(st["home"], ".claude"))
+    hk.TRANSCRIPT_ROOTS = (base + "/",)                     # REPLACED, not extended: the owner's own transcripts (/root/.claude ...) can never be read here
+    pdir = os.path.join(base, "projects", T.encoded(st["cwd"]))
+    while True:
+        safe_copy(os.path.join(src, "events.jsonl"), os.path.join(dst, "events.jsonl"), state)     # only the events are taken from the sandbox's own folder
+        try:                                                # the readable transcript is made HERE, by root, from the sandbox's real transcript file
+            files = [f for f in os.listdir(pdir) if f.endswith(".jsonl") and T.SESSION_RE.match(f[:-6])]
+            if files:
+                hk.sync_transcript(dst, os.path.join(pdir, max(files, key=lambda f: os.path.getmtime(os.path.join(pdir, f)))))
+        except Exception:
+            pass
+        try:                                                # the chat page touches `ping`; the sandbox's hook reads its own copy of the time
+            st = os.stat(os.path.join(dst, "ping"), follow_symlinks=False)
+            os.utime(os.path.join(src, "ping"), (st.st_atime, st.st_mtime), follow_symlinks=False)
+        except OSError:
+            pass
+        time.sleep(0.4)
+
+
+def main():
+    if os.geteuid() != 0:
+        die("run as root (through sudo)")
+    if len(sys.argv) < 2:
+        die(__doc__.splitlines()[0])
+    fn = {"start": cmd_start, "run": cmd_run, "after": cmd_after, "chatsync": cmd_chatsync}.get(sys.argv[1])
+    if fn is None:
+        die("unknown command")
+    fn(sys.argv[2:])
+
+
+if __name__ == "__main__":
+    main()

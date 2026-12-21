@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""The `ssh` command inside a Darja 1 room (PROTOTYPE). It does not hold any key: it hands its stdin/stdout/stderr to the host's ssh broker
+(/d1run/ssh.sock) and exits with the exit code the broker reports. scp and `rsync -e ssh` call `ssh` through PATH, so they work too."""
+import json
+import socket
+import sys
+
+SOCK = "/d1run/ssh.sock"
+c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+try:
+    c.connect(SOCK)
+except OSError:
+    sys.stderr.write("ssh: the server connection service is not available in this sandbox\n")
+    sys.exit(255)
+sys.stdout.flush()
+socket.send_fds(c, [json.dumps(sys.argv[1:]).encode()], [0, 1, 2])
+buf = b""
+while not buf.endswith(b"\n"):
+    d = c.recv(4096)
+    if not d:
+        break
+    buf += d
+try:
+    r = json.loads(buf.decode())
+except ValueError:
+    sys.exit(255)
+if r.get("msg"):
+    sys.stderr.write("ssh: " + r["msg"] + "\n")
+sys.exit(int(r.get("exit", 255)))

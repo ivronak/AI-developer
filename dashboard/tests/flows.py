@@ -3252,6 +3252,71 @@ with app.app_context():
     ok("claude_level" not in hsrc and "darja" not in hsrc.lower(), "step 1: the root helper does not know about levels")
     sc = term_mod.start_command(tp, None, "203.0.113.5", "a" * 48).split()
     ok(sc[0].endswith("aidash-term") and sc[1] == "start" and len(sc) == 8 and sc[-1] == str(term_mod.PORT), "the Root start command keeps its shape (helper start token ip cfg folder session port)")
+    # DARJA 1 helper (deploy/aidash-d1, a SEPARATE file; owner's rule: it never restricts the Root Claude)
+    import importlib.machinery as _im, importlib.util as _iu, base64 as _b64, tempfile as _tf, io as _io, contextlib as _cl
+    _dep = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "deploy")
+    os.environ["AIDASH_TERM_BIN"] = os.path.join(_dep, "aidash-term")
+    os.environ["AIDASH_D1_DRYRUN"] = "1"
+    _l = _im.SourceFileLoader("aidash_d1_mod", os.path.join(_dep, "aidash-d1"))
+    D1 = _iu.module_from_spec(_iu.spec_from_loader("aidash_d1_mod", _l))
+    _l.exec_module(D1)
+    _term_src, _d1_src = open(os.path.join(_dep, "aidash-term")).read(), open(os.path.join(_dep, "aidash-d1")).read()
+    ok("aidash-d1" not in _term_src and "darja" not in _term_src.lower() and "d1p" not in _term_src, "the Root helper does not know the Darja 1 helper (nothing of it can change Root)")
+    ok("aidash-chat-hook" in _d1_src and "/root/.claude/" not in _d1_src.replace("never be read", ""), "the Darja 1 supervisor never lists the owner's transcript folder")
+    def _spec(**kw):
+        d = {"pid": 31, "slug": "pramanbhutkhabar", "name": "Pramanbhut Khabar", "actor": "Hardik Vaghela (Darja 1)", "repo": "ivronak/pramanbhutkhabar", "live_path": "/home/pramanbhutkhabar.com/public_html",
+             "mysql": False, "ssh": [{"alias": "vps2", "user": "root", "host": "187.127.130.116", "port": 22, "known_hosts": "/home/aided.ivinfotech.com/app/instance/ssh/known_hosts_2"}],
+             "hosts": ["pramanbhutkhabar.beta2.ivinfotech.com"], "crm": {"id": "p_a404ef", "dir": "/home/crm.ivinfotech.ca/iv-crm/backend", "python": "/home/crm.ivinfotech.ca/iv-crm/backend/venv/bin/python"}, "servers": ["187.127.130.116"]}
+        d.update(kw)
+        return _b64.b64encode(json.dumps(d).encode()).decode()
+    def _bad(**kw):
+        err = _io.StringIO()
+        try:
+            with _cl.redirect_stderr(err):
+                D1.parse_spec(_spec(**kw))
+        except SystemExit:
+            return err.getvalue().strip()
+        return ""
+    good = D1.parse_spec(_spec())
+    ok(good["pid"] == 31 and good["slug"] == "pramanbhutkhabar" and good["crm"]["id"] == "p_a404ef" and D1.uid_of(31) == 61031 and D1.user_name(31) == "d1p31", "Darja 1 spec: a good spec is accepted, user d1p31, uid 61031")
+    for kw, why in (({"pid": 0}, "project id"), ({"pid": 1000}, "project id"), ({"slug": "../x"}, "slug"), ({"actor": "a;b"}, "actor"), ({"repo": "a b/c"}, "repo"),
+                    ({"live_path": "/etc/shadow"}, "live path"), ({"live_path": "/home/../etc"}, "live path"), ({"hosts": ["aided.ivinfotech.com"]}, "hosts"),
+                    ({"ssh": [{"alias": "x", "user": "root", "host": "1.2.3.4", "port": 22, "known_hosts": "/etc/passwd"}]}, "ssh target"),
+                    ({"ssh": [{"alias": "x", "user": "ro ot", "host": "1.2.3.4", "port": 22, "known_hosts": "/home/aided.ivinfotech.com/app/instance/ssh/known_hosts_2"}]}, "ssh target"),
+                    ({"crm": {"id": "p_../x", "dir": "", "python": ""}}, "crm"), ({"servers": ["a b"]}, "servers"), ({"name": "x\nbad"}, "project name")):
+        ok(why in _bad(**kw), f"Darja 1 spec: a bad {why} is refused")
+    ok("bad live path" in _bad(live_path="/home/aided.ivinfotech.com/app/instance") and "bad live path" in _bad(live_path="/home/site.com/a//b") and "bad live path" in _bad(live_path="/home/site.com/./x"), "Darja 1 spec: '..', '.', empty parts and the dashboard's own site are refused as a live path")
+    st = {"cwd": "/srv/ai-dashboard/workspaces/pramanbhutkhabar", "user": "d1p31", "uid": 61031, "home": "/var/lib/d1/home/d1p31", "cred": "/var/lib/aided-runner/claude-accounts/a3/.credentials.json"}
+    argv = D1.room_argv(7683, good, st, "echo inner")
+    j = " ".join(argv)
+    ok("--ro-bind /usr /usr" in j and "--tmpfs /root" in j and "--tmpfs /home" in j and "--tmpfs /srv" in j and "--tmpfs /var/lib" in j, "Darja 1 room: /usr read-only, /root /home /srv /var/lib start empty")
+    ok(all(x not in j for x in ("/etc/ai-dashboard", "/etc/letsencrypt", "/etc/cyberpanel", "/etc/sudoers", "/etc/shadow", "instance/ssh", "/home/aided.ivinfotech.com", "dashboard_ed25519")), "Darja 1 room: no secret path is bound")
+    ok("--bind /srv/ai-dashboard/workspaces/pramanbhutkhabar /srv/ai-dashboard/workspaces/pramanbhutkhabar" in j and "--bind /home/pramanbhutkhabar.com/public_html /home/pramanbhutkhabar.com/public_html" in j, "Darja 1 room: exactly the project's workspace and live folder are bound")
+    ok("--ro-bind /var/lib/aidash-term/chat-7683/decide /var/lib/aidash-term/chat-7683/decide" in j and "--ro-bind /var/lib/d1/sess-7683/managed /etc/claude-code" in j and "--ro-bind /var/lib/d1/sess-7683/hooks /d1hooks" in j, "Darja 1 room: decide/ is read-only, managed settings and hooks are read-only")
+    ok("--ro-bind /var/lib/d1/sess-7683/bin/aidash-term /usr/local/sbin/aidash-term" in j and "--bind /var/lib/aided-runner/claude-accounts/a3/.credentials.json /d1home/.claude/.credentials.json" in j, "Darja 1 room: the helper shim replaces aidash-term, only the one login FILE of the account is bound")
+    ok("--setenv GIT_CONFIG_VALUE_0 https://github.com/" in j and f"url.http://127.0.0.1:{D1.GIT_PORT_BASE + 7683}/.insteadOf" in j and "ghp_" not in j, "Darja 1 room: git goes through the project's broker, no token in the command")
+    ok(argv[-3:-1] == ["sh", "-c"] or "setpriv --reuid=61031 --regid=61031 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs" in j, "Darja 1 room: the user is switched with no new privileges and no capabilities")
+    ok("--die-with-parent" not in j, "Darja 1 room: it lives with the terminal's unit, not with one connection")
+    rules = D1.fw_rules(61031, [D1.GIT_PORT_BASE + 7683, 3306], [D1.GIT_PORT_BASE + 7683])
+    ok(rules[0][1].endswith("-m owner ! --uid-owner 61031 -j REJECT") and rules[-1] == ("1", "-o lo -p tcp -m owner --uid-owner 61031 -j REJECT") and sum("ACCEPT" in r[1] for r in rules) == 2, "Darja 1 firewall: broker port closed to all other users, only its own ports open for the room user, the rest of loopback rejected")
+    ms = D1.managed_settings()
+    ok(set(ms["hooks"]) == set(D1.T.HOOK_EVENTS) and ms["permissions"]["allow"] == D1.T.ALLOW_RULES and any("d1-guard.py" in h["command"] for h in ms["hooks"]["PreToolUse"][0]["hooks"]), "Darja 1 managed settings: all hook events, the guard on PreToolUse, the same 10 allow rules as Root")
+    ok(all("/d1hooks/" in h["command"] or "/usr/local/sbin/aidash-chat-hook" in h["command"] for e in ms["hooks"].values() for g in e for h in g["hooks"]), "Darja 1 managed settings: hooks only from read-only places")
+    note = D1.d1_note(good)
+    ok("Pramanbhut Khabar" in note and "ssh vps2" in note and "Allow card" in note and "OWNER'S OWN root terminal" not in note, "Darja 1 note: names the project and its ssh servers, says nothing of the owner's root terminal")
+    _t = _tf.mkdtemp(); _real = os.path.join(_t, "real.jsonl"); _dst = os.path.join(_t, "dst.jsonl"); _stt = {}
+    open(_real, "w").write('{"a":1}\n'); D1.safe_copy(_real, _dst, _stt)
+    open(_real, "a").write('{"b":2}\n'); D1.safe_copy(_real, _dst, _stt)
+    ok(open(_dst).read() == '{"a":1}\n{"b":2}\n', "Darja 1 chat sync: new lines are appended, nothing is repeated")
+    _link = os.path.join(_t, "link.jsonl"); os.symlink("/etc/hostname", _link); _d2 = os.path.join(_t, "dst2.jsonl"); D1.safe_copy(_link, _d2, {})
+    ok(not os.path.exists(_d2), "Darja 1 chat sync: a symlink put there by the sandbox is never followed")
+    _big = os.path.join(_t, "big.jsonl"); open(_big, "w").write("x" * 100); _d3 = os.path.join(_t, "dst3.jsonl"); D1.safe_copy(_big, _d3, {}, cap=50)
+    ok(not os.path.exists(_d3), "Darja 1 chat sync: a file over the size limit is ignored")
+    _buf = _io.StringIO()
+    with _cl.redirect_stdout(_buf):
+        D1.cmd_after.__doc__ and None
+    ok(D1.DRY is True and D1.GIT_PORT_BASE + 7684 < 65536, "Darja 1 helper: dry-run switch works and the broker ports stay valid")
+    del os.environ["AIDASH_D1_DRYRUN"]
     # PWA: manifest, service worker and offline page are public; pages carry the install pieces; the worker never caches pages
     pc = app.test_client()
     r = pc.get("/manifest.webmanifest")

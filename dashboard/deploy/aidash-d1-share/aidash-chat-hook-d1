@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Darja 1 variant of the chat hook (PROTOTYPE). It runs the Root hook /usr/local/sbin/aidash-chat-hook UNCHANGED, but first adds the room's own
+Claude folder (/d1home/.claude/) to the places a transcript may be read from, so the chat can show Claude's text. The Root hook file is not touched
+and the Root terminal keeps calling it directly. Usage (from the room's settings): aidash-chat-hook-d1 PORT EVENT"""
+import importlib.machinery
+import importlib.util
+import sys
+
+HOOK = "/usr/local/sbin/aidash-chat-hook"
+ROOM_ROOTS = ("/d1home/.claude/",)
+
+loader = importlib.machinery.SourceFileLoader("aidash_chat_hook", HOOK)
+spec = importlib.util.spec_from_loader("aidash_chat_hook", loader)
+mod = importlib.util.module_from_spec(spec)
+loader.exec_module(mod)                      # defines everything; main() only runs when called (the file's __main__ guard)
+mod.TRANSCRIPT_ROOTS = tuple(mod.TRANSCRIPT_ROOTS) + ROOM_ROOTS
+mod.main()

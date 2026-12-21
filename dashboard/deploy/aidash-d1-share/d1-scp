@@ -1,0 +1,3 @@
+#!/bin/sh
+# scp inside a Darja 1 room: scp starts ssh by its absolute path (/usr/bin/ssh, which has no key here), so point it at the broker's ssh shim.
+exec /usr/bin/scp -S /d1bin/ssh "$@"
