@@ -7,6 +7,7 @@ Ops (all run as root through sudo; every argument is checked):
   start  TOKEN IP ACCOUNT_CFG|- CWD SESSION_ID|- PORT SPEC_B64   open the terminal (ttyd) with Claude in the sandbox
   run    PORT                                                    inside the unit: start the sandbox + tmux once, attach
   after  PORT                                                    when the unit ends: stop helpers, take rights back, tidy
+  allow  PORT IP [IP [IP]]                                       the person's address changed: open THIS port for it (direct firewall rule, Root's `allow` never touches it)
   chatsync PORT                                                  helper unit: copy the sandbox's chat files into the root-owned chat folder, safely
 SPEC (JSON, base64): {"pid": 31, "slug": "..", "name": "Project name", "actor": "Person (Darja 1)", "repo": "owner/name" | "", "live_path": "/home/x/y" | "",
   "mysql": bool, "ssh": [{"alias","user","host","port","known_hosts"}], "hosts": ["<slug>.beta.ivinfotech.com"], "crm": {"id": "", "dir": "", "python": ""},
@@ -209,6 +210,30 @@ def fw(action, uid, ports, guarded=()):
         run("firewall-cmd", f"--direct", f"--{action}-rule", "ipv4", "filter", "OUTPUT", prio, *rule.split())
 
 
+def port_rule(addr, port):
+    """The terminal port, open for ONE address. A firewalld DIRECT rule on purpose: the Root helper's `allow` (the owner's address moved) rewrites every RICH rule
+    on every terminal port to the owner's addresses only, which would cut an employee's terminal. Direct rules are invisible to it."""
+    return ("ipv6" if addr.version == 6 else "ipv4"), ["filter", "INPUT", "0", "-p", "tcp", "--dport", str(port), "-s", str(addr), "-j", "ACCEPT"]
+
+
+def fw_port(action, addr, port):
+    fam, rule = port_rule(addr, port)
+    return run("firewall-cmd", "--direct", f"--{action}-rule", fam, *rule)
+
+
+def parse_addrs(items):
+    out = []
+    for x in items:
+        try:
+            a = ipaddress.ip_address(x)
+        except ValueError:
+            die("bad address")
+        if a.is_loopback or a.is_unspecified or a.is_multicast:
+            die("bad address")
+        out.append(a)
+    return out
+
+
 # ------------------------------------------------------------------------------------------------------------------------------ notes / env
 def d1_note(S):
     ssh = ", ".join(f"`ssh {e['alias']}` ({e['user']}@{e['host']})" for e in S["ssh"]) or "none"
@@ -347,7 +372,7 @@ def cmd_start(a):
     home, sd = os.path.join(D1, "home", name), sess(port)
     cred = os.path.join(cfg, ".credentials.json")
     st = {"port": port, "cwd": cwd, "cfg": cfg_arg, "cfg_dir": cfg, "cred": cred if os.path.exists(cred) or DRY else "", "user": name, "uid": uid, "home": home, "slug": S["slug"],
-          "spec": S, "started": int(time.time()), "ip": ip}
+          "spec": S, "started": int(time.time()), "ip": ip, "ips": [str(addr)]}
     try:
         for d, m, u in ((D1, 0o711, 0), (os.path.join(D1, "home"), 0o711, 0), (home, 0o700, uid), (os.path.join(home, ".claude"), 0o700, uid), (sd, 0o755, 0),
                         (os.path.join(sd, "chat"), 0o755, uid), (os.path.join(sd, "run"), 0o755, uid), (os.path.join(sd, "managed"), 0o755, 0),
@@ -389,7 +414,7 @@ def cmd_start(a):
         if S["crm"]["dir"]:
             hb += ["--crm-id", S["crm"]["id"], "--crm-dir", S["crm"]["dir"], "--crm-python", S["crm"]["python"]]
         run("systemd-run", f"--unit={unit('helper')}", "--collect", "--quiet", *hb, check=True)
-        r = run("firewall-cmd", f"--add-rich-rule={T.rich_rule(addr, port)}", f"--timeout={T.MAX_SECONDS}")
+        r = fw_port("add", addr, port)
         if r.returncode != 0:
             die("could not open the firewall for your address: " + (r.stdout or "").strip()[:200])
         path = os.path.dirname(os.path.realpath(sys.executable)) + ":/usr/local/bin:/usr/bin:/bin"
@@ -460,6 +485,11 @@ def cleanup(port, st):
         os.unlink(T.tmux_sock(port))
     except OSError:
         pass
+    for x in st.get("ips", []):
+        try:
+            fw_port("remove", ipaddress.ip_address(x), port)
+        except ValueError:
+            pass
     fw("remove", uid, ([GIT_PORT_BASE + port] if S["repo"] else []) + ([3306] if S["mysql"] else []), [GIT_PORT_BASE + port] if S["repo"] else [])
     if S["live_path"]:
         run("sh", "-c", f"find {shlex.quote(S['live_path'])} -xdev -user {uid} -exec chown --reference={shlex.quote(S['live_path'])} {{}} +")
@@ -469,6 +499,28 @@ def cleanup(port, st):
     revoke(st["cwd"], uid)
     if st.get("cred"):
         revoke(st["cred"], uid, recursive=False)
+
+
+def cmd_allow(a):
+    """allow PORT IP [IP [IP]]: this terminal's port is open for these addresses (the person's newest 3) and no others. Only THIS Darja 1 terminal is touched."""
+    if not 2 <= len(a) <= 4:
+        die("allow PORT IP [IP [IP]]")
+    port = T.check_port(a[0])
+    st = load_state(port)
+    if not T.unit_active(port):
+        die("that terminal is not open")
+    new = parse_addrs(a[1:])
+    keep = {str(x) for x in new}
+    for x in st.get("ips", []):
+        if x not in keep:
+            fw_port("remove", ipaddress.ip_address(x), port)
+    for addr in new:
+        r = fw_port("add", addr, port)
+        if r.returncode != 0 and "ALREADY_ENABLED" not in (r.stdout or ""):
+            die("could not open the firewall for your address: " + (r.stdout or "").strip()[:200])
+    st["ips"] = [str(x) for x in new]
+    write_file(spec_file(port), json.dumps(st), 0o600)
+    print("allowed")
 
 
 def cmd_after(a):
@@ -548,7 +600,7 @@ def main():
         die("run as root (through sudo)")
     if len(sys.argv) < 2:
         die(__doc__.splitlines()[0])
-    fn = {"start": cmd_start, "run": cmd_run, "after": cmd_after, "chatsync": cmd_chatsync}.get(sys.argv[1])
+    fn = {"start": cmd_start, "run": cmd_run, "after": cmd_after, "allow": cmd_allow, "chatsync": cmd_chatsync}.get(sys.argv[1])
     if fn is None:
         die("unknown command")
     fn(sys.argv[2:])

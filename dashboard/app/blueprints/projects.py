@@ -100,6 +100,13 @@ def detail(project_id):
         term = {"s": ts, "src": terminal.url(ts, request.host) if ts else "",
                 "cur": db.session.get(ClaudeAccount, ts["account_id"]) if ts and ts.get("account_id") else None,
                 "accounts": cc_logins.accounts(), "port": terminal.PORT}
+    elif __import__("app.terminal_d1", fromlist=["x"]).may_use(current_user, p):        # a Darja 1 developer on an assigned project: the same terminal panel
+        from app import cc_logins, terminal
+        from app.models import ClaudeAccount
+        ts = terminal.open_for(p.id)
+        term = {"s": ts, "src": terminal.url(ts, request.host) if ts else "",
+                "cur": db.session.get(ClaudeAccount, ts["account_id"]) if ts and ts.get("account_id") else None,
+                "accounts": cc_logins.accounts(), "port": terminal.PORT}
     return render_template("projects/detail.html", page="projects", crumb=p.name, title=p.name, p=p, r=r, term=term, recent_activity=recent_activity,
                            text_off=__import__("app.monitor", fromlist=["x"]).text_watch_off(p),
                            hide_old=old_flow_hidden(p),

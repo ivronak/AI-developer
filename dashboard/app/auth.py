@@ -44,6 +44,24 @@ def owner_required(view):
     return wrapper
 
 
+def terminal_access_required(view):
+    """The Claude terminal + chat routes (they all take <project_id>). The owner always passes (Root, exactly as before). A developer passes only for a project
+    assigned to them AND only when their Claude level is Darja 1 (the sandbox). Everybody else: 403 (404 for a project they cannot see)."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if not current_user.is_authenticated:
+            return login_manager.unauthorized()
+        if not current_user.is_owner:
+            from app import terminal_d1
+            p = db.session.get(Project, kwargs.get("project_id"))
+            if p is None or not can_see_project(current_user, p.id):
+                abort(404)
+            if not terminal_d1.may_use(current_user, p):
+                abort(403)
+        return view(*args, **kwargs)
+    return wrapper
+
+
 # ---------- projects a person may see ----------
 def visible_projects_query(user):
     """Owner: every project. Developer: only projects assigned to them (and not expired)."""

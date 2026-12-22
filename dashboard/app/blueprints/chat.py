@@ -6,7 +6,7 @@ from flask import Blueprint, jsonify, request
 from flask_login import login_required
 
 from app import chat, terminal
-from app.auth import log, owner_required, project_or_404
+from app.auth import log, project_or_404, terminal_access_required
 from app.extensions import db
 
 bp = Blueprint("chat", __name__)
@@ -28,7 +28,7 @@ def _session(project_id):
 
 @bp.get("/projects/<int:project_id>/chat/poll")
 @login_required
-@owner_required
+@terminal_access_required
 def poll(project_id):
     p = project_or_404(project_id)
     s = terminal.open_for(p.id)
@@ -52,7 +52,7 @@ def poll(project_id):
 
 @bp.post("/projects/<int:project_id>/chat/leave")
 @login_required
-@owner_required
+@terminal_access_required
 def leave(project_id):
     """The chat view was hidden or the page closed: stop being "open" for the permission hooks right now."""
     p = project_or_404(project_id)
@@ -71,7 +71,7 @@ def _helper(args, data=""):
 
 @bp.post("/projects/<int:project_id>/chat/send")
 @login_required
-@owner_required
+@terminal_access_required
 def send(project_id):
     p, s, feed, err = _session(project_id)
     if err:
@@ -87,7 +87,7 @@ def send(project_id):
 
 @bp.post("/projects/<int:project_id>/chat/stop")
 @login_required
-@owner_required
+@terminal_access_required
 def stop(project_id):
     p, s, feed, err = _session(project_id)
     if err:
@@ -98,7 +98,7 @@ def stop(project_id):
 
 @bp.post("/projects/<int:project_id>/chat/key")
 @login_required
-@owner_required
+@terminal_access_required
 def key(project_id):
     """Fallback for a menu the hooks do not report (first-run notice, /model confirm): press one of its numbers / Enter / Escape."""
     p, s, feed, err = _session(project_id)
@@ -115,7 +115,7 @@ def key(project_id):
 
 @bp.post("/projects/<int:project_id>/chat/choose")
 @login_required
-@owner_required
+@terminal_access_required
 def choose(project_id):
     """Pick an entry of an un-numbered menu on Claude's screen: Up / Down presses from the highlighted line, then Enter."""
     p, s, feed, err = _session(project_id)
@@ -138,7 +138,7 @@ def choose(project_id):
 
 @bp.post("/projects/<int:project_id>/chat/answer")
 @login_required
-@owner_required
+@terminal_access_required
 def answer(project_id):
     """Allow / deny a permission request, or answer a question, that Claude's hook is waiting on."""
     p, s, feed, err = _session(project_id)
@@ -168,7 +168,7 @@ def answer(project_id):
 
 @bp.post("/projects/<int:project_id>/chat/meta")
 @login_required
-@owner_required
+@terminal_access_required
 def meta(project_id):
     """Model / effort / permission mode of the running Claude, changed the way the owner would: /model, /effort, shift+tab."""
     p, s, feed, err = _session(project_id)

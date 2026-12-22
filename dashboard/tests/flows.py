@@ -3317,6 +3317,119 @@ with app.app_context():
         D1.cmd_after.__doc__ and None
     ok(D1.DRY is True and D1.GIT_PORT_BASE + 7684 < 65536, "Darja 1 helper: dry-run switch works and the broker ports stay valid")
     del os.environ["AIDASH_D1_DRYRUN"]
+    # ---------- DARJA 1 on the dashboard side (app/terminal_d1.py): a developer's sandbox terminal. The owner's Root path must stay exactly as it was ----------
+    from app import terminal_d1 as d1m
+    from app.models import ProjectMember
+    from app.models.server import Server
+    from app.models import Environment as _Env
+    _fw = D1.port_rule(D1.ipaddress.ip_address("203.0.113.7"), 7683)
+    ok(_fw == ("ipv4", ["filter", "INPUT", "0", "-p", "tcp", "--dport", "7683", "-s", "203.0.113.7", "-j", "ACCEPT"]) and D1.port_rule(D1.ipaddress.ip_address("2001:db8::1"), 7683)[0] == "ipv6",
+       "Darja 1: a terminal port is opened with a firewalld DIRECT rule per address (Root's allow rewrites rich rules on every port and would cut the employee)")
+    ok("--add-rich-rule" not in _d1_src and "rich_rule(" not in _d1_src.replace("def rich_rule", ""), "Darja 1 helper: it never uses rich rules for its terminal port")
+    ok("def cmd_allow" in _d1_src, "Darja 1 helper: it has its own `allow PORT IP...` that touches one port only")
+    _sud = open(os.path.join(_dep, "aidash-d1.sudoers")).read()
+    ok(_sud.count("NOPASSWD") == 1 and "aidash-d1 stop" not in _sud and "ALL=(root) NOPASSWD: /usr/local/sbin/aidash-d1 start *, /usr/local/sbin/aidash-d1 allow *" in _sud,
+       "Darja 1 sudoers: the dashboard user may run only `aidash-d1 start` and `allow`")
+    # --- the spec the dashboard builds from a project
+    _live_srv = Server(name="IV Live VPS", host="198.51.100.10", port=22, ssh_user="root", host_key="x")
+    _vps2 = Server(name="VPS 2", host="198.51.100.20", port=22, ssh_user="root", host_key="[198.51.100.20]:22 ssh-ed25519 AAAA")
+    _nokey = Server(name="Fresh box", host="198.51.100.30", port=22, ssh_user="root", host_key="")
+    db.session.add_all([_live_srv, _vps2, _nokey]); db.session.flush()
+    d1p = Project(name="D1 Spec", slug="d1-spec", client_name="T", tech_stack=[], host_type="vps", github_repo="acme/d1-spec")
+    db.session.add(d1p); db.session.flush()
+    db.session.add_all([_Env(project_id=d1p.id, kind="live", url="https://d1spec.example.com", branch="main", server_id=_live_srv.id, deploy_path="/home/d1spec.example.com/public_html", db_name="d1spec_db"),
+                        _Env(project_id=d1p.id, kind="beta", url="https://d1-spec.beta2.ivinfotech.com", branch="beta", server_id=_vps2.id, deploy_path="/home/x/app")])
+    d1dev = User.query.filter_by(email="dev@demo.test").one()
+    db.session.add(ProjectMember(user_id=d1dev.id, project_id=d1p.id)); db.session.commit()
+    d1m._local.update(at=time.time() + 3600, ips={"198.51.100.10"})
+    sp = d1m.build_spec(d1p, d1dev)
+    ok(sp["pid"] == d1p.id and sp["slug"] == "d1-spec" and sp["repo"] == "acme/d1-spec" and sp["live_path"] == "/home/d1spec.example.com/public_html" and sp["mysql"] is True,
+       "Darja 1 spec: project, repo, live folder (on THIS server) and its database come from the project's own data")
+    ok(sp["actor"].endswith("(Darja 1)") and d1dev.name.split()[0] in sp["actor"], "Darja 1 spec: the actor names the person and the level")
+    ok([e["host"] for e in sp["ssh"]] == ["198.51.100.20"] and sp["ssh"][0]["alias"] == "vps-2" and "known_hosts_" in sp["ssh"][0]["known_hosts"], "Darja 1 spec: other servers of the project are ssh targets, THIS server never, one without a pinned key is left out")
+    ok(sorted(sp["servers"]) == ["198.51.100.10", "198.51.100.20"], "Darja 1 spec: the CRM helper's server list = the project's own servers (this one included)")
+    ok(sp["hosts"] and sp["hosts"][0].endswith(".ivinfotech.com") and sp["crm"]["dir"].startswith("/home/crm.") and sp["crm"]["id"] == "", "Darja 1 spec: the project's own preview address and the CRM place; no CRM link yet")
+    _chk = json.loads(json.dumps(sp))
+    for e in _chk["ssh"]:
+        e["known_hosts"] = "/home/aided.ivinfotech.com/app/instance/ssh/known_hosts_" + e["known_hosts"].rsplit("_", 1)[1]
+    ok(D1.parse_spec(_b64.b64encode(json.dumps(_chk).encode()).decode())["slug"] == "d1-spec", "Darja 1 spec: the root helper's own validator accepts what the dashboard builds")
+    from app import crm_backups as _crmb
+    _crmb.set_link(d1p.id, "p_abc123")
+    ok(d1m.build_spec(d1p, d1dev)["crm"]["id"] == "p_abc123", "Darja 1 spec: a linked CRM project is passed on")
+    _crmb.set_link(d1p.id, None); db.session.commit()
+    _linkf = os.path.join(TMP, "crmlink-{slug}.json"); keep_link = d1m.LINK_TMPL; d1m.LINK_TMPL = _linkf
+    json.dump({"crm_id": "p_zz99aa"}, open(_linkf.format(slug="d1-spec"), "w"))
+    ok(d1m.sync_crm_link(d1p) is True and _crmb.crm_id_for(d1p.id) == "p_zz99aa", "Darja 1: a CRM project the sandbox added becomes the project's CRM link")
+    json.dump({"crm_id": "p_other1"}, open(_linkf.format(slug="d1-spec"), "w"))
+    ok(d1m.sync_crm_link(d1p) is False and _crmb.crm_id_for(d1p.id) == "p_zz99aa", "Darja 1: an existing link is never replaced")
+    json.dump({"crm_id": "../../x"}, open(_linkf.format(slug="d1-spec"), "w")); _crmb.set_link(d1p.id, None)
+    ok(d1m.sync_crm_link(d1p) is False and _crmb.crm_id_for(d1p.id) is None, "Darja 1: a wrong CRM id in the link file is ignored")
+    d1m.LINK_TMPL = keep_link; db.session.commit()
+    # --- who may open a terminal
+    keep_d = (term_mod.run_helper, term_mod.unit_active, term_mod.LAST_TMPL, d1m.run_d1)
+    d1_live, d1_calls, root_calls = set(), [], []
+    def _root_helper(*args):
+        root_calls.append(args)
+        if args[0] == "stop":
+            d1_live.discard(int(args[1]))
+        return 0, "ok"
+    def _d1_helper(*args, timeout=120):
+        d1_calls.append(args)
+        if args[0] == "start":
+            d1_live.add(int(args[6]))
+        return 0, "started"
+    term_mod.run_helper, term_mod.unit_active, d1m.run_d1 = _root_helper, (lambda port=7681: port in d1_live), _d1_helper
+    term_mod.LAST_TMPL = os.path.join(TMP, "term-last-{slug}.json")
+    term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
+    ok(dv.get(f"/projects/{d1p.id}/chat/poll").status_code == 200, "Darja 1: an assigned developer reaches the project's chat")
+    ok(dv.get("/projects/1/chat/poll").status_code == 404 and dv.post("/projects/1/terminal/start").status_code == 404, "Darja 1: a project that is not assigned stays 404 (chat and terminal)")
+    d1dev.claude_level = "root"; db.session.commit()
+    ok(dv.get(f"/projects/{d1p.id}/chat/poll").status_code == 403 and dv.post(f"/projects/{d1p.id}/terminal/start").status_code == 403 and dv.post(f"/projects/{d1p.id}/chat/send", data={"text": "x"}).status_code == 403,
+       "a developer set to Root gets no terminal and no chat (Root stays the owner's only for now)")
+    ok(b'id="tstart-form"' not in dv.get(f"/projects/{d1p.id}").data, "a developer set to Root sees no terminal panel")
+    d1dev.claude_level = "darja1"; db.session.commit()
+    pg = dv.get(f"/projects/{d1p.id}").data
+    ok(b'data-panel="chat" data-idle="1"' in pg and b'id="tstart-form"' in pg, "Darja 1: the developer's project page has the terminal panel")
+    dv.post(f"/projects/{d1p.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.50"})
+    rec = term_mod.open_for(d1p.id)
+    ok(rec is not None and rec["user_id"] == d1dev.id and rec.get("own_session") is True and len(rec["token"]) == 48, "Darja 1: the terminal opens and the record says it keeps its own history")
+    ok(len(d1_calls) == 1 and d1_calls[0][0] == "start" and d1_calls[0][2] == "203.0.113.50" and d1_calls[0][5] == "-" and not any(a_[0] == "start" for a_ in root_calls),
+       "Darja 1: the sandbox helper was asked (the employee's address, no old session id) and the Root helper was NOT")
+    _sent = json.loads(_b64.b64decode(d1_calls[0][-1]))
+    ok(_sent["pid"] == d1p.id and _sent["repo"] == "acme/d1-spec" and d1_calls[0][4].endswith("/d1-spec"), "Darja 1: the spec and folder sent are this project's own")
+    ok(ActivityLog.query.filter(ActivityLog.action == "Claude terminal opened", ActivityLog.details.like("Darja 1 sandbox%")).count() == 1, "Darja 1: opening is logged, as a sandbox terminal")
+    dv.post(f"/projects/{d1p.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.50"})
+    ok(len(d1_calls) == 1, "Darja 1: a second start on the same project does not start another")
+    d1_calls.clear(); root_calls.clear()
+    dv.post(f"/projects/{d1p.id}/terminal/ping", environ_overrides={"REMOTE_ADDR": "203.0.113.51"})
+    ok(len(d1_calls) == 1 and d1_calls[0][0] == "allow" and d1_calls[0][1] == str(rec["port"]) and d1_calls[0][2:] == ("203.0.113.51", "203.0.113.50") and not root_calls,
+       "Darja 1: a new address is let in with `aidash-d1 allow <this port>` only, never the Root `allow` (it would move every terminal)")
+    ok(dv.post(f"/projects/{d1p.id}/terminal/upload", data={}).status_code == 400, "Darja 1: file upload is not offered yet")
+    root_calls.clear()
+    dv.post(f"/projects/{d1p.id}/terminal/stop")
+    ok(root_calls and root_calls[0][0] == "stop" and term_mod.open_for(d1p.id) is None, "Darja 1: closing goes through the Root `stop` (its unit's end-hook cleans the sandbox) and forgets the record")
+    ok(ActivityLog.query.filter(ActivityLog.action == "Claude terminal closed", ActivityLog.details.like("Darja 1 sandbox%")).count() == 1, "Darja 1: closing is logged")
+    # --- a sandbox terminal never changes the project's Root session id; a Root terminal still does
+    json.dump({"cwd": str(ws_mod.root_for(d1p)), "sid": "11111111-2222-3333-4444-555555555555", "at": int(time.time()) + 5}, open(term_mod.LAST_TMPL.format(slug="d1-spec"), "w"))
+    d1p.cc_session_id = None; db.session.commit()
+    term_mod.finish({"project_id": d1p.id, "token": "t", "at": time.time() - 10, "own_session": True}); db.session.refresh(d1p)
+    ok(d1p.cc_session_id is None, "Darja 1: the sandbox's session id is NOT taken over (it would break the owner's Root resume)")
+    term_mod.finish({"project_id": d1p.id, "token": "t", "at": time.time() - 10}); db.session.refresh(d1p)
+    ok(d1p.cc_session_id == "11111111-2222-3333-4444-555555555555", "Root regression: a Root terminal still hands its session id on")
+    # --- the owner's path is unchanged
+    d1_calls.clear(); root_calls.clear(); term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
+    c.post(f"/projects/{d1p.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.9"})
+    orec = term_mod.open_for(d1p.id)
+    ok(orec is not None and "own_session" not in orec and root_calls and root_calls[0][0] == "start" and not d1_calls, "Root regression: the owner's start still goes through the Root helper only, with the old record")
+    c.post(f"/projects/{d1p.id}/terminal/ping", environ_overrides={"REMOTE_ADDR": "203.0.113.10"})
+    ok(any(a_[0] == "allow" for a_ in root_calls) and not d1_calls, "Root regression: the owner's address change still uses the Root `allow`")
+    c.post(f"/projects/{d1p.id}/terminal/stop")
+    ok(term_mod.open_for(d1p.id) is None and not d1_calls, "Root regression: the owner's stop still works and never touches the sandbox helper")
+    ok(c.get(f"/projects/{d1p.id}/chat/poll").status_code == 200 and c.post(f"/projects/{d1p.id}/terminal/upload", data={}).status_code == 400, "Root regression: the owner's chat and upload routes answer as before")
+    _tsrc = open(os.path.join(os.path.dirname(_dep), "app", "terminal.py")).read()
+    ok("terminal_d1" not in _tsrc and "darja" not in _tsrc.lower() and "terminal_d1" not in _term_src, "Root regression: app/terminal.py and the Root helper do not know the sandbox module")
+    term_mod.run_helper, term_mod.unit_active, term_mod.LAST_TMPL, d1m.run_d1 = keep_d
+    term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
     # PWA: manifest, service worker and offline page are public; pages carry the install pieces; the worker never caches pages
     pc = app.test_client()
     r = pc.get("/manifest.webmanifest")

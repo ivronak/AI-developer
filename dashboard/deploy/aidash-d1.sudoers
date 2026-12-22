@@ -1,0 +1,3 @@
+# Darja 1 terminals (an employee's Claude in a sandbox, docs/discuss.md section 9): the dashboard user may run ONLY these two helper commands as root.
+# Closing a terminal goes through the Root helper's `stop` (already allowed in /etc/sudoers.d/aidash-term); chat-* too. The helper checks every argument again.
+aided5498 ALL=(root) NOPASSWD: /usr/local/sbin/aidash-d1 start *, /usr/local/sbin/aidash-d1 allow *
