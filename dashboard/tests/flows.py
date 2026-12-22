@@ -3287,7 +3287,7 @@ with app.app_context():
         ok(why in _bad(**kw), f"Darja 1 spec: a bad {why} is refused")
     ok("bad live path" in _bad(live_path="/home/aided.ivinfotech.com/app/instance") and "bad live path" in _bad(live_path="/home/site.com/a//b") and "bad live path" in _bad(live_path="/home/site.com/./x"), "Darja 1 spec: '..', '.', empty parts and the dashboard's own site are refused as a live path")
     st = {"cwd": "/srv/ai-dashboard/workspaces/pramanbhutkhabar", "user": "d1p31", "uid": 61031, "home": "/var/lib/d1/home/d1p31", "cred": "/var/lib/aided-runner/claude-accounts/a3/.credentials.json",
-          "pdir": "/var/lib/aided-runner/.claude/projects/-srv-ai-dashboard-workspaces-pramanbhutkhabar", "upl": "/srv/ai-dashboard/workspaces/.shots/terminal-d1/pramanbhutkhabar"}
+          "pdir": "/var/lib/aided-runner/.claude/projects/-srv-ai-dashboard-workspaces-pramanbhutkhabar", "upl": "/srv/ai-dashboard/workspaces/.shots/terminal"}
     argv = D1.room_argv(7683, good, st, "echo inner")
     j = " ".join(argv)
     ok("--ro-bind /usr /usr" in j and "--tmpfs /root" in j and "--tmpfs /home" in j and "--tmpfs /srv" in j and "--tmpfs /var/lib" in j, "Darja 1 room: /usr read-only, /root /home /srv /var/lib start empty")
@@ -3295,9 +3295,9 @@ with app.app_context():
     ok("--bind /srv/ai-dashboard/workspaces/pramanbhutkhabar /srv/ai-dashboard/workspaces/pramanbhutkhabar" in j and "--bind /home/pramanbhutkhabar.com/public_html /home/pramanbhutkhabar.com/public_html" in j, "Darja 1 room: exactly the project's workspace and live folder are bound")
     ok("--ro-bind /var/lib/aidash-term/chat-7683/decide /var/lib/aidash-term/chat-7683/decide" in j and "--ro-bind /var/lib/d1/sess-7683/managed /etc/claude-code" in j and "--ro-bind /var/lib/d1/sess-7683/hooks /d1hooks" in j, "Darja 1 room: decide/ is read-only, managed settings and hooks are read-only")
     ok("--bind /var/lib/aided-runner/.claude/projects/-srv-ai-dashboard-workspaces-pramanbhutkhabar /d1home/.claude/projects/-srv-ai-dashboard-workspaces-pramanbhutkhabar" in j
-       and "--ro-bind /srv/ai-dashboard/workspaces/.shots/terminal-d1/pramanbhutkhabar /srv/ai-dashboard/workspaces/.shots/terminal-d1/pramanbhutkhabar" in j
+       and "--ro-bind /srv/ai-dashboard/workspaces/.shots/terminal /srv/ai-dashboard/workspaces/.shots/terminal" in j
        and "/var/lib/aided-runner/.claude/projects " not in j and "--bind /var/lib/aided-runner/.claude " not in j,
-       "Darja 1 room: ONE shared session folder (this project's only) and this project's upload folder (read-only) are bound, not all sessions")
+       "Darja 1 room: ONE shared session folder (this project's only) and the upload folder (read-only, the same one Root uses) are bound, not all sessions")
     ok("--ro-bind /var/lib/d1/sess-7683/bin/aidash-term /usr/local/sbin/aidash-term" in j and "--bind /var/lib/aided-runner/claude-accounts/a3/.credentials.json /d1home/.claude/.credentials.json" in j, "Darja 1 room: the helper shim replaces aidash-term, only the one login FILE of the account is bound")
     ok("--setenv GIT_CONFIG_VALUE_0 https://github.com/" in j and f"url.http://127.0.0.1:{D1.GIT_PORT_BASE + 7683}/.insteadOf" in j and "ghp_" not in j, "Darja 1 room: git goes through the project's broker, no token in the command")
     ok(argv[-3:-1] == ["sh", "-c"] or "setpriv --reuid=61031 --regid=61031 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs" in j, "Darja 1 room: the user is switched with no new privileges and no capabilities")
@@ -3428,14 +3428,14 @@ with app.app_context():
     dv.post(f"/projects/{d1p.id}/terminal/ping", environ_overrides={"REMOTE_ADDR": "203.0.113.51"})
     ok(len(d1_calls) == 1 and d1_calls[0][0] == "allow" and d1_calls[0][1] == str(rec["port"]) and d1_calls[0][2:] == ("203.0.113.51", "203.0.113.50") and not root_calls,
        "Darja 1: a new address is let in with `aidash-d1 allow <this port>` only, never the Root `allow` (it would move every terminal)")
-    # file upload: into the sandbox's own folder, whoever sends it; the Root folder is used when the terminal is not a sandbox
+    # file upload: exactly the Root code and folder (owner, 2026-12-22); the sandbox sees that folder read-only
     import io as _uio
     up1 = dv.post(f"/projects/{d1p.id}/terminal/upload", data={"file": (_uio.BytesIO(b"PNG"), "../shot one.png")}, content_type="multipart/form-data")
     pth = (up1.get_json() or {}).get("path", "")
-    ok(up1.status_code == 200 and "/.shots/terminal-d1/d1-spec/" in pth and ".." not in pth.split("/.shots/")[-1] and os.path.isfile(pth) and open(pth, "rb").read() == b"PNG",
-       "Darja 1: a file sent from the page lands in this project's own upload folder (cleaned name)")
+    ok(up1.status_code == 200 and "/.shots/terminal/" in pth and "terminal-d1" not in pth and ".." not in pth.split("/.shots/")[-1] and os.path.isfile(pth) and open(pth, "rb").read() == b"PNG",
+       "Darja 1: a file sent from the page lands in the same upload folder as the owner's (cleaned name)")
     up2 = c.post(f"/projects/{d1p.id}/terminal/upload", data={"file": (_uio.BytesIO(b"X"), "owner.png")}, content_type="multipart/form-data")
-    ok("/.shots/terminal-d1/d1-spec/" in (up2.get_json() or {}).get("path", ""), "Darja 1: the owner's upload to a sandbox terminal also goes to the sandbox's folder (its Claude can read it)")
+    ok("/.shots/terminal/" in (up2.get_json() or {}).get("path", ""), "Darja 1: the owner's upload to a sandbox terminal goes to the same folder")
     ok(dv.post(f"/projects/{d1p.id}/terminal/upload", data={}).status_code == 400, "Darja 1: an upload without a file is refused")
     root_calls.clear()
     dv.post(f"/projects/{d1p.id}/terminal/stop")
@@ -3453,7 +3453,8 @@ with app.app_context():
     c.post(f"/projects/{d1p.id}/terminal/ping", environ_overrides={"REMOTE_ADDR": "203.0.113.10"})
     ok(any(a_[0] == "allow" for a_ in root_calls) and not d1_calls, "Root regression: the owner's address change still uses the Root `allow`")
     up3 = c.post(f"/projects/{d1p.id}/terminal/upload", data={"file": (_uio.BytesIO(b"R"), "r.png")}, content_type="multipart/form-data")
-    ok("/.shots/terminal/" in (up3.get_json() or {}).get("path", "") and "terminal-d1" not in (up3.get_json() or {}).get("path", ""), "Root regression: the owner's upload to a Root terminal still lands in the Root upload folder")
+    ok("/.shots/terminal/" in (up3.get_json() or {}).get("path", ""), "Root regression: the owner's upload to a Root terminal still lands in the Root upload folder")
+    ok("terminal_d1" not in open(os.path.join(os.path.dirname(_dep), "app", "blueprints", "terminal.py")).read().split("def upload")[1].split("@bp.post")[0], "Darja 1: the upload route has no sandbox branch at all (same code for everybody)")
     c.post(f"/projects/{d1p.id}/terminal/stop")
     ok(term_mod.open_for(d1p.id) is None and not d1_calls, "Root regression: the owner's stop still works and never touches the sandbox helper")
     ok(c.get(f"/projects/{d1p.id}/chat/poll").status_code == 200 and c.post(f"/projects/{d1p.id}/terminal/upload", data={}).status_code == 400, "Root regression: the owner's chat and upload routes answer as before")

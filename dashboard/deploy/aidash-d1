@@ -126,9 +126,9 @@ def shared_base():
     return os.path.dirname(projects_root())
 
 
-def upload_dir(slug):
-    """Files a person sends to Claude from the dashboard when the terminal is a sandbox (the Root upload folder is outside the room)."""
-    return os.path.join(T.WORK_ROOT, ".shots", "terminal-d1", slug)
+def upload_dir():
+    """The folder the dashboard's upload button fills for EVERY terminal (owner, 2026-12-22: the same folder as the Root terminal uses). The room sees it read-only."""
+    return os.path.join(T.WORK_ROOT, ".shots", "terminal")
 
 
 def user_name(pid):
@@ -418,11 +418,11 @@ def cmd_start(a):
         for src, dst in (("d1-ssh", "ssh"), ("d1-scp", "scp"), ("d1-sftp", "sftp"), ("d1-helper", "crm"), ("d1-helper", "aidash-term")):
             run("install", "-m", "755", "-o", "root", "-g", "root", os.path.join(SHARE, src), os.path.join(sd, "bin", dst))
         write_file(spec_file(port), json.dumps(st), 0o600)         # before any helper unit starts: they read it
-        pdir, upl = shared_pdir(cwd), upload_dir(S["slug"])
+        pdir, upl = shared_pdir(cwd), upload_dir()
         if not os.path.isdir(pdir) and not DRY:
             mkdir(pdir, 0o700, 0)                                    # the session folder of this project (root's, like Root's own)
         mkdir(os.path.join(home, ".claude", "projects"), 0o700, uid)
-        if not os.path.isdir(upl):
+        if not os.path.isdir(upl):                                   # normally there already (the Root upload makes it); never changed when it is
             run("install", "-d", "-m", "750", "-o", "aided5498", "-g", "aided-ws", upl, check=True)
         st["pdir"], st["upl"] = pdir, upl
         write_file(spec_file(port), json.dumps(st), 0o600)
@@ -538,7 +538,7 @@ def cleanup(port, st):
         run("chown", "-R", "--from", str(uid), "root:root", st["pdir"])
         run("setfacl", "-R", "-b", st["pdir"])                       # a root-only folder: no ACL at all again (`-x` leaves a mask behind)
     if st.get("upl"):
-        run("setfacl", "-R", "-b", st["upl"])
+        revoke(st["upl"], uid)                                       # shared folder: only THIS sandbox user's entry goes
     run("chown", "-R", "--from", str(uid), T.WORK_OWNER, st["cwd"])
     run("chmod", "-R", "g+rwX", st["cwd"])
     revoke(st["cwd"], uid)

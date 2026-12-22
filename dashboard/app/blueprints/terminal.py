@@ -85,10 +85,8 @@ def upload(project_id):
     f = request.files.get("file")
     if f is None or not f.filename:
         return jsonify(error="Pick a file first."), 400
-    s = terminal.open_for(p.id)
     try:
-        # a sandbox terminal gets the file in ITS upload folder (whoever sends it, the owner too); every other terminal keeps the Root folder
-        path = terminal_d1.save_upload(p, f) if s and s.get("sandbox") else terminal.save_upload(p, f)
+        path = terminal.save_upload(p, f)           # the same code and folder for every terminal (the sandbox sees that folder read-only)
     except terminal.TerminalError as e:
         return jsonify(error=str(e)), 400
     return jsonify(path=path, name=f.filename[:120])

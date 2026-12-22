@@ -284,30 +284,3 @@ def refresh_address(project_id, user, ip):
     db.session.commit()
     return True
 
-
-MAX_UPLOAD = 100 * 1024 * 1024
-
-
-def upload_dir(project):
-    from app import workspace
-    return workspace.root_for(project).parent / ".shots" / "terminal-d1" / project.slug
-
-
-def save_upload(project, fobj):
-    """Save a file for the sandbox's Claude: into this project's own upload folder (the room sees that folder read-only, nothing else of .shots).
-    Returns the full path. Same rules as the Root upload: cleaned unique name, 100 MB, stored only, never run."""
-    import os
-    from werkzeug.utils import secure_filename
-    from app.terminal import TerminalError
-    if terminal.open_for(project.id) is None:
-        raise TerminalError("Open the terminal on this project first.")
-    name = secure_filename(fobj.filename or "") or "file"
-    d = upload_dir(project)
-    d.mkdir(parents=True, exist_ok=True)
-    dest = d / f"{secrets.token_hex(3)}-{name}"[:150]
-    fobj.save(dest)
-    if dest.stat().st_size > MAX_UPLOAD:
-        dest.unlink()
-        raise TerminalError("That file is bigger than 100 MB.")
-    os.chmod(dest, 0o640)
-    return str(dest)
