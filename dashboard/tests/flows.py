@@ -3327,10 +3327,12 @@ with app.app_context():
     from app.models import ProjectMember
     from app.models.server import Server
     from app.models import Environment as _Env
-    _fw = D1.port_rule(D1.ipaddress.ip_address("203.0.113.7"), 7683)
-    ok(_fw == ("ipv4", ["filter", "INPUT", "0", "-p", "tcp", "--dport", "7683", "-s", "203.0.113.7", "-j", "ACCEPT"]) and D1.port_rule(D1.ipaddress.ip_address("2001:db8::1"), 7683)[0] == "ipv6",
-       "Darja 1: a terminal port is opened with a firewalld DIRECT rule per address (Root's allow rewrites rich rules on every port and would cut the employee)")
-    ok("--add-rich-rule" not in _d1_src and "rich_rule(" not in _d1_src.replace("def rich_rule", ""), "Darja 1 helper: it never uses rich rules for its terminal port")
+    _r4, _r6 = D1.port_rule(D1.ipaddress.ip_address("203.0.113.7"), 7683), D1.port_rule(D1.ipaddress.ip_address("2001:db8::1"), 7683)
+    ok(_r4 == 'rule family="ipv4" source address="203.0.113.7" port port="7683-7683" protocol="tcp" accept' and _r6.startswith('rule family="ipv6"'),
+       "Darja 1: a terminal port is opened with a firewalld RICH rule per address (a direct ACCEPT rule does not let traffic in: proven with a real connection)")
+    ok('port port="7683"' not in _r4 and "f'port port=\"{port}\"' in line" in _term_src.replace('f\'port port="{port}"\' in line', "f'port port=\"{port}\"' in line"),
+       "Darja 1: the rule's port is a one-port RANGE, so the text Root's `allow` / `stop` look for (port port=\"N\") never matches it (Root cannot cut the employee)")
+    ok('"--add-rich-rule' in _d1_src.replace("f\"--add-rich-rule", '"--add-rich-rule') and '"--direct", "--add-rule"' not in _d1_src, "Darja 1 helper: it never adds a direct ACCEPT rule for its terminal port")
     ok("def cmd_allow" in _d1_src and "def cmd_unpin" in _d1_src and "def sweep_pins" in _d1_src, "Darja 1 helper: it has its own `allow PORT IP...` / `unpin PORT` (one port only, also for an employee's Root terminal) and sweeps rules of ended terminals")
     ok('"--add-dir", st["upl"]' in _d1_src and "shared_pdir(cwd)" in _d1_src and "projects_root()" in _d1_src and 'os.path.join(st["home"], ".claude")' not in _d1_src.split("def cmd_run")[1].split("def cleanup")[0],
        "Darja 1 helper: the sandbox resumes the project's ONE session from the shared session folder (not a home of its own) and may read the project's upload folder")

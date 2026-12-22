@@ -236,14 +236,23 @@ def fw(action, uid, ports, guarded=()):
 
 
 def port_rule(addr, port):
-    """The terminal port, open for ONE address. A firewalld DIRECT rule on purpose: the Root helper's `allow` (the owner's address moved) rewrites every RICH rule
-    on every terminal port to the owner's addresses only, which would cut an employee's terminal. Direct rules are invisible to it."""
-    return ("ipv6" if addr.version == 6 else "ipv4"), ["filter", "INPUT", "0", "-p", "tcp", "--dport", str(port), "-s", str(addr), "-j", "ACCEPT"]
+    """The terminal port, open for ONE address, as a firewalld RICH rule in the zone (the only kind that really lets traffic in: a direct ACCEPT rule lives in
+    another nftables table and the zone still rejects afterwards - proven with a real connection 2026-12-22). The port is written as a one-port RANGE "N-N":
+    the same rule for firewalld, but a different text, so the Root helper's `allow` (it rewrites every rich rule with `port port="N"`) never removes it."""
+    family = "ipv6" if addr.version == 6 else "ipv4"
+    return f'rule family="{family}" source address="{addr}" port port="{port}-{port}" protocol="tcp" accept'
 
 
-def fw_port(action, addr, port):
-    fam, rule = port_rule(addr, port)
-    return run("firewall-cmd", "--direct", f"--{action}-rule", fam, *rule)
+def fw_port(action, addr, port, started=None):
+    """Open / close the port for one address. A new rule lasts as long as the terminal can (2 hours from `started`), like Root's."""
+    rule = port_rule(addr, port)
+    if action == "add":
+        left = T.MAX_SECONDS if not started else max(60, min(T.MAX_SECONDS, T.MAX_SECONDS - (int(time.time()) - int(started))))
+        return run("firewall-cmd", f"--add-rich-rule={rule}", f"--timeout={left}")
+    r = run("firewall-cmd", f"--remove-rich-rule={rule}")
+    fam = "ipv6" if addr.version == 6 else "ipv4"                      # the first version used a direct rule: take that one out too if it is still there
+    run("firewall-cmd", "--direct", "--remove-rule", fam, "filter", "INPUT", "0", "-p", "tcp", "--dport", str(port), "-s", str(addr), "-j", "ACCEPT")
+    return r
 
 
 def parse_addrs(items):
@@ -603,7 +612,7 @@ def cmd_allow(a):
         if x not in keep:
             fw_port("remove", ipaddress.ip_address(x), port)
     for addr in new:
-        r = fw_port("add", addr, port)
+        r = fw_port("add", addr, port, st.get("started") if is_d1 else st.get("at"))
         if r.returncode != 0 and "ALREADY_ENABLED" not in (r.stdout or ""):
             die("could not open the firewall for your address: " + (r.stdout or "").strip()[:200])
     st["ips"] = [str(x) for x in new]

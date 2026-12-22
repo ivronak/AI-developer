@@ -145,7 +145,7 @@
     <div class="tview" role="group" aria-label="Show the terminal or the chat">
       <button type="button" data-view="term" aria-pressed="true">Terminal</button><button type="button" data-view="chat" aria-pressed="false">Chat</button>
     </div>
-    <span class="who" title="Root terminal. Builds on this project are paused while it is open. The firewall is open for your address only and closes by itself after 2 hours.">Root</span>
+    {% if s and s.sandbox %}<span class="who" title="Darja 1 terminal: this project's folders only. Builds on this project are paused while it is open. The firewall is open for your address only and closes by itself after 2 hours.">Darja 1</span>{% else %}<span class="who" title="Root terminal. Builds on this project are paused while it is open. The firewall is open for your address only and closes by itself after 2 hours.">Root</span>{% endif %}
     <form method="post" action="{{ url_for('terminal.switch', project_id=p.id) }}" id="tswitch" class="tsw">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <select name="account" id="sw-acc" class="tsw-sel" tabindex="-1" aria-hidden="true" data-cur="{{ cur.id if cur else '' }}">{% for a in accounts %}<option value="{{ a.id }}" {% if cur and a.id == cur.id %}selected{% endif %}>{{ a.name }}</option>{% endfor %}</select>
