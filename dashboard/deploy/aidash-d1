@@ -10,7 +10,7 @@ Ops (all run as root through sudo; every argument is checked):
   allow  PORT IP [IP [IP]]                                       the person's address changed: open THIS port for it (direct firewall rule, Root's `allow` never touches it)
   unpin  PORT                                                    an employee's Root-level terminal was closed: take its address rules out
   chatsync PORT                                                  helper unit: copy the sandbox's chat files into the root-owned chat folder, safely
-SPEC (JSON, base64): {"pid": 31, "slug": "..", "name": "Project name", "actor": "Person (Darja 1)", "repo": "owner/name" | "", "live_path": "/home/x/y" | "",
+SPEC (JSON, base64): {"pid": 31, "slug": "..", "name": "Project name", "actor": "Person (Darja 1)", "repo": "owner/name" | "", "live_path": "/home/x/y" | "", "preview_path": "/home/<slug>.beta.ivinfotech.com" | "",
   "mysql": bool, "ssh": [{"alias","user","host","port","known_hosts"}], "hosts": ["<slug>.beta.ivinfotech.com"], "crm": {"id": "", "dir": "", "python": ""},
   "servers": ["ip"]}.  AIDASH_D1_DRYRUN=1 prints every external action instead of doing it."""
 import base64
@@ -94,6 +94,9 @@ def parse_spec(b64):
     hosts = s.get("hosts") or []
     if not isinstance(hosts, list) or len(hosts) > 4 or not all(isinstance(h, str) and HOST_RE.match(h) for h in hosts):
         die("bad hosts")
+    prev = s.get("preview_path") or ""
+    if prev and not (isinstance(prev, str) and re.fullmatch(r"/home/[a-z0-9][a-z0-9-]{0,40}\.beta2?\.ivinfotech\.com", prev) and prev[len("/home/"):] in hosts):
+        die("bad preview path (it must be /home/<one of the project's own preview addresses>)")
     ssh = s.get("ssh") or []
     if not isinstance(ssh, list) or len(ssh) > 4:
         die("bad ssh list")
@@ -107,7 +110,7 @@ def parse_spec(b64):
     servers = s.get("servers") or []
     if not isinstance(servers, list) or not all(isinstance(x, str) and IP_OR_HOST_RE.match(x) for x in servers):
         die("bad servers")
-    return {"pid": pid, "slug": s["slug"], "name": s["name"], "actor": s["actor"], "repo": repo, "live_path": live, "mysql": bool(s.get("mysql")),
+    return {"pid": pid, "slug": s["slug"], "name": s["name"], "actor": s["actor"], "repo": repo, "live_path": live, "preview_path": prev, "mysql": bool(s.get("mysql")),
             "ssh": ssh, "hosts": hosts, "crm": {"id": crm.get("id", ""), "dir": crm.get("dir", ""), "python": crm.get("python", "")}, "servers": servers}
 
 
@@ -127,6 +130,7 @@ def shared_base():
 
 
 NODE_LINK = "/opt/aidash-node"
+WEB_PORTS = [80, 443]            # the web server's public ports: a site on THIS machine (a screenshot of it) is reached over lo, which is otherwise closed (owner OK 2026-12-22)
 
 
 def upload_dir():
@@ -275,7 +279,7 @@ def parse_addrs(items):
 def d1_note(S):
     ssh = ", ".join(f"`ssh {e['alias']}` ({e['user']}@{e['host']})" for e in S["ssh"]) or "none"
     return (f"You are Claude in a SANDBOX of the AI Project Dashboard, working on ONE project: '{S['name']}' (folder {T.WORK_ROOT}/{S['slug']}) for {S['actor']}. "
-            "You can see only this project's workspace, its live folder (when it is on this server) and your own home. Other projects, the dashboard and other servers are not "
+            "You can see only this project's workspace, its live folder and its preview site folder (when they are on this server), Node 24 (/opt/aidash-node) and your own home. A site on this server can be opened with `aidash-shot <url>` for a screenshot. Other projects, the dashboard and other servers are not "
             "reachable on purpose: do not try to get around that. Use git normally (a push reaches this project's own GitHub repository only, no branch or tag deletes). "
             f"For this project's other servers use ssh with these names only: {ssh}. Helper commands: `python3 /usr/local/sbin/aidash-term preview|preview-clear|app-change|"
             "app-change-clear <project> ...`, `python3 /usr/local/sbin/aidash-term site-ensure <your preview address>`, and `crm show|backup-add|backup-update|backup-delete|"
@@ -327,7 +331,8 @@ def room_argv(port, S, st, inner):
             etc += ["--ro-bind", e, e]
     parents = []
     seen = set()
-    for p in [W] + ([L] if L else []) + [st["upl"], os.path.join("/d1home/.claude/projects", T.encoded(W))]:
+    P = st.get("preview") or ""
+    for p in [W] + ([L] if L else []) + ([P] if P else []) + [st["upl"], os.path.join("/d1home/.claude/projects", T.encoded(W))]:
         if p.startswith("/d1home/"):
             continue                                                # inside the home bind: bwrap makes it under a directory we own
         cur, parts = "", p.strip("/").split("/")
@@ -350,6 +355,8 @@ def room_argv(port, S, st, inner):
           "--bind", W, W, "--bind", st["pdir"], os.path.join("/d1home/.claude/projects", T.encoded(W)), "--ro-bind", st["upl"], st["upl"]]
     if L:
         a += ["--bind", L, L]
+    if P:
+        a += ["--bind", P, P]                                       # this project's own preview site folder (builds go there), nothing of other sites
     node = os.path.realpath(NODE_LINK)                              # Node 24 (the toolchain the owner's projects build with), read-only, like the Root terminal has it
     if os.path.isdir(node):
         a += ["--ro-bind", node, node, "--symlink", node, NODE_LINK]
@@ -414,10 +421,15 @@ def cmd_start(a):
             die("the project's live folder does not exist on this server (or it is a link)")
         if not DRY and count_entries(live) > MAX_ACL_ENTRIES:
             die("the live folder is too large to open for the sandbox (more than 300000 entries)")
+    prev = S["preview_path"]
+    if prev and (not os.path.isdir(prev) or os.path.realpath(prev) != prev):
+        prev = ""                                                   # not made yet (or a link): left out of the room
+    if prev and not DRY and count_entries(prev) > MAX_ACL_ENTRIES:
+        die("the preview folder is too large to open for the sandbox (more than 300000 entries)")
     name, uid = ensure_user(S["pid"])
     home, sd = os.path.join(D1, "home", name), sess(port)
     cred = os.path.join(cfg, ".credentials.json")
-    st = {"port": port, "cwd": cwd, "cfg": cfg_arg, "cfg_dir": cfg, "cred": cred if os.path.exists(cred) or DRY else "", "user": name, "uid": uid, "home": home, "slug": S["slug"],
+    st = {"port": port, "cwd": cwd, "cfg": cfg_arg, "cfg_dir": cfg, "cred": cred if os.path.exists(cred) or DRY else "", "user": name, "uid": uid, "home": home, "slug": S["slug"], "preview": prev,
           "spec": S, "started": int(time.time()), "ip": ip, "ips": [str(addr)]}
     try:
         for d, m, u in ((D1, 0o711, 0), (os.path.join(D1, "home"), 0o711, 0), (home, 0o700, uid), (os.path.join(home, ".claude"), 0o700, uid), (sd, 0o755, 0),
@@ -446,12 +458,14 @@ def cmd_start(a):
         grant(cwd, uid)
         if live:
             grant(live, uid)
+        if prev:
+            grant(prev, uid)
         if st["cred"]:
             grant(st["cred"], uid, recursive=False)
         T.prep_chat(port) if not DRY else print("DRY: prep_chat", port)
         for n in ("events.jsonl", "transcript.jsonl", "tr.lock", "ping"):
             write_file(os.path.join(sd, "chat", n), "", 0o644, uid)
-        ports = ([GIT_PORT_BASE + port] if S["repo"] else []) + ([3306] if S["mysql"] else [])
+        ports = ([GIT_PORT_BASE + port] if S["repo"] else []) + ([3306] if S["mysql"] else []) + WEB_PORTS
         fw("add", uid, ports, [GIT_PORT_BASE + port] if S["repo"] else [])
         me = os.path.abspath(sys.argv[0])
         unit = lambda kind: f"aidash-d1-{kind}-{port}"
@@ -545,10 +559,11 @@ def cleanup(port, st):
             fw_port("remove", ipaddress.ip_address(x), port)
         except ValueError:
             pass
-    fw("remove", uid, ([GIT_PORT_BASE + port] if S["repo"] else []) + ([3306] if S["mysql"] else []), [GIT_PORT_BASE + port] if S["repo"] else [])
-    if S["live_path"]:
-        run("sh", "-c", f"find {shlex.quote(S['live_path'])} -xdev -user {uid} -exec chown --reference={shlex.quote(S['live_path'])} {{}} +")
-        revoke(S["live_path"], uid)
+    fw("remove", uid, ([GIT_PORT_BASE + port] if S["repo"] else []) + ([3306] if S["mysql"] else []) + WEB_PORTS, [GIT_PORT_BASE + port] if S["repo"] else [])
+    for folder in (S["live_path"], st.get("preview")):
+        if folder:
+            run("sh", "-c", f"find {shlex.quote(folder)} -xdev -user {uid} -exec chown --reference={shlex.quote(folder)} {{}} +")
+            revoke(folder, uid)
     if st.get("pdir"):
         run("chown", "-R", "--from", str(uid), "root:root", st["pdir"])
         run("setfacl", "-R", "-b", st["pdir"])                       # a root-only folder: no ACL at all again (`-x` leaves a mask behind)

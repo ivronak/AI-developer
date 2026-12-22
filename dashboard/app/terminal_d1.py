@@ -111,8 +111,10 @@ def build_spec(project, user):
         if aliases.count(e["alias"]) > 1:
             e["alias"] = f"{e['alias']}-{i + 1}"[:30]
     host = betas.names(project)["host"]
+    import os
+    preview = f"/home/{host}" if HOST_RE.match(host or "") and os.path.isdir(f"/home/{host}") else ""     # this project's own preview site, when it is on this server
     spec = {"pid": project.id, "slug": project.slug, "name": " ".join((project.name or project.slug).split())[:120], "actor": actor,
-            "repo": project.github_repo if REPO_RE.match(project.github_repo or "") else "", "live_path": live_path, "mysql": mysql,
+            "repo": project.github_repo if REPO_RE.match(project.github_repo or "") else "", "live_path": live_path, "preview_path": preview, "mysql": mysql,
             "ssh": ssh, "hosts": [host] if HOST_RE.match(host or "") else [], "servers": servers,
             "crm": {"id": crm_backups.crm_id_for(project.id) or "", "dir": CRM_DIR, "python": CRM_PYTHON}}
     return spec

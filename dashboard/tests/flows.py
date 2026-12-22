@@ -3285,6 +3285,9 @@ with app.app_context():
                     ({"ssh": [{"alias": "x", "user": "ro ot", "host": "1.2.3.4", "port": 22, "known_hosts": "/home/aided.ivinfotech.com/app/instance/ssh/known_hosts_2"}]}, "ssh target"),
                     ({"crm": {"id": "p_../x", "dir": "", "python": ""}}, "crm"), ({"servers": ["a b"]}, "servers"), ({"name": "x\nbad"}, "project name")):
         ok(why in _bad(**kw), f"Darja 1 spec: a bad {why} is refused")
+    ok(D1.parse_spec(_spec(preview_path="/home/pramanbhutkhabar.beta2.ivinfotech.com"))["preview_path"] == "/home/pramanbhutkhabar.beta2.ivinfotech.com", "Darja 1 spec: the project's own preview site folder is accepted")
+    ok(all("bad preview path" in _bad(preview_path=x) for x in ("/home/other.beta2.ivinfotech.com", "/home/crm.ivinfotech.ca", "/home/pramanbhutkhabar.beta2.ivinfotech.com/../x", "/etc", "/home/aided.ivinfotech.com")),
+       "Darja 1 spec: a preview folder that is not '/home/<one of the project's own preview addresses>' is refused")
     ok("bad live path" in _bad(live_path="/home/aided.ivinfotech.com/app/instance") and "bad live path" in _bad(live_path="/home/site.com/a//b") and "bad live path" in _bad(live_path="/home/site.com/./x"), "Darja 1 spec: '..', '.', empty parts and the dashboard's own site are refused as a live path")
     st = {"cwd": "/srv/ai-dashboard/workspaces/pramanbhutkhabar", "user": "d1p31", "uid": 61031, "home": "/var/lib/d1/home/d1p31", "cred": "/var/lib/aided-runner/claude-accounts/a3/.credentials.json",
           "pdir": "/var/lib/aided-runner/.claude/projects/-srv-ai-dashboard-workspaces-pramanbhutkhabar", "upl": "/srv/ai-dashboard/workspaces/.shots/terminal"}
@@ -3299,6 +3302,12 @@ with app.app_context():
        and "/var/lib/aided-runner/.claude/projects " not in j and "--bind /var/lib/aided-runner/.claude " not in j,
        "Darja 1 room: ONE shared session folder (this project's only) and the upload folder (read-only, the same one Root uses) are bound, not all sessions")
     ok("--setenv PATH /d1bin:/opt/aidash-node/bin:/usr/local/bin:/usr/bin:/bin" in j and (not os.path.isdir("/opt/aidash-node") or "--ro-bind /opt/node-v" in j), "Darja 1 room: Node 24 (/opt/aidash-node) is there, read-only, in the PATH after the helper shims")
+    st_p = dict(st, preview="/home/pramanbhutkhabar.beta2.ivinfotech.com")
+    jp = " ".join(D1.room_argv(7683, good, st_p, "echo inner"))
+    ok("--bind /home/pramanbhutkhabar.beta2.ivinfotech.com /home/pramanbhutkhabar.beta2.ivinfotech.com" in jp and "--bind /home/pramanbhutkhabar.beta2.ivinfotech.com" not in j,
+       "Darja 1 room: the project's own preview site folder is bound read-write when it exists on this server, nothing else under /home")
+    ok(D1.WEB_PORTS == [80, 443] and 'WEB_PORTS' in _d1_src.split("def cmd_start")[1].split("def cmd_run")[0] and 'WEB_PORTS' in _d1_src.split("def cleanup")[1].split("def cmd_after")[0],
+       "Darja 1 firewall: ports 80 and 443 only (the public web ports) are opened on loopback for the sandbox user, added at start and removed at the end")
     ok("--ro-bind /var/lib/d1/sess-7683/bin/aidash-term /usr/local/sbin/aidash-term" in j and "--bind /var/lib/aided-runner/claude-accounts/a3/.credentials.json /d1home/.claude/.credentials.json" in j, "Darja 1 room: the helper shim replaces aidash-term, only the one login FILE of the account is bound")
     ok("--setenv GIT_CONFIG_VALUE_0 https://github.com/" in j and f"url.http://127.0.0.1:{D1.GIT_PORT_BASE + 7683}/.insteadOf" in j and "ghp_" not in j, "Darja 1 room: git goes through the project's broker, no token in the command")
     ok(argv[-3:-1] == ["sh", "-c"] or "setpriv --reuid=61031 --regid=61031 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs" in j, "Darja 1 room: the user is switched with no new privileges and no capabilities")
