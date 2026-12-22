@@ -312,7 +312,15 @@ def d1_note(S):
             "backup-run|project-add` for this project's entries in IV CRM. A command that can destroy data (DROP, TRUNCATE, DELETE, migrate:fresh, a CRM delete) stops with an "
             "Allow card in the shared chat: wait for the answer, do not retry it in pieces. The person in this terminal decides what to do; ordinary care applies: back up a live "
             "database before a migration, look at what you are about to change on live first, tell them plainly what you did. Never read, print or send any Claude login or "
-            "credential, and never ask for the dashboard's own keys or secrets.")
+            "credential, and never ask for the dashboard's own keys or secrets. "
+            "HOW TO WORK HERE (the owner's words, they come before the general runbook): 'Preview' = a TEST copy of the change on this project's own preview address, never the real site; "
+            "'Live' = the real site. If the person's words mix them ('preview live karo') ask ONE short question first: 'Preview banau ya seedha live?'. "
+            "When you make a preview: build it for the PREVIEW address (the live address must not be in the build), check it answers, then ALWAYS run "
+            f"`python3 /usr/local/sbin/aidash-term preview {S['slug']} https://<preview address> \"<what to look at>\"` (without it the dashboard has no Open preview button, so do it even when the person "
+            "only asked for the link) and also give the link in the chat. Work on a branch `preview/<name>`; `main` only after the person says OK for live. "
+            "If the person says live / direct live, do it, it is allowed: backup first, commit, `git pull --ff-only` in the live folder, build and copy to the live web root, `ops hup <service>` "
+            "(or `ops restart`), check the site, then `aidash-term preview-clear` if a preview was open, and tell them plainly what you did. "
+            "If Claude Code blocks a command (auto mode), say exactly which command and why, ask the person to allow it, and carry on after they do: never stop at 'I cannot'.")
 
 
 def full_note_d1(S):
@@ -324,13 +332,20 @@ def full_note_d1(S):
     return d1_note(S) + ("\n\n=== AI-DAD DEFAULT RUNBOOK (applies to every project; the project's own CLAUDE.md adds its details) ===\n" + book if book else "")
 
 
-def managed_settings():
+def managed_settings(live_steps=False):
     H = lambda ev: {"type": "command", "command": f"python3 /usr/local/sbin/aidash-chat-hook {{PORT}} {ev}", "timeout": 660 if ev == "PermissionRequest" else 30}
     hooks = {e: [{"hooks": [H(e)]}] for e in T.HOOK_EVENTS}
     for e in ("PreToolUse", "PostToolUse", "PermissionRequest"):
         hooks[e][0]["matcher"] = "*"
     hooks["PreToolUse"][0]["hooks"].append({"type": "command", "command": "python3 /d1hooks/d1-guard.py", "timeout": 10})
-    return {"hooks": hooks, "permissions": {"allow": T.ALLOW_RULES}}
+    return {"hooks": hooks, "permissions": {"allow": list(T.ALLOW_RULES) + (LIVE_RULES if live_steps else [])}}
+
+
+# The live steps of a sandbox terminal, pre-approved so Claude Code's auto-mode classifier does not stop them (it stopped a live `git pull` on 2026-12-22 with
+# "Destructive or Unwanted Actions" and a card cannot undo that). Owner's explicit OK, 2026-12-22 (3 rules). The room itself (only this project's folders), the
+# brokers and the delete guard stay the walls: a recursive delete in the live folder still asks.
+LIVE_RULES = ["Bash(git -C * pull --ff-only origin main)", "Bash(GIT_TERMINAL_PROMPT=0 git -C * pull --ff-only origin main)", "Bash(git pull --ff-only origin main)",
+              "Bash(ops *)", "Bash(rsync *)"]
 
 
 def git_identity():
@@ -474,7 +489,7 @@ def cmd_start(a):
         cj = os.path.join(home, ".claude", ".claude.json")
         if DRY or not os.path.exists(cj):                  # first start only: later starts keep what Claude saved there
             write_file(cj, json.dumps({"hasCompletedOnboarding": True, "theme": "dark", "projects": {cwd: {"hasTrustDialogAccepted": True}}}), 0o600, uid)
-        write_file(os.path.join(sd, "managed", "managed-settings.json"), json.dumps(managed_settings()).replace("{PORT}", str(port)), 0o644)
+        write_file(os.path.join(sd, "managed", "managed-settings.json"), json.dumps(managed_settings(live_steps=bool(live or web))).replace("{PORT}", str(port)), 0o644)
         for f in ("d1-guard.py",):
             run("install", "-m", "755", "-o", "root", "-g", "root", os.path.join(SHARE, f), os.path.join(sd, "hooks", f))
         for src, dst in (("d1-ssh", "ssh"), ("d1-scp", "scp"), ("d1-sftp", "sftp"), ("d1-helper", "crm"), ("d1-helper", "ops"), ("d1-helper", "aidash-term")):

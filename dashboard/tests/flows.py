@@ -3341,9 +3341,16 @@ with app.app_context():
     ok(rules[0][1].endswith("-m owner ! --uid-owner 61031 -j REJECT") and rules[-1] == ("1", "-o lo -p tcp -m owner --uid-owner 61031 -j REJECT") and sum("ACCEPT" in r[1] for r in rules) == 2, "Darja 1 firewall: broker port closed to all other users, only its own ports open for the room user, the rest of loopback rejected")
     ms = D1.managed_settings()
     ok(set(ms["hooks"]) == set(D1.T.HOOK_EVENTS) and ms["permissions"]["allow"] == D1.T.ALLOW_RULES and any("d1-guard.py" in h["command"] for h in ms["hooks"]["PreToolUse"][0]["hooks"]), "Darja 1 managed settings: all hook events, the guard on PreToolUse, the same 10 allow rules as Root")
+    msl = D1.managed_settings(live_steps=True)
+    ok(msl["permissions"]["allow"][:len(D1.T.ALLOW_RULES)] == D1.T.ALLOW_RULES and msl["permissions"]["allow"][len(D1.T.ALLOW_RULES):] == D1.LIVE_RULES and len(D1.LIVE_RULES) == 5
+       and all(r.startswith(("Bash(git ", "Bash(GIT_TERMINAL_PROMPT=0 git ", "Bash(ops ", "Bash(rsync ")) for r in D1.LIVE_RULES) and ms["permissions"]["allow"] == D1.T.ALLOW_RULES,
+       "Darja 1 managed settings: the 3 owner-approved live rules (live git pull, ops, rsync) are added only for a project with a live folder; the Root rule list is untouched")
+    ok(all("rm" not in r and "ssh" not in r and "Bash(*)" != r for r in D1.LIVE_RULES), "Darja 1 managed settings: no rule for rm, ssh or a catch-all")
     ok(all("/d1hooks/" in h["command"] or "/usr/local/sbin/aidash-chat-hook" in h["command"] for e in ms["hooks"].values() for g in e for h in g["hooks"]), "Darja 1 managed settings: hooks only from read-only places")
     note = D1.d1_note(good)
     ok("Pramanbhut Khabar" in note and "ssh vps2" in note and "Allow card" in note and "OWNER'S OWN root terminal" not in note, "Darja 1 note: names the project and its ssh servers, says nothing of the owner's root terminal")
+    ok("Preview banau ya seedha live?" in note and f"aidash-term preview {good['slug']} https://<preview address>" in note and "Open preview button" in note and "ops hup" in note and "never stop at 'I cannot'" in note,
+       "Darja 1 note: preview vs live words, the mandatory preview announce (Open preview button), the direct-live steps and 'ask to allow a blocked command'")
     _t = _tf.mkdtemp(); _real = os.path.join(_t, "real.jsonl"); _dst = os.path.join(_t, "dst.jsonl"); _stt = {}
     open(_real, "w").write('{"a":1}\n'); D1.safe_copy(_real, _dst, _stt)
     open(_real, "a").write('{"b":2}\n'); D1.safe_copy(_real, _dst, _stt)
