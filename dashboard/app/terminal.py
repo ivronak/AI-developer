@@ -105,8 +105,7 @@ def finish(s):
         from app import workspace
         with open(LAST_TMPL.format(slug=workspace.root_for(p).name)) as f:
             last = json.load(f)
-        # a sandbox terminal (own_session) keeps its history in its own home: the project's Root session id stays as it is
-        if p is not None and not s.get("own_session") and SESSION_RE.match(str(last.get("sid") or "")) and str(last.get("cwd")) == str(workspace.root_for(p)) \
+        if p is not None and SESSION_RE.match(str(last.get("sid") or "")) and str(last.get("cwd")) == str(workspace.root_for(p)) \
                 and int(last.get("at") or 0) >= int(s.get("at") or 0):
             p.cc_session_id = last["sid"]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

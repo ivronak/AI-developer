@@ -8,6 +8,7 @@ Ops (all run as root through sudo; every argument is checked):
   run    PORT                                                    inside the unit: start the sandbox + tmux once, attach
   after  PORT                                                    when the unit ends: stop helpers, take rights back, tidy
   allow  PORT IP [IP [IP]]                                       the person's address changed: open THIS port for it (direct firewall rule, Root's `allow` never touches it)
+  unpin  PORT                                                    an employee's Root-level terminal was closed: take its address rules out
   chatsync PORT                                                  helper unit: copy the sandbox's chat files into the root-owned chat folder, safely
 SPEC (JSON, base64): {"pid": 31, "slug": "..", "name": "Project name", "actor": "Person (Darja 1)", "repo": "owner/name" | "", "live_path": "/home/x/y" | "",
   "mysql": bool, "ssh": [{"alias","user","host","port","known_hosts"}], "hosts": ["<slug>.beta.ivinfotech.com"], "crm": {"id": "", "dir": "", "python": ""},
@@ -111,6 +112,25 @@ def parse_spec(b64):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------------ paths
+def projects_root():
+    """The folder where Claude keeps its sessions (shared by every Claude account and by the owner's Root terminal)."""
+    return os.environ.get("AIDASH_D1_PROJECTS") or os.path.join(T.runner_home(), ".claude", "projects")
+
+
+def shared_pdir(cwd):
+    """THIS project's session folder: the sandbox works in the same one as Root, so there is ONE session / chat per project (owner, 2026-12-22)."""
+    return os.path.join(projects_root(), T.encoded(cwd))
+
+
+def shared_base():
+    return os.path.dirname(projects_root())
+
+
+def upload_dir(slug):
+    """Files a person sends to Claude from the dashboard when the terminal is a sandbox (the Root upload folder is outside the room)."""
+    return os.path.join(T.WORK_ROOT, ".shots", "terminal-d1", slug)
+
+
 def user_name(pid):
     return f"d1p{pid}"
 
@@ -186,6 +206,11 @@ def grant(path, uid, recursive=True):
     run("setfacl", *flag, "-m", f"u:{uid}:rwX", path, check=True)
     if recursive:
         run("setfacl", "-R", "-d", "-m", f"u:{uid}:rwX", path, check=True)
+
+
+def grant_ro(path, uid):
+    run("setfacl", "-R", "-m", f"u:{uid}:rX", path, check=True)
+    run("setfacl", "-R", "-d", "-m", f"u:{uid}:rX", path, check=True)
 
 
 def revoke(path, uid, recursive=True):
@@ -289,11 +314,16 @@ def room_argv(port, S, st, inner):
         elif os.path.exists(e):
             etc += ["--ro-bind", e, e]
     parents = []
-    for p in [W] + ([L] if L else []):
+    seen = set()
+    for p in [W] + ([L] if L else []) + [st["upl"], os.path.join("/d1home/.claude/projects", T.encoded(W))]:
+        if p.startswith("/d1home/"):
+            continue                                                # inside the home bind: bwrap makes it under a directory we own
         cur, parts = "", p.strip("/").split("/")
         for x in parts[:-1]:
             cur += "/" + x
-            parents += ["--perms", "0755", "--dir", cur]
+            if cur not in seen:                                     # a parent made 0700 by bwrap would hide the folder from the sandbox user
+                seen.add(cur)
+                parents += ["--perms", "0755", "--dir", cur]
     a = ["bwrap", "--new-session", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--cap-drop", "ALL", "--cap-add", "CAP_SETUID", "--cap-add", "CAP_SETGID",
          "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
          "--tmpfs", "/etc", *etc, "--tmpfs", "/home", "--tmpfs", "/srv", "--tmpfs", "/root", "--tmpfs", "/var/lib", "--tmpfs", "/var/tmp", "--perms", "1777", "--tmpfs", "/tmp",
@@ -305,7 +335,7 @@ def room_argv(port, S, st, inner):
           "--bind", os.path.join(sd, "chat"), T.chat_dir(port), "--ro-bind", os.path.join(T.chat_dir(port), "decide"), os.path.join(T.chat_dir(port), "decide"),
           "--bind", os.path.join(sd, "run"), "/d1run", "--ro-bind", os.path.join(sd, "managed"), "/etc/claude-code", "--ro-bind", os.path.join(sd, "hooks"), "/d1hooks",
           "--ro-bind", os.path.join(sd, "bin"), "/d1bin", "--ro-bind", os.path.join(sd, "bin", "aidash-term"), "/usr/local/sbin/aidash-term",
-          "--bind", W, W]
+          "--bind", W, W, "--bind", st["pdir"], os.path.join("/d1home/.claude/projects", T.encoded(W)), "--ro-bind", st["upl"], st["upl"]]
     if L:
         a += ["--bind", L, L]
     env = {"HOME": "/d1home", "USER": name, "LOGNAME": name, "SHELL": "/bin/bash", "LANG": "C.UTF-8", "TERM": "xterm-256color", "CLAUDE_CONFIG_DIR": "/d1home/.claude",
@@ -358,6 +388,7 @@ def cmd_start(a):
         die("the spec's project does not match the folder")
     if T.unit_active(port):
         die("that terminal port is already in use — close it first")
+    sweep_pins()
     for other in T.PORTS:
         p = os.path.join(T.STATE_DIR, f"cwd-{other}")
         if other != port and T.unit_active(other) and os.path.exists(p) and open(p).read().strip() == cwd:
@@ -387,6 +418,16 @@ def cmd_start(a):
         for src, dst in (("d1-ssh", "ssh"), ("d1-scp", "scp"), ("d1-sftp", "sftp"), ("d1-helper", "crm"), ("d1-helper", "aidash-term")):
             run("install", "-m", "755", "-o", "root", "-g", "root", os.path.join(SHARE, src), os.path.join(sd, "bin", dst))
         write_file(spec_file(port), json.dumps(st), 0o600)         # before any helper unit starts: they read it
+        pdir, upl = shared_pdir(cwd), upload_dir(S["slug"])
+        if not os.path.isdir(pdir) and not DRY:
+            mkdir(pdir, 0o700, 0)                                    # the session folder of this project (root's, like Root's own)
+        mkdir(os.path.join(home, ".claude", "projects"), 0o700, uid)
+        if not os.path.isdir(upl):
+            run("install", "-d", "-m", "750", "-o", "aided5498", "-g", "aided-ws", upl, check=True)
+        st["pdir"], st["upl"] = pdir, upl
+        write_file(spec_file(port), json.dumps(st), 0o600)
+        grant(pdir, uid)
+        grant_ro(upl, uid)
         grant(cwd, uid)
         if live:
             grant(live, uid)
@@ -447,10 +488,9 @@ def cmd_run(a):
     st = load_state(port)
     S, sock = st["spec"], os.path.join(sess(port), "run", "s")
     if not T.tmux_alive(port):
-        base = os.path.join(st["home"], ".claude")
         if sid == "-" or not T.SESSION_RE.match(sid):
-            sid = T.newest_session(st["cwd"], base) or "-"
-        claude_line = shlex.join(["/usr/local/bin/claude", "--append-system-prompt", full_note_d1(S)] + (["--resume", sid] if sid != "-" else []))
+            sid = T.newest_session(st["cwd"], shared_base()) or "-"
+        claude_line = shlex.join(["/usr/local/bin/claude", "--add-dir", st["upl"], "--append-system-prompt", full_note_d1(S)] + (["--resume", sid] if sid != "-" else []))
         argv = room_argv(port, S, st, inner_script(port, claude_line))
         if DRY:
             print("DRY: room:", " ".join(shlex.quote(x) for x in argv)[:600], "...")
@@ -494,6 +534,11 @@ def cleanup(port, st):
     if S["live_path"]:
         run("sh", "-c", f"find {shlex.quote(S['live_path'])} -xdev -user {uid} -exec chown --reference={shlex.quote(S['live_path'])} {{}} +")
         revoke(S["live_path"], uid)
+    if st.get("pdir"):
+        run("chown", "-R", "--from", str(uid), "root:root", st["pdir"])
+        run("setfacl", "-R", "-b", st["pdir"])                       # a root-only folder: no ACL at all again (`-x` leaves a mask behind)
+    if st.get("upl"):
+        run("setfacl", "-R", "-b", st["upl"])
     run("chown", "-R", "--from", str(uid), T.WORK_OWNER, st["cwd"])
     run("chmod", "-R", "g+rwX", st["cwd"])
     revoke(st["cwd"], uid)
@@ -501,15 +546,58 @@ def cleanup(port, st):
         revoke(st["cred"], uid, recursive=False)
 
 
+def pin_file(port):
+    return os.path.join(T.STATE_DIR, f"pin-{port}.json")
+
+
+def started_at(port):
+    try:
+        with open(os.path.join(T.STATE_DIR, f"started-{port}.json")) as f:
+            return int(json.load(f)["at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+
+
+def drop_pin(port, st):
+    for x in st.get("ips", []):
+        try:
+            fw_port("remove", ipaddress.ip_address(x), port)
+        except ValueError:
+            pass
+    try:
+        os.unlink(pin_file(port))
+    except OSError:
+        pass
+
+
+def load_pin(port):
+    try:
+        with open(pin_file(port)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def sweep_pins():
+    """A terminal that ended without `unpin` (the 2-hour limit) leaves its employee's address rules: take out the ones whose terminal is gone."""
+    for port in T.PORTS:
+        st = load_pin(port)
+        if st and not (T.unit_active(port) and st.get("at") == started_at(port)):
+            drop_pin(port, st)
+
+
 def cmd_allow(a):
-    """allow PORT IP [IP [IP]]: this terminal's port is open for these addresses (the person's newest 3) and no others. Only THIS Darja 1 terminal is touched."""
+    """allow PORT IP [IP [IP]]: this terminal's port is open for these addresses (the person's newest 3) and no others. Only THIS terminal is touched.
+    Works for a Darja 1 terminal and for a Root terminal an employee with level Root opened (Root's own `allow` rewrites every port: it would cut the other people)."""
     if not 2 <= len(a) <= 4:
         die("allow PORT IP [IP [IP]]")
     port = T.check_port(a[0])
-    st = load_state(port)
     if not T.unit_active(port):
         die("that terminal is not open")
     new = parse_addrs(a[1:])
+    sweep_pins()
+    is_d1 = os.path.exists(spec_file(port))
+    st = load_state(port) if is_d1 else (load_pin(port) or {"ips": [], "at": started_at(port)})
     keep = {str(x) for x in new}
     for x in st.get("ips", []):
         if x not in keep:
@@ -519,8 +607,20 @@ def cmd_allow(a):
         if r.returncode != 0 and "ALREADY_ENABLED" not in (r.stdout or ""):
             die("could not open the firewall for your address: " + (r.stdout or "").strip()[:200])
     st["ips"] = [str(x) for x in new]
-    write_file(spec_file(port), json.dumps(st), 0o600)
+    write_file(spec_file(port) if is_d1 else pin_file(port), json.dumps(st), 0o600)
     print("allowed")
+
+
+def cmd_unpin(a):
+    """unpin PORT: the terminal of an employee with level Root was closed: take the address rules of this port out."""
+    if len(a) != 1:
+        die("unpin PORT")
+    port = T.check_port(a[0])
+    if os.path.exists(spec_file(port)):
+        die("that is a Darja 1 terminal (it cleans itself when it ends)")
+    drop_pin(port, load_pin(port))
+    sweep_pins()
+    print("unpinned")
 
 
 def cmd_after(a):
@@ -530,7 +630,7 @@ def cmd_after(a):
     st = load_state(port)
     cleanup(port, st)
     T.close_port(port) if not DRY else None
-    sid = T.newest_session(st["cwd"], os.path.join(st["home"], ".claude"))
+    sid = T.newest_session(st["cwd"], shared_base())
     tmp = os.path.join(T.STATE_DIR, f"last-{st['slug']}.json.tmp")
     write_file(tmp, json.dumps({"cwd": st["cwd"], "sid": sid, "at": int(time.time())}), 0o644)
     if not DRY:
@@ -576,9 +676,9 @@ def cmd_chatsync(a):
     port = T.check_port(a[0])
     src, dst, state = os.path.join(sess(port), "chat"), T.chat_dir(port), {}
     st = load_state(port)
-    hk, base = T._hook_module(), os.path.realpath(os.path.join(st["home"], ".claude"))
-    hk.TRANSCRIPT_ROOTS = (base + "/",)                     # REPLACED, not extended: the owner's own transcripts (/root/.claude ...) can never be read here
-    pdir = os.path.join(base, "projects", T.encoded(st["cwd"]))
+    hk = T._hook_module()
+    pdir = os.path.realpath(st["pdir"])                     # the project's shared session folder
+    hk.TRANSCRIPT_ROOTS = (pdir + "/",)                     # REPLACED, not extended: only THIS project's folder (a link planted there that leads elsewhere is refused)
     while True:
         safe_copy(os.path.join(src, "events.jsonl"), os.path.join(dst, "events.jsonl"), state)     # only the events are taken from the sandbox's own folder
         try:                                                # the readable transcript is made HERE, by root, from the sandbox's real transcript file
@@ -600,7 +700,7 @@ def main():
         die("run as root (through sudo)")
     if len(sys.argv) < 2:
         die(__doc__.splitlines()[0])
-    fn = {"start": cmd_start, "run": cmd_run, "after": cmd_after, "allow": cmd_allow, "chatsync": cmd_chatsync}.get(sys.argv[1])
+    fn = {"start": cmd_start, "run": cmd_run, "after": cmd_after, "allow": cmd_allow, "unpin": cmd_unpin, "chatsync": cmd_chatsync}.get(sys.argv[1])
     if fn is None:
         die("unknown command")
     fn(sys.argv[2:])

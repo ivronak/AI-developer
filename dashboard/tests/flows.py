@@ -3286,13 +3286,18 @@ with app.app_context():
                     ({"crm": {"id": "p_../x", "dir": "", "python": ""}}, "crm"), ({"servers": ["a b"]}, "servers"), ({"name": "x\nbad"}, "project name")):
         ok(why in _bad(**kw), f"Darja 1 spec: a bad {why} is refused")
     ok("bad live path" in _bad(live_path="/home/aided.ivinfotech.com/app/instance") and "bad live path" in _bad(live_path="/home/site.com/a//b") and "bad live path" in _bad(live_path="/home/site.com/./x"), "Darja 1 spec: '..', '.', empty parts and the dashboard's own site are refused as a live path")
-    st = {"cwd": "/srv/ai-dashboard/workspaces/pramanbhutkhabar", "user": "d1p31", "uid": 61031, "home": "/var/lib/d1/home/d1p31", "cred": "/var/lib/aided-runner/claude-accounts/a3/.credentials.json"}
+    st = {"cwd": "/srv/ai-dashboard/workspaces/pramanbhutkhabar", "user": "d1p31", "uid": 61031, "home": "/var/lib/d1/home/d1p31", "cred": "/var/lib/aided-runner/claude-accounts/a3/.credentials.json",
+          "pdir": "/var/lib/aided-runner/.claude/projects/-srv-ai-dashboard-workspaces-pramanbhutkhabar", "upl": "/srv/ai-dashboard/workspaces/.shots/terminal-d1/pramanbhutkhabar"}
     argv = D1.room_argv(7683, good, st, "echo inner")
     j = " ".join(argv)
     ok("--ro-bind /usr /usr" in j and "--tmpfs /root" in j and "--tmpfs /home" in j and "--tmpfs /srv" in j and "--tmpfs /var/lib" in j, "Darja 1 room: /usr read-only, /root /home /srv /var/lib start empty")
     ok(all(x not in j for x in ("/etc/ai-dashboard", "/etc/letsencrypt", "/etc/cyberpanel", "/etc/sudoers", "/etc/shadow", "instance/ssh", "/home/aided.ivinfotech.com", "dashboard_ed25519")), "Darja 1 room: no secret path is bound")
     ok("--bind /srv/ai-dashboard/workspaces/pramanbhutkhabar /srv/ai-dashboard/workspaces/pramanbhutkhabar" in j and "--bind /home/pramanbhutkhabar.com/public_html /home/pramanbhutkhabar.com/public_html" in j, "Darja 1 room: exactly the project's workspace and live folder are bound")
     ok("--ro-bind /var/lib/aidash-term/chat-7683/decide /var/lib/aidash-term/chat-7683/decide" in j and "--ro-bind /var/lib/d1/sess-7683/managed /etc/claude-code" in j and "--ro-bind /var/lib/d1/sess-7683/hooks /d1hooks" in j, "Darja 1 room: decide/ is read-only, managed settings and hooks are read-only")
+    ok("--bind /var/lib/aided-runner/.claude/projects/-srv-ai-dashboard-workspaces-pramanbhutkhabar /d1home/.claude/projects/-srv-ai-dashboard-workspaces-pramanbhutkhabar" in j
+       and "--ro-bind /srv/ai-dashboard/workspaces/.shots/terminal-d1/pramanbhutkhabar /srv/ai-dashboard/workspaces/.shots/terminal-d1/pramanbhutkhabar" in j
+       and "/var/lib/aided-runner/.claude/projects " not in j and "--bind /var/lib/aided-runner/.claude " not in j,
+       "Darja 1 room: ONE shared session folder (this project's only) and this project's upload folder (read-only) are bound, not all sessions")
     ok("--ro-bind /var/lib/d1/sess-7683/bin/aidash-term /usr/local/sbin/aidash-term" in j and "--bind /var/lib/aided-runner/claude-accounts/a3/.credentials.json /d1home/.claude/.credentials.json" in j, "Darja 1 room: the helper shim replaces aidash-term, only the one login FILE of the account is bound")
     ok("--setenv GIT_CONFIG_VALUE_0 https://github.com/" in j and f"url.http://127.0.0.1:{D1.GIT_PORT_BASE + 7683}/.insteadOf" in j and "ghp_" not in j, "Darja 1 room: git goes through the project's broker, no token in the command")
     ok(argv[-3:-1] == ["sh", "-c"] or "setpriv --reuid=61031 --regid=61031 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs" in j, "Darja 1 room: the user is switched with no new privileges and no capabilities")
@@ -3326,10 +3331,13 @@ with app.app_context():
     ok(_fw == ("ipv4", ["filter", "INPUT", "0", "-p", "tcp", "--dport", "7683", "-s", "203.0.113.7", "-j", "ACCEPT"]) and D1.port_rule(D1.ipaddress.ip_address("2001:db8::1"), 7683)[0] == "ipv6",
        "Darja 1: a terminal port is opened with a firewalld DIRECT rule per address (Root's allow rewrites rich rules on every port and would cut the employee)")
     ok("--add-rich-rule" not in _d1_src and "rich_rule(" not in _d1_src.replace("def rich_rule", ""), "Darja 1 helper: it never uses rich rules for its terminal port")
-    ok("def cmd_allow" in _d1_src, "Darja 1 helper: it has its own `allow PORT IP...` that touches one port only")
+    ok("def cmd_allow" in _d1_src and "def cmd_unpin" in _d1_src and "def sweep_pins" in _d1_src, "Darja 1 helper: it has its own `allow PORT IP...` / `unpin PORT` (one port only, also for an employee's Root terminal) and sweeps rules of ended terminals")
+    ok('"--add-dir", st["upl"]' in _d1_src and "shared_pdir(cwd)" in _d1_src and "projects_root()" in _d1_src and 'os.path.join(st["home"], ".claude")' not in _d1_src.split("def cmd_run")[1].split("def cleanup")[0],
+       "Darja 1 helper: the sandbox resumes the project's ONE session from the shared session folder (not a home of its own) and may read the project's upload folder")
+    ok('"setfacl", "-R", "-b", st["pdir"]' in _d1_src and '"chown", "-R", "--from", str(uid), "root:root", st["pdir"]' in _d1_src, "Darja 1 helper: when the sandbox ends the session files go back to root and the ACLs are gone")
     _sud = open(os.path.join(_dep, "aidash-d1.sudoers")).read()
-    ok(_sud.count("NOPASSWD") == 1 and "aidash-d1 stop" not in _sud and "ALL=(root) NOPASSWD: /usr/local/sbin/aidash-d1 start *, /usr/local/sbin/aidash-d1 allow *" in _sud,
-       "Darja 1 sudoers: the dashboard user may run only `aidash-d1 start` and `allow`")
+    ok(_sud.count("NOPASSWD") == 1 and "aidash-d1 stop" not in _sud and "ALL=(root) NOPASSWD: /usr/local/sbin/aidash-d1 start *, /usr/local/sbin/aidash-d1 allow *, /usr/local/sbin/aidash-d1 unpin *" in _sud,
+       "Darja 1 sudoers: the dashboard user may run only `aidash-d1 start`, `allow` and `unpin`")
     # --- the spec the dashboard builds from a project
     _live_srv = Server(name="IV Live VPS", host="198.51.100.10", port=22, ssh_user="root", host_key="x")
     _vps2 = Server(name="VPS 2", host="198.51.100.20", port=22, ssh_user="root", host_key="[198.51.100.20]:22 ssh-ed25519 AAAA")
@@ -3383,18 +3391,34 @@ with app.app_context():
     term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
     ok(dv.get(f"/projects/{d1p.id}/chat/poll").status_code == 200, "Darja 1: an assigned developer reaches the project's chat")
     ok(dv.get("/projects/1/chat/poll").status_code == 404 and dv.post("/projects/1/terminal/start").status_code == 404, "Darja 1: a project that is not assigned stays 404 (chat and terminal)")
+    # a developer the owner set to Root gets the ROOT terminal (the Root helper, like the owner) with their own address rule; the sandbox is not used
     d1dev.claude_level = "root"; db.session.commit()
-    ok(dv.get(f"/projects/{d1p.id}/chat/poll").status_code == 403 and dv.post(f"/projects/{d1p.id}/terminal/start").status_code == 403 and dv.post(f"/projects/{d1p.id}/chat/send", data={"text": "x"}).status_code == 403,
-       "a developer set to Root gets no terminal and no chat (Root stays the owner's only for now)")
-    ok(b'id="tstart-form"' not in dv.get(f"/projects/{d1p.id}").data, "a developer set to Root sees no terminal panel")
+    ok(b'id="tstart-form"' in dv.get(f"/projects/{d1p.id}").data, "a developer set to Root sees the terminal panel")
+    d1_calls.clear(); root_calls.clear()
+    dv.post(f"/projects/{d1p.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.60"})
+    rrec = term_mod.open_for(d1p.id)
+    ok(rrec is not None and rrec["user_id"] == d1dev.id and "sandbox" not in rrec and root_calls and root_calls[0][0] == "start" and not any(a_[0] == "start" for a_ in d1_calls),
+       "Root level for a developer: the Root helper starts it (no sandbox), the record is a plain Root one")
+    ok(d1_calls and d1_calls[0][0] == "allow" and d1_calls[0][1:] == (str(rrec["port"]), "203.0.113.60"), "Root level for a developer: their address is pinned with `aidash-d1 allow <port> <ip>` (the owner's Root allow cannot cut it)")
+    d1_calls.clear(); root_calls.clear()
+    dv.post(f"/projects/{d1p.id}/terminal/ping", environ_overrides={"REMOTE_ADDR": "203.0.113.61"})
+    ok(len(d1_calls) == 1 and d1_calls[0][0] == "allow" and not root_calls, "Root level for a developer: an address change never calls the Root `allow` (it would move the owner's terminals)")
+    ok(dv.get(f"/projects/{d1p.id}/chat/poll").status_code == 200, "Root level for a developer: the project's chat answers")
+    d1_calls.clear(); root_calls.clear()
+    dv.post(f"/projects/{d1p.id}/terminal/stop")
+    ok(root_calls and root_calls[0][0] == "stop" and any(a_[0] == "unpin" for a_ in d1_calls) and term_mod.open_for(d1p.id) is None, "Root level for a developer: closing uses the Root `stop` and takes their address rules out")
+    ok(dv.get("/projects/1/chat/poll").status_code == 404, "Root level for a developer: an unassigned project is still 404")
     d1dev.claude_level = "darja1"; db.session.commit()
     pg = dv.get(f"/projects/{d1p.id}").data
     ok(b'data-panel="chat" data-idle="1"' in pg and b'id="tstart-form"' in pg, "Darja 1: the developer's project page has the terminal panel")
+    d1p.cc_session_id = "11111111-2222-3333-4444-555555555555"; db.session.commit()
+    d1_calls.clear(); root_calls.clear()
     dv.post(f"/projects/{d1p.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.50"})
     rec = term_mod.open_for(d1p.id)
-    ok(rec is not None and rec["user_id"] == d1dev.id and rec.get("own_session") is True and len(rec["token"]) == 48, "Darja 1: the terminal opens and the record says it keeps its own history")
-    ok(len(d1_calls) == 1 and d1_calls[0][0] == "start" and d1_calls[0][2] == "203.0.113.50" and d1_calls[0][5] == "-" and not any(a_[0] == "start" for a_ in root_calls),
-       "Darja 1: the sandbox helper was asked (the employee's address, no old session id) and the Root helper was NOT")
+    ok(rec is not None and rec["user_id"] == d1dev.id and rec.get("sandbox") is True and len(rec["token"]) == 48, "Darja 1: the terminal opens and the record says it is a sandbox")
+    ok(len(d1_calls) == 1 and d1_calls[0][0] == "start" and d1_calls[0][2] == "203.0.113.50" and not any(a_[0] == "start" for a_ in root_calls),
+       "Darja 1: the sandbox helper was asked (the employee's address) and the Root helper was NOT")
+    ok(d1_calls[0][5] == "11111111-2222-3333-4444-555555555555", "ONE session per project: the sandbox resumes the project's own session id, the same one Root uses")
     _sent = json.loads(_b64.b64decode(d1_calls[0][-1]))
     ok(_sent["pid"] == d1p.id and _sent["repo"] == "acme/d1-spec" and d1_calls[0][4].endswith("/d1-spec"), "Darja 1: the spec and folder sent are this project's own")
     ok(ActivityLog.query.filter(ActivityLog.action == "Claude terminal opened", ActivityLog.details.like("Darja 1 sandbox%")).count() == 1, "Darja 1: opening is logged, as a sandbox terminal")
@@ -3404,30 +3428,37 @@ with app.app_context():
     dv.post(f"/projects/{d1p.id}/terminal/ping", environ_overrides={"REMOTE_ADDR": "203.0.113.51"})
     ok(len(d1_calls) == 1 and d1_calls[0][0] == "allow" and d1_calls[0][1] == str(rec["port"]) and d1_calls[0][2:] == ("203.0.113.51", "203.0.113.50") and not root_calls,
        "Darja 1: a new address is let in with `aidash-d1 allow <this port>` only, never the Root `allow` (it would move every terminal)")
-    ok(dv.post(f"/projects/{d1p.id}/terminal/upload", data={}).status_code == 400, "Darja 1: file upload is not offered yet")
+    # file upload: into the sandbox's own folder, whoever sends it; the Root folder is used when the terminal is not a sandbox
+    import io as _uio
+    up1 = dv.post(f"/projects/{d1p.id}/terminal/upload", data={"file": (_uio.BytesIO(b"PNG"), "../shot one.png")}, content_type="multipart/form-data")
+    pth = (up1.get_json() or {}).get("path", "")
+    ok(up1.status_code == 200 and "/.shots/terminal-d1/d1-spec/" in pth and ".." not in pth.split("/.shots/")[-1] and os.path.isfile(pth) and open(pth, "rb").read() == b"PNG",
+       "Darja 1: a file sent from the page lands in this project's own upload folder (cleaned name)")
+    up2 = c.post(f"/projects/{d1p.id}/terminal/upload", data={"file": (_uio.BytesIO(b"X"), "owner.png")}, content_type="multipart/form-data")
+    ok("/.shots/terminal-d1/d1-spec/" in (up2.get_json() or {}).get("path", ""), "Darja 1: the owner's upload to a sandbox terminal also goes to the sandbox's folder (its Claude can read it)")
+    ok(dv.post(f"/projects/{d1p.id}/terminal/upload", data={}).status_code == 400, "Darja 1: an upload without a file is refused")
     root_calls.clear()
     dv.post(f"/projects/{d1p.id}/terminal/stop")
     ok(root_calls and root_calls[0][0] == "stop" and term_mod.open_for(d1p.id) is None, "Darja 1: closing goes through the Root `stop` (its unit's end-hook cleans the sandbox) and forgets the record")
     ok(ActivityLog.query.filter(ActivityLog.action == "Claude terminal closed", ActivityLog.details.like("Darja 1 sandbox%")).count() == 1, "Darja 1: closing is logged")
-    # --- a sandbox terminal never changes the project's Root session id; a Root terminal still does
-    json.dump({"cwd": str(ws_mod.root_for(d1p)), "sid": "11111111-2222-3333-4444-555555555555", "at": int(time.time()) + 5}, open(term_mod.LAST_TMPL.format(slug="d1-spec"), "w"))
-    d1p.cc_session_id = None; db.session.commit()
-    term_mod.finish({"project_id": d1p.id, "token": "t", "at": time.time() - 10, "own_session": True}); db.session.refresh(d1p)
-    ok(d1p.cc_session_id is None, "Darja 1: the sandbox's session id is NOT taken over (it would break the owner's Root resume)")
-    term_mod.finish({"project_id": d1p.id, "token": "t", "at": time.time() - 10}); db.session.refresh(d1p)
-    ok(d1p.cc_session_id == "11111111-2222-3333-4444-555555555555", "Root regression: a Root terminal still hands its session id on")
+    # --- the session id of the project follows the ONE session (a sandbox terminal hands it on exactly like a Root one)
+    json.dump({"cwd": str(ws_mod.root_for(d1p)), "sid": "99999999-2222-3333-4444-555555555555", "at": int(time.time()) + 5}, open(term_mod.LAST_TMPL.format(slug="d1-spec"), "w"))
+    term_mod.finish({"project_id": d1p.id, "token": "t", "at": time.time() - 10, "sandbox": True}); db.session.refresh(d1p)
+    ok(d1p.cc_session_id == "99999999-2222-3333-4444-555555555555", "ONE session per project: when a sandbox terminal ends, the project's session id moves on like it does after a Root one")
     # --- the owner's path is unchanged
     d1_calls.clear(); root_calls.clear(); term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
     c.post(f"/projects/{d1p.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.9"})
     orec = term_mod.open_for(d1p.id)
-    ok(orec is not None and "own_session" not in orec and root_calls and root_calls[0][0] == "start" and not d1_calls, "Root regression: the owner's start still goes through the Root helper only, with the old record")
+    ok(orec is not None and "sandbox" not in orec and root_calls and root_calls[0][0] == "start" and not d1_calls, "Root regression: the owner's start still goes through the Root helper only, with the old record")
     c.post(f"/projects/{d1p.id}/terminal/ping", environ_overrides={"REMOTE_ADDR": "203.0.113.10"})
     ok(any(a_[0] == "allow" for a_ in root_calls) and not d1_calls, "Root regression: the owner's address change still uses the Root `allow`")
+    up3 = c.post(f"/projects/{d1p.id}/terminal/upload", data={"file": (_uio.BytesIO(b"R"), "r.png")}, content_type="multipart/form-data")
+    ok("/.shots/terminal/" in (up3.get_json() or {}).get("path", "") and "terminal-d1" not in (up3.get_json() or {}).get("path", ""), "Root regression: the owner's upload to a Root terminal still lands in the Root upload folder")
     c.post(f"/projects/{d1p.id}/terminal/stop")
     ok(term_mod.open_for(d1p.id) is None and not d1_calls, "Root regression: the owner's stop still works and never touches the sandbox helper")
     ok(c.get(f"/projects/{d1p.id}/chat/poll").status_code == 200 and c.post(f"/projects/{d1p.id}/terminal/upload", data={}).status_code == 400, "Root regression: the owner's chat and upload routes answer as before")
     _tsrc = open(os.path.join(os.path.dirname(_dep), "app", "terminal.py")).read()
-    ok("terminal_d1" not in _tsrc and "darja" not in _tsrc.lower() and "terminal_d1" not in _term_src, "Root regression: app/terminal.py and the Root helper do not know the sandbox module")
+    ok("terminal_d1" not in _tsrc and "darja" not in _tsrc.lower() and "sandbox" not in _tsrc.lower() and "terminal_d1" not in _term_src and "own_session" not in _tsrc, "Root regression: app/terminal.py and the Root helper do not know the sandbox module")
     term_mod.run_helper, term_mod.unit_active, term_mod.LAST_TMPL, d1m.run_d1 = keep_d
     term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
     # PWA: manifest, service worker and offline page are public; pages carry the install pieces; the worker never caches pages

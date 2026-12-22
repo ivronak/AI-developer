@@ -30,19 +30,25 @@ ACTOR_OK = re.compile(r"[^A-Za-z0-9 ._()-]")
 
 
 # ---------------------------------------------------------------------------------------------------------------- who
-def applies(user):
-    """True for a person who gets the sandbox: not the owner (the owner is always Root), and set to Darja 1."""
+def sandboxed(user):
+    """True for a person who gets the sandbox: not the owner (always Root) and set to Darja 1."""
     return bool(user is not None and not user.is_owner and user.effective_claude_level == "darja1")
 
 
+def uses_root(user):
+    """The owner, and a developer the owner set to level Root: the Root terminal (same helper, same rules as the owner's)."""
+    return bool(user is not None and (user.is_owner or user.effective_claude_level == "root"))
+
+
 def may_use(user, project):
-    """May this person open / use a terminal on this project? Owner: always (Root). Darja 1 developer: only a project assigned to them (and not expired)."""
+    """May this person open / use a terminal on this project? Owner: always (Root). A developer: only a project assigned to them (and not expired),
+    with the Claude level the owner gave them (Root = the Root terminal, Darja 1 = the sandbox)."""
     from app.auth import can_see_project
     if user is None or not user.is_authenticated:
         return False
     if user.is_owner:
         return True
-    return applies(user) and project.is_active and can_see_project(user, project.id)
+    return project.is_active and can_see_project(user, project.id)
 
 
 # ---------------------------------------------------------------------------------------------------------------- the spec
@@ -117,7 +123,7 @@ def encode_spec(spec):
 
 
 def start_args(project, user, account, ip, token, port):
-    """The exact arguments of `sudo aidash-d1 start ...`. The session id is "-": the sandbox has its own history per project and picks up the newest itself."""
+    """The exact arguments of `sudo aidash-d1 start ...`. The session id is the project's one session (the sandbox sees the same session folder as Root)."""
     from app import cc_logins, workspace
     from app.terminal import TerminalError, PORTS
     if not re.fullmatch(r"[0-9a-f]{48}", token):
@@ -129,7 +135,8 @@ def start_args(project, user, account, ip, token, port):
     except ValueError:
         raise TerminalError("Your address could not be read, so the firewall can't be opened for it.")
     cfg = cc_logins.config_dir(account) if account is not None else None
-    return ["start", token, str(addr), cfg or "-", str(workspace.root_for(project)), "-", str(port), encode_spec(build_spec(project, user))]
+    sid = project.cc_session_id if project.cc_session_id and terminal.SESSION_RE.match(project.cc_session_id) else "-"       # the project's ONE session, like Root
+    return ["start", token, str(addr), cfg or "-", str(workspace.root_for(project)), sid, str(port), encode_spec(build_spec(project, user))]
 
 
 def run_d1(*args, timeout=120):
@@ -160,14 +167,19 @@ def sync_crm_link(project):
 
 # ---------------------------------------------------------------------------------------------------------------- start / stop / switch / address
 def start(project, user, account, ip):
-    """Open a Darja 1 terminal on `project` for `user`. Same record, same ports and same checks as the Root start; the root helper is aidash-d1."""
+    """Open a terminal on `project` for a developer. Level Root: the Root terminal (the Root helper, exactly as for the owner) + this person's own firewall rule.
+    Level Darja 1: the sandbox (aidash-d1). Same record, same ports and same checks."""
     from app import jobs, workspace
     from app.auth import log
     from app.extensions import db
     from app.models import Project
     from app.terminal import PORTS, TerminalError
-    if not may_use(user, project) or user.is_owner:
+    if user.is_owner or not may_use(user, project):
         raise TerminalError("This terminal is not available for you.")
+    if uses_root(user):
+        s = terminal.start(project, user, account, ip)
+        pin(s["port"], [str(ip)])
+        return s
     if terminal.open_for(project.id) is not None:
         raise TerminalError("A Claude terminal is already open on this project.")
     busy = jobs.busy_reason(project.id)
@@ -193,7 +205,7 @@ def start(project, user, account, ip):
     if rc != 0:
         raise TerminalError("The terminal did not start: " + (out or "no answer")[-300:])
     s = {"project_id": project.id, "user_id": user.id, "token": token, "ip": str(ip), "ips": [str(ip)], "at": time.time(), "port": port,
-         "account_id": account.id if account is not None else None, "own_session": True}
+         "account_id": account.id if account is not None else None, "sandbox": True}
     d = terminal._records()
     d[str(project.id)] = s
     set_setting(terminal.KEY, d)
@@ -201,6 +213,13 @@ def start(project, user, account, ip):
         details=f"Darja 1 sandbox · from {ip} · port {port} · account {account.name if account else 'server default'}")
     db.session.commit()
     return s
+
+
+def pin(port, ips):
+    """An employee's Root terminal: keep THEIR address open on THEIR port with a rule the Root `allow` (the owner's address moved) cannot remove. Best effort:
+    the Root helper's own rule is there too."""
+    rc, out = run_d1("allow", str(int(port)), *[str(x) for x in ips])
+    return rc == 0
 
 
 def stop(user, project_id):
@@ -212,10 +231,12 @@ def stop(user, project_id):
     if s is None:
         return
     terminal._stop_unit(s)
+    if not s.get("sandbox"):
+        run_d1("unpin", str(int(s.get("port") or terminal.PORT)))      # an employee's Root terminal: its address rules go
     p = db.session.get(Project, int(project_id))
     if p is not None:
         sync_crm_link(p)
-    log("Claude terminal closed", project_id=int(project_id), user=user, details="Darja 1 sandbox" + (" · by the owner" if user.is_owner else ""))
+    log("Claude terminal closed", project_id=int(project_id), user=user, details=("Darja 1 sandbox" if s.get("sandbox") else "Root") + (" · by the owner" if user.is_owner else ""))
     db.session.commit()
 
 
@@ -227,6 +248,8 @@ def switch(project, user, account, ip):
     if s is None:
         raise TerminalError("No terminal is open on this project.")
     terminal._stop_unit(s)
+    if not s.get("sandbox"):
+        run_d1("unpin", str(int(s.get("port") or terminal.PORT)))
     log("Claude terminal account switched", project_id=project.id, user=user, details=f"to {account.name if account else 'server default'}")
     db.session.commit()
     return start(project, user, account, ip)
@@ -260,3 +283,31 @@ def refresh_address(project_id, user, ip):
     log("Claude terminal address added", project_id=project_id, user=user, details=f"{addr} (allowed now: {', '.join(new)})")
     db.session.commit()
     return True
+
+
+MAX_UPLOAD = 100 * 1024 * 1024
+
+
+def upload_dir(project):
+    from app import workspace
+    return workspace.root_for(project).parent / ".shots" / "terminal-d1" / project.slug
+
+
+def save_upload(project, fobj):
+    """Save a file for the sandbox's Claude: into this project's own upload folder (the room sees that folder read-only, nothing else of .shots).
+    Returns the full path. Same rules as the Root upload: cleaned unique name, 100 MB, stored only, never run."""
+    import os
+    from werkzeug.utils import secure_filename
+    from app.terminal import TerminalError
+    if terminal.open_for(project.id) is None:
+        raise TerminalError("Open the terminal on this project first.")
+    name = secure_filename(fobj.filename or "") or "file"
+    d = upload_dir(project)
+    d.mkdir(parents=True, exist_ok=True)
+    dest = d / f"{secrets.token_hex(3)}-{name}"[:150]
+    fobj.save(dest)
+    if dest.stat().st_size > MAX_UPLOAD:
+        dest.unlink()
+        raise TerminalError("That file is bigger than 100 MB.")
+    os.chmod(dest, 0o640)
+    return str(dest)

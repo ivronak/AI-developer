@@ -82,13 +82,13 @@ def stop(project_id):
 @terminal_access_required
 def upload(project_id):
     p = project_or_404(project_id)
-    if not current_user.is_owner:
-        return jsonify(error="Sending files to Claude is not available in the sandbox yet."), 400
     f = request.files.get("file")
     if f is None or not f.filename:
         return jsonify(error="Pick a file first."), 400
+    s = terminal.open_for(p.id)
     try:
-        path = terminal.save_upload(p, f)
+        # a sandbox terminal gets the file in ITS upload folder (whoever sends it, the owner too); every other terminal keeps the Root folder
+        path = terminal_d1.save_upload(p, f) if s and s.get("sandbox") else terminal.save_upload(p, f)
     except terminal.TerminalError as e:
         return jsonify(error=str(e)), 400
     return jsonify(path=path, name=f.filename[:120])
