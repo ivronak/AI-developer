@@ -126,6 +126,9 @@ def shared_base():
     return os.path.dirname(projects_root())
 
 
+NODE_LINK = "/opt/aidash-node"
+
+
 def upload_dir():
     """The folder the dashboard's upload button fills for EVERY terminal (owner, 2026-12-22: the same folder as the Root terminal uses). The room sees it read-only."""
     return os.path.join(T.WORK_ROOT, ".shots", "terminal")
@@ -347,8 +350,11 @@ def room_argv(port, S, st, inner):
           "--bind", W, W, "--bind", st["pdir"], os.path.join("/d1home/.claude/projects", T.encoded(W)), "--ro-bind", st["upl"], st["upl"]]
     if L:
         a += ["--bind", L, L]
+    node = os.path.realpath(NODE_LINK)                              # Node 24 (the toolchain the owner's projects build with), read-only, like the Root terminal has it
+    if os.path.isdir(node):
+        a += ["--ro-bind", node, node, "--symlink", node, NODE_LINK]
     env = {"HOME": "/d1home", "USER": name, "LOGNAME": name, "SHELL": "/bin/bash", "LANG": "C.UTF-8", "TERM": "xterm-256color", "CLAUDE_CONFIG_DIR": "/d1home/.claude",
-           "PATH": "/d1bin:/usr/local/bin:/usr/bin:/bin", "D1_LIVE_PATHS": L, "GIT_TERMINAL_PROMPT": "0", **git_identity()}
+           "PATH": "/d1bin:" + NODE_LINK + "/bin:/usr/local/bin:/usr/bin:/bin", "D1_LIVE_PATHS": L, "GIT_TERMINAL_PROMPT": "0", **git_identity()}
     if S["repo"]:
         env.update({"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": f"url.http://127.0.0.1:{GIT_PORT_BASE + port}/.insteadOf", "GIT_CONFIG_VALUE_0": "https://github.com/",
                     "GIT_CONFIG_KEY_1": "safe.directory", "GIT_CONFIG_VALUE_1": "*"})

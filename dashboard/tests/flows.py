@@ -3298,6 +3298,7 @@ with app.app_context():
        and "--ro-bind /srv/ai-dashboard/workspaces/.shots/terminal /srv/ai-dashboard/workspaces/.shots/terminal" in j
        and "/var/lib/aided-runner/.claude/projects " not in j and "--bind /var/lib/aided-runner/.claude " not in j,
        "Darja 1 room: ONE shared session folder (this project's only) and the upload folder (read-only, the same one Root uses) are bound, not all sessions")
+    ok("--setenv PATH /d1bin:/opt/aidash-node/bin:/usr/local/bin:/usr/bin:/bin" in j and (not os.path.isdir("/opt/aidash-node") or "--ro-bind /opt/node-v" in j), "Darja 1 room: Node 24 (/opt/aidash-node) is there, read-only, in the PATH after the helper shims")
     ok("--ro-bind /var/lib/d1/sess-7683/bin/aidash-term /usr/local/sbin/aidash-term" in j and "--bind /var/lib/aided-runner/claude-accounts/a3/.credentials.json /d1home/.claude/.credentials.json" in j, "Darja 1 room: the helper shim replaces aidash-term, only the one login FILE of the account is bound")
     ok("--setenv GIT_CONFIG_VALUE_0 https://github.com/" in j and f"url.http://127.0.0.1:{D1.GIT_PORT_BASE + 7683}/.insteadOf" in j and "ghp_" not in j, "Darja 1 room: git goes through the project's broker, no token in the command")
     ok(argv[-3:-1] == ["sh", "-c"] or "setpriv --reuid=61031 --regid=61031 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs" in j, "Darja 1 room: the user is switched with no new privileges and no capabilities")
