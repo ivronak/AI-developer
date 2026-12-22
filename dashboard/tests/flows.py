@@ -3288,6 +3288,11 @@ with app.app_context():
     ok(D1.parse_spec(_spec(preview_path="/home/pramanbhutkhabar.beta2.ivinfotech.com"))["preview_path"] == "/home/pramanbhutkhabar.beta2.ivinfotech.com", "Darja 1 spec: the project's own preview site folder is accepted")
     ok(all("bad preview path" in _bad(preview_path=x) for x in ("/home/other.beta2.ivinfotech.com", "/home/crm.ivinfotech.ca", "/home/pramanbhutkhabar.beta2.ivinfotech.com/../x", "/etc", "/home/aided.ivinfotech.com")),
        "Darja 1 spec: a preview folder that is not '/home/<one of the project's own preview addresses>' is refused")
+    ok(D1.parse_spec(_spec(live_path="/home/portal.ivinfotech.com/wire_soldering", web_path="/home/portal.ivinfotech.com/public_html"))["web_path"] == "/home/portal.ivinfotech.com/public_html"
+       and D1.parse_spec(_spec())["web_path"] == "" and D1.parse_spec(_spec(web_path="/home/pramanbhutkhabar.com/public_html"))["web_path"] == "/home/pramanbhutkhabar.com/public_html",
+       "Darja 1 spec: the live site's own web root (public_html next to the live folder, or the live folder itself) is accepted")
+    ok(all("bad web root" in _bad(web_path=x) for x in ("/home/other.com/public_html", "/home/aided.ivinfotech.com/public_html", "/home/pramanbhutkhabar.com/public_html/x", "/etc", "/home/pramanbhutkhabar.com/../x/public_html")),
+       "Darja 1 spec: a web root that is not the live site's own public_html is refused")
     ok("bad live path" in _bad(live_path="/home/aided.ivinfotech.com/app/instance") and "bad live path" in _bad(live_path="/home/site.com/a//b") and "bad live path" in _bad(live_path="/home/site.com/./x"), "Darja 1 spec: '..', '.', empty parts and the dashboard's own site are refused as a live path")
     st = {"cwd": "/srv/ai-dashboard/workspaces/pramanbhutkhabar", "user": "d1p31", "uid": 61031, "home": "/var/lib/d1/home/d1p31", "cred": "/var/lib/aided-runner/claude-accounts/a3/.credentials.json",
           "pdir": "/var/lib/aided-runner/.claude/projects/-srv-ai-dashboard-workspaces-pramanbhutkhabar", "upl": "/srv/ai-dashboard/workspaces/.shots/terminal"}
@@ -3306,6 +3311,26 @@ with app.app_context():
     jp = " ".join(D1.room_argv(7683, good, st_p, "echo inner"))
     ok("--bind /home/pramanbhutkhabar.beta2.ivinfotech.com /home/pramanbhutkhabar.beta2.ivinfotech.com" in jp and "--bind /home/pramanbhutkhabar.beta2.ivinfotech.com" not in j,
        "Darja 1 room: the project's own preview site folder is bound read-write when it exists on this server, nothing else under /home")
+    st_w = dict(st, web="/home/crm.ivinfotech.ca/public_html")
+    good_w = dict(good, live_path="/home/crm.ivinfotech.ca/iv-crm")
+    jw = " ".join(D1.room_argv(7683, good_w, st_w, "echo inner"))
+    ok("--bind /home/crm.ivinfotech.ca/public_html /home/crm.ivinfotech.ca/public_html" in jw and "--bind /home/crm.ivinfotech.ca/iv-crm /home/crm.ivinfotech.ca/iv-crm" in jw
+       and "D1_LIVE_PATHS /home/crm.ivinfotech.ca/iv-crm:/home/crm.ivinfotech.ca/public_html" in jw and "--bind /home/crm.ivinfotech.ca " not in jw,
+       "Darja 1 room: the live site's web root is bound next to the live folder (not the whole site home) and the delete guard knows both")
+    import importlib.util as _iu2
+    _hs = _iu2.spec_from_file_location("hbroker", os.path.join(_dep, "aidash-d1-share", "helper-broker.py")); HB = _iu2.module_from_spec(_hs); _hs.loader.exec_module(HB)
+    _cfg = {"units": ["iv-crm-backend"]}
+    ok(HB.plan_ops(["units"], _cfg)[1] == "iv-crm-backend" and HB.plan_ops(["hup", "iv-crm-backend"], _cfg) == ("hup", "iv-crm-backend.service") and HB.plan_ops(["restart", "iv-crm-backend"], _cfg)[1][:2] == ["systemctl", "restart"],
+       "Darja 1 `ops`: units / hup / restart / status work for the project's own service")
+    def _refused(argv):
+        try:
+            HB.plan_ops(argv, _cfg)
+        except HB.Refuse:
+            return True
+        return False
+    ok(all(_refused(a_) for a_ in (["hup", "sshd"], ["restart", "ai-dashboard"], ["stop", "iv-crm-backend"], ["hup"], ["hup", "iv-crm-backend", "x"], ["restart", "iv-crm-backend.service"])) and HB.plan_ops(["units"], {"units": []})[1].startswith("("),
+       "Darja 1 `ops`: any other service, any other action, extra arguments are refused")
+    ok(D1.SKIP_UNITS.match("sshd.service") and D1.SKIP_UNITS.match("ai-dashboard.service") and D1.SKIP_UNITS.match("aidash-term-7681.service") and not D1.SKIP_UNITS.match("iv-crm-backend.service"), "Darja 1: system and dashboard services are never in a project's service list")
     ok(D1.WEB_PORTS == [80, 443] and 'WEB_PORTS' in _d1_src.split("def cmd_start")[1].split("def cmd_run")[0] and 'WEB_PORTS' in _d1_src.split("def cleanup")[1].split("def cmd_after")[0],
        "Darja 1 firewall: ports 80 and 443 only (the public web ports) are opened on loopback for the sandbox user, added at start and removed at the end")
     ok("--ro-bind /var/lib/d1/sess-7683/bin/aidash-term /usr/local/sbin/aidash-term" in j and "--bind /var/lib/aided-runner/claude-accounts/a3/.credentials.json /d1home/.claude/.credentials.json" in j, "Darja 1 room: the helper shim replaces aidash-term, only the one login FILE of the account is bound")

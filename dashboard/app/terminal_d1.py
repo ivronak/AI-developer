@@ -112,9 +112,14 @@ def build_spec(project, user):
             e["alias"] = f"{e['alias']}-{i + 1}"[:30]
     host = betas.names(project)["host"]
     import os
+    web_root = ""
+    if live_path:
+        site = os.path.dirname(live_path)
+        cand = live_path if live_path.endswith("/public_html") else site + "/public_html"
+        web_root = cand if os.path.isdir(cand) and (cand == live_path or live_path.startswith(site + "/")) and re.fullmatch(r"/home/[a-z0-9][a-z0-9.-]{0,80}/public_html", cand) else ""
     preview = f"/home/{host}" if HOST_RE.match(host or "") and os.path.isdir(f"/home/{host}") else ""     # this project's own preview site, when it is on this server
     spec = {"pid": project.id, "slug": project.slug, "name": " ".join((project.name or project.slug).split())[:120], "actor": actor,
-            "repo": project.github_repo if REPO_RE.match(project.github_repo or "") else "", "live_path": live_path, "preview_path": preview, "mysql": mysql,
+            "repo": project.github_repo if REPO_RE.match(project.github_repo or "") else "", "live_path": live_path, "web_path": web_root, "preview_path": preview, "mysql": mysql,
             "ssh": ssh, "hosts": [host] if HOST_RE.match(host or "") else [], "servers": servers,
             "crm": {"id": crm_backups.crm_id_for(project.id) or "", "dir": CRM_DIR, "python": CRM_PYTHON}}
     return spec

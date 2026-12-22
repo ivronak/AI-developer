@@ -10,7 +10,7 @@ Ops (all run as root through sudo; every argument is checked):
   allow  PORT IP [IP [IP]]                                       the person's address changed: open THIS port for it (direct firewall rule, Root's `allow` never touches it)
   unpin  PORT                                                    an employee's Root-level terminal was closed: take its address rules out
   chatsync PORT                                                  helper unit: copy the sandbox's chat files into the root-owned chat folder, safely
-SPEC (JSON, base64): {"pid": 31, "slug": "..", "name": "Project name", "actor": "Person (Darja 1)", "repo": "owner/name" | "", "live_path": "/home/x/y" | "", "preview_path": "/home/<slug>.beta.ivinfotech.com" | "",
+SPEC (JSON, base64): {"pid": 31, "slug": "..", "name": "Project name", "actor": "Person (Darja 1)", "repo": "owner/name" | "", "live_path": "/home/x/y" | "", "preview_path": "/home/<slug>.beta.ivinfotech.com" | "", "web_path": "/home/<site>/public_html" | "",
   "mysql": bool, "ssh": [{"alias","user","host","port","known_hosts"}], "hosts": ["<slug>.beta.ivinfotech.com"], "crm": {"id": "", "dir": "", "python": ""},
   "servers": ["ip"]}.  AIDASH_D1_DRYRUN=1 prints every external action instead of doing it."""
 import base64
@@ -94,6 +94,9 @@ def parse_spec(b64):
     hosts = s.get("hosts") or []
     if not isinstance(hosts, list) or len(hosts) > 4 or not all(isinstance(h, str) and HOST_RE.match(h) for h in hosts):
         die("bad hosts")
+    web = s.get("web_path") or ""
+    if web and not (isinstance(web, str) and re.fullmatch(r"/home/[a-z0-9][a-z0-9.-]{0,80}/public_html", web) and live and (web == live or live.startswith(web.rsplit("/", 1)[0] + "/"))):
+        die("bad web root (it must be /home/<the live site's own folder>/public_html)")
     prev = s.get("preview_path") or ""
     if prev and not (isinstance(prev, str) and re.fullmatch(r"/home/[a-z0-9][a-z0-9-]{0,40}\.beta2?\.ivinfotech\.com", prev) and prev[len("/home/"):] in hosts):
         die("bad preview path (it must be /home/<one of the project's own preview addresses>)")
@@ -110,7 +113,7 @@ def parse_spec(b64):
     servers = s.get("servers") or []
     if not isinstance(servers, list) or not all(isinstance(x, str) and IP_OR_HOST_RE.match(x) for x in servers):
         die("bad servers")
-    return {"pid": pid, "slug": s["slug"], "name": s["name"], "actor": s["actor"], "repo": repo, "live_path": live, "preview_path": prev, "mysql": bool(s.get("mysql")),
+    return {"pid": pid, "slug": s["slug"], "name": s["name"], "actor": s["actor"], "repo": repo, "live_path": live, "web_path": web, "preview_path": prev, "mysql": bool(s.get("mysql")),
             "ssh": ssh, "hosts": hosts, "crm": {"id": crm.get("id", ""), "dir": crm.get("dir", ""), "python": crm.get("python", "")}, "servers": servers}
 
 
@@ -131,6 +134,29 @@ def shared_base():
 
 NODE_LINK = "/opt/aidash-node"
 WEB_PORTS = [80, 443]            # the web server's public ports: a site on THIS machine (a screenshot of it) is reached over lo, which is otherwise closed (owner OK 2026-12-22)
+
+
+SKIP_UNITS = re.compile(r"^(ai-dashboard|aidash-|systemd-|sshd|lsws|lshttpd|mariadb|mysql|redis|firewalld|dbus|crond|postfix|dovecot|pure-ftpd|docker|network)")
+
+
+def find_units(folders):
+    """The systemd services of THIS project: running services whose working directory or program lies inside the project's own live folder / web root.
+    Worked out here by root (never from the room); the room may only reload / restart these."""
+    out = []
+    if DRY or not folders:
+        return out
+    r = subprocess.run(["systemctl", "list-units", "--type=service", "--state=running", "--no-legend", "--plain"], stdout=subprocess.PIPE, text=True)
+    prefixes = tuple(f.rstrip("/") + "/" for f in folders if f)
+    for ln in r.stdout.splitlines():
+        name = ln.split()[0] if ln.split() else ""
+        if not name.endswith(".service") or SKIP_UNITS.match(name):
+            continue
+        info = subprocess.run(["systemctl", "show", name, "-p", "WorkingDirectory", "-p", "ExecStart"], stdout=subprocess.PIPE, text=True).stdout
+        wd = re.search(r"^WorkingDirectory=(.*)$", info, re.M)
+        wd = (wd.group(1) if wd else "").rstrip("/") + "/"
+        if wd.startswith(prefixes) or any(("path=" + p) in info for p in prefixes):
+            out.append(name[:-8])
+    return out[:6]
 
 
 def upload_dir():
@@ -279,7 +305,7 @@ def parse_addrs(items):
 def d1_note(S):
     ssh = ", ".join(f"`ssh {e['alias']}` ({e['user']}@{e['host']})" for e in S["ssh"]) or "none"
     return (f"You are Claude in a SANDBOX of the AI Project Dashboard, working on ONE project: '{S['name']}' (folder {T.WORK_ROOT}/{S['slug']}) for {S['actor']}. "
-            "You can see only this project's workspace, its live folder and its preview site folder (when they are on this server), Node 24 (/opt/aidash-node) and your own home. A site on this server can be opened with `aidash-shot <url>` for a screenshot. Other projects, the dashboard and other servers are not "
+            "You can see only this project's workspace, its live folder and its preview site folder (when they are on this server), Node 24 (/opt/aidash-node) and your own home. A site on this server can be opened with `aidash-shot <url>` for a screenshot. Your live site's web root is writable too (build output goes there); `ops units|status|hup|restart <service>` reloads / restarts the project's own live service(s) (`ops units` lists them); file owners are fixed when the terminal closes. Other projects, the dashboard and other servers are not "
             "reachable on purpose: do not try to get around that. Use git normally (a push reaches this project's own GitHub repository only, no branch or tag deletes). "
             f"For this project's other servers use ssh with these names only: {ssh}. Helper commands: `python3 /usr/local/sbin/aidash-term preview|preview-clear|app-change|"
             "app-change-clear <project> ...`, `python3 /usr/local/sbin/aidash-term site-ensure <your preview address>`, and `crm show|backup-add|backup-update|backup-delete|"
@@ -331,8 +357,10 @@ def room_argv(port, S, st, inner):
             etc += ["--ro-bind", e, e]
     parents = []
     seen = set()
-    P = st.get("preview") or ""
-    for p in [W] + ([L] if L else []) + ([P] if P else []) + [st["upl"], os.path.join("/d1home/.claude/projects", T.encoded(W))]:
+    P, WB = st.get("preview") or "", st.get("web") or ""
+    if WB == L:
+        WB = ""
+    for p in [W] + ([L] if L else []) + ([WB] if WB else []) + ([P] if P else []) + [st["upl"], os.path.join("/d1home/.claude/projects", T.encoded(W))]:
         if p.startswith("/d1home/"):
             continue                                                # inside the home bind: bwrap makes it under a directory we own
         cur, parts = "", p.strip("/").split("/")
@@ -355,13 +383,15 @@ def room_argv(port, S, st, inner):
           "--bind", W, W, "--bind", st["pdir"], os.path.join("/d1home/.claude/projects", T.encoded(W)), "--ro-bind", st["upl"], st["upl"]]
     if L:
         a += ["--bind", L, L]
+    if WB:
+        a += ["--bind", WB, WB]                                     # the live site's web root (the built frontend goes here)
     if P:
         a += ["--bind", P, P]                                       # this project's own preview site folder (builds go there), nothing of other sites
     node = os.path.realpath(NODE_LINK)                              # Node 24 (the toolchain the owner's projects build with), read-only, like the Root terminal has it
     if os.path.isdir(node):
         a += ["--ro-bind", node, node, "--symlink", node, NODE_LINK]
     env = {"HOME": "/d1home", "USER": name, "LOGNAME": name, "SHELL": "/bin/bash", "LANG": "C.UTF-8", "TERM": "xterm-256color", "CLAUDE_CONFIG_DIR": "/d1home/.claude",
-           "PATH": "/d1bin:" + NODE_LINK + "/bin:/usr/local/bin:/usr/bin:/bin", "D1_LIVE_PATHS": L, "GIT_TERMINAL_PROMPT": "0", **git_identity()}
+           "PATH": "/d1bin:" + NODE_LINK + "/bin:/usr/local/bin:/usr/bin:/bin", "D1_LIVE_PATHS": ":".join(x for x in (L, WB) if x), "GIT_TERMINAL_PROMPT": "0", **git_identity()}
     if S["repo"]:
         env.update({"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": f"url.http://127.0.0.1:{GIT_PORT_BASE + port}/.insteadOf", "GIT_CONFIG_VALUE_0": "https://github.com/",
                     "GIT_CONFIG_KEY_1": "safe.directory", "GIT_CONFIG_VALUE_1": "*"})
@@ -421,6 +451,11 @@ def cmd_start(a):
             die("the project's live folder does not exist on this server (or it is a link)")
         if not DRY and count_entries(live) > MAX_ACL_ENTRIES:
             die("the live folder is too large to open for the sandbox (more than 300000 entries)")
+    web = S["web_path"]
+    if web and (not os.path.isdir(web) or os.path.realpath(web) != web):
+        web = ""
+    if web and not DRY and count_entries(web) > MAX_ACL_ENTRIES:
+        die("the live web root is too large to open for the sandbox (more than 300000 entries)")
     prev = S["preview_path"]
     if prev and (not os.path.isdir(prev) or os.path.realpath(prev) != prev):
         prev = ""                                                   # not made yet (or a link): left out of the room
@@ -429,7 +464,7 @@ def cmd_start(a):
     name, uid = ensure_user(S["pid"])
     home, sd = os.path.join(D1, "home", name), sess(port)
     cred = os.path.join(cfg, ".credentials.json")
-    st = {"port": port, "cwd": cwd, "cfg": cfg_arg, "cfg_dir": cfg, "cred": cred if os.path.exists(cred) or DRY else "", "user": name, "uid": uid, "home": home, "slug": S["slug"], "preview": prev,
+    st = {"port": port, "cwd": cwd, "cfg": cfg_arg, "cfg_dir": cfg, "cred": cred if os.path.exists(cred) or DRY else "", "user": name, "uid": uid, "home": home, "slug": S["slug"], "preview": prev, "web": web, "units": find_units([live] + ([web] if web else [])) if live else [],
           "spec": S, "started": int(time.time()), "ip": ip, "ips": [str(addr)]}
     try:
         for d, m, u in ((D1, 0o711, 0), (os.path.join(D1, "home"), 0o711, 0), (home, 0o700, uid), (os.path.join(home, ".claude"), 0o700, uid), (sd, 0o755, 0),
@@ -442,7 +477,7 @@ def cmd_start(a):
         write_file(os.path.join(sd, "managed", "managed-settings.json"), json.dumps(managed_settings()).replace("{PORT}", str(port)), 0o644)
         for f in ("d1-guard.py",):
             run("install", "-m", "755", "-o", "root", "-g", "root", os.path.join(SHARE, f), os.path.join(sd, "hooks", f))
-        for src, dst in (("d1-ssh", "ssh"), ("d1-scp", "scp"), ("d1-sftp", "sftp"), ("d1-helper", "crm"), ("d1-helper", "aidash-term")):
+        for src, dst in (("d1-ssh", "ssh"), ("d1-scp", "scp"), ("d1-sftp", "sftp"), ("d1-helper", "crm"), ("d1-helper", "ops"), ("d1-helper", "aidash-term")):
             run("install", "-m", "755", "-o", "root", "-g", "root", os.path.join(SHARE, src), os.path.join(sd, "bin", dst))
         write_file(spec_file(port), json.dumps(st), 0o600)         # before any helper unit starts: they read it
         pdir, upl = shared_pdir(cwd), upload_dir()
@@ -460,6 +495,8 @@ def cmd_start(a):
             grant(live, uid)
         if prev:
             grant(prev, uid)
+        if web and web != live:
+            grant(web, uid)
         if st["cred"]:
             grant(st["cred"], uid, recursive=False)
         T.prep_chat(port) if not DRY else print("DRY: prep_chat", port)
@@ -481,6 +518,8 @@ def cmd_start(a):
         hb = [sys.executable, os.path.join(SHARE, "helper-broker.py"), "--sock", sock("helper.sock"), "--uid", str(uid), "--slug", S["slug"], "--hosts", ",".join(S["hosts"]),
               "--actor", S["actor"], "--servers", ",".join(S["servers"]), "--term-bin", TERM_BIN, "--link-file", os.path.join(T.STATE_DIR, f"crmlink-{S['slug']}.json"),
               "--crm-helper", os.path.join(SHARE, "crm-helper.py"), "--log", os.path.join(sd, "helper.log")]
+        if st["units"]:
+            hb += ["--units", ",".join(st["units"])]
         if S["crm"]["dir"]:
             hb += ["--crm-id", S["crm"]["id"], "--crm-dir", S["crm"]["dir"], "--crm-python", S["crm"]["python"]]
         run("systemd-run", f"--unit={unit('helper')}", "--collect", "--quiet", *hb, check=True)
@@ -560,7 +599,7 @@ def cleanup(port, st):
         except ValueError:
             pass
     fw("remove", uid, ([GIT_PORT_BASE + port] if S["repo"] else []) + ([3306] if S["mysql"] else []) + WEB_PORTS, [GIT_PORT_BASE + port] if S["repo"] else [])
-    for folder in (S["live_path"], st.get("preview")):
+    for folder in dict.fromkeys(x for x in (S["live_path"], st.get("web"), st.get("preview")) if x):
         if folder:
             run("sh", "-c", f"find {shlex.quote(folder)} -xdev -user {uid} -exec chown --reference={shlex.quote(folder)} {{}} +")
             revoke(folder, uid)

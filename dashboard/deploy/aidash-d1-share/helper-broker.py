@@ -5,6 +5,7 @@ The broker runs the real root helpers for ONE project only, adding the values th
   aidash-term preview|preview-clear|app-change|app-change-clear <slug> ...   slug is PINNED to the project's workspace folder name
   aidash-term site-ensure <host> [--php V]                                    host must be one of the project's own preview addresses (--hosts)
   crm show | backup-add | backup-update | backup-delete | backup-run | project-add   -> crm-helper.py with --crm-id, --servers, --actor, --backup-dir PINNED
+  ops units | status <unit> | hup <unit> | restart <unit>                      the project's OWN live services only (--units, worked out by root, never by the room)
 Everything else is refused (exit 255, message on stderr). One log line per call. No secret is ever returned: the helpers do not print any.
 Usage: helper-broker.py --sock PATH --uid UID --slug SLUG --hosts a.beta.x.com,b.beta2.x.com --actor "Name" [--crm-id p_x] [--servers ip,ip]
         [--term-bin /usr/local/sbin/aidash-term] [--crm-dir D] [--crm-python P] [--crm-helper F] [--backup-dir D] [--env K=V ...] [--log FILE]"""
@@ -33,6 +34,27 @@ class Refuse(Exception):
 def check_args(rest):
     if len(rest) > 30 or any(not isinstance(x, str) or "\0" in x or len(x) > 2500 for x in rest):
         raise Refuse("too many or too long arguments")
+
+
+def plan_ops(argv, cfg):
+    """('oprun', command), ('hup', unit) or ('text', output) for `ops ...`. Only the units root listed for this project can be touched."""
+    units = cfg.get("units") or []
+    if not argv or argv[0] not in ("units", "status", "hup", "restart"):
+        raise Refuse("ops units | status <service> | hup <service> | restart <service>")
+    sub, rest = argv[0], argv[1:]
+    check_args(rest)
+    if sub == "units":
+        if rest:
+            raise Refuse("usage: ops units")
+        return ("text", "\n".join(units) or "(this project has no service of its own on this server)")
+    if len(rest) != 1 or rest[0] not in units:
+        raise Refuse("that service is not one of this project's own services (ops units lists them)")
+    unit = rest[0] + ".service"
+    if sub == "status":
+        return ("oprun", ["systemctl", "status", "--no-pager", "-n", "8", unit])
+    if sub == "restart":
+        return ("oprun", ["systemctl", "restart", unit])
+    return ("hup", unit)                                             # reload without downtime: SIGHUP to the main process (gunicorn boots new workers)
 
 
 def plan_term(argv, cfg):
@@ -93,7 +115,7 @@ class Broker:
         if not SLUG_RE.match(a.slug) or not all(HOST_RE.match(h) for h in a.hosts.split(",") if h):
             sys.exit("bad --slug or --hosts")
         self.cfg = {"slug": a.slug, "hosts": [h for h in a.hosts.split(",") if h], "term_bin": a.term_bin, "crm_dir": a.crm_dir, "crm_id": a.crm_id,
-                    "crm_python": a.crm_python, "crm_helper": a.crm_helper, "actor": a.actor, "servers": a.servers, "backup_dir": a.backup_dir, "link_file": a.link_file}
+                    "crm_python": a.crm_python, "crm_helper": a.crm_helper, "units": [u for u in a.units.split(",") if re.fullmatch(r"[A-Za-z0-9@_.-]{1,80}", u)], "actor": a.actor, "servers": a.servers, "backup_dir": a.backup_dir, "link_file": a.link_file}
         self.sock_path, self.uid, self.logfile = a.sock, a.uid, a.log
         self.env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root", "LANG": "C.UTF-8"}
         for kv in a.env:
@@ -131,16 +153,27 @@ class Broker:
                 return self.reply(c, 255)
             req = json.loads(msg.decode())
             svc, argv = req.get("svc"), req.get("argv")
-            if svc not in ("term", "crm") or not isinstance(argv, list) or not all(isinstance(x, str) for x in argv):
+            if svc not in ("term", "crm", "ops") or not isinstance(argv, list) or not all(isinstance(x, str) for x in argv):
                 return self.reply(c, 255)
             try:
                 if svc == "term":
                     kind, cmd = "term", plan_term(argv, self.cfg)
+                elif svc == "ops":
+                    kind, cmd = plan_ops(argv, self.cfg)
+                    if kind == "text":
+                        os.write(fds[1], (cmd + "\n").encode())
+                        self.log(f"RUN ops {' '.join(argv)[:160]!r}")
+                        return self.reply(c, 0)
+                    if kind == "hup":
+                        pid = subprocess.run(["systemctl", "show", cmd, "-p", "MainPID", "--value"], stdout=subprocess.PIPE, text=True, env=self.env).stdout.strip()
+                        if not pid.isdigit() or int(pid) <= 1:
+                            raise Refuse("that service is not running")
+                        kind, cmd = "oprun", ["kill", "-HUP", pid]
                 else:
                     kind, cmd = plan_crm(argv, self.cfg)
             except Refuse as e:
                 self.log(f"REFUSED {svc} {argv[:3]!r}: {e}")
-                os.write(fds[2], f"{'aidash-term' if svc == 'term' else 'crm'} (sandbox): {e}\n".encode())
+                os.write(fds[2], f"{ {'term': 'aidash-term', 'crm': 'crm', 'ops': 'ops'}[svc] } (sandbox): {e}\n".encode())
                 return self.reply(c, 255)
             self.log(f"RUN {svc} {' '.join(argv)[:160]!r}")
             cwd = self.cfg["crm_dir"] if kind == "run" else "/"
@@ -197,6 +230,7 @@ def main():
     ap.add_argument("--crm-helper", default="/usr/local/sbin/aidash-crm-helper")
     ap.add_argument("--backup-dir", default="/root/db-backups")
     ap.add_argument("--link-file", default="", help="written by crm project-add; when it exists its crm_id replaces --crm-id")
+    ap.add_argument("--units", default="", help="the project's own live services (worked out by root)")
     ap.add_argument("--env", action="append", default=[])
     ap.add_argument("--log", default="")
     Broker(ap.parse_args()).serve()
