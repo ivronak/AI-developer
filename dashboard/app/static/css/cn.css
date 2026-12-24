@@ -18,6 +18,8 @@
 .cn-ok { color: var(--ok-ink, var(--ok)); } .cn-warn { color: var(--warn); }
 .cn-ok svg, .cn-warn svg { width: 14px; height: 14px; flex: none; }
 .cn-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cn-reset { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--line, var(--border)); }
+.cn-reset .cn-dim { color: var(--muted, var(--text-2)); }
 .cn-servers { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .cn-servers[hidden], .cn-pick[hidden], .cn-status[hidden] { display: none; }
 .cn-srv { display: grid; gap: 2px; text-align: left; padding: 14px 16px; min-height: var(--tap, 44px); border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line-strong, var(--line)); color: var(--fg); cursor: pointer; font: inherit; transition: border-color .15s var(--ease), box-shadow .15s var(--ease), background .15s var(--ease); }

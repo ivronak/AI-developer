@@ -377,6 +377,13 @@
       </div>
       <p class="cn-status" id="cn-status" role="status" aria-live="polite" hidden></p>
       <div class="cn-pick" id="cn-pick" hidden></div>
+      {% if live and (live.url or live.server_id or live.server_host or live.deploy_path or live.db_name) %}
+      <form class="cn-reset" method="post" action="{{ url_for('projects.connection_reset', project_id=p.id) }}" data-confirm="Forget this project's server, address and folder? Nothing on the server is changed. You can connect it again, and the site becomes free for another project.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-danger" title="Forget the server, address and folder saved for this project">Reset connection</button>
+        <small class="cn-dim">Frees the address and folder if this project was connected to the wrong site.</small>
+      </form>
+      {% endif %}
     </section>
     <details class="adv" id="set-advanced">
       <summary><span>Advanced</span><small>{% if hide_old %}Name, address, folder, database, memory, logo{% else %}Name, client, GitHub repo, folder and database by hand, memory, logo{% endif %}</small></summary>

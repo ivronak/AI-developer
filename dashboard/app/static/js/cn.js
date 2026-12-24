@@ -49,6 +49,8 @@
     if (adv) adv.open = true; sec.hidden = false;
     sec.scrollIntoView({ block: "center" }); var f = document.getElementById("live-path"); if (f) f.focus({ preventScroll: true });
   });
+  var reset = box.querySelector(".cn-reset");          /* ask once before forgetting the connection */
+  if (reset) reset.addEventListener("submit", function (e) { if (!window.confirm(reset.getAttribute("data-confirm"))) e.preventDefault(); });
   var change = document.getElementById("cn-change"); if (change) change.addEventListener("click", function () { serversEl.hidden = !serversEl.hidden; });
 })();
 

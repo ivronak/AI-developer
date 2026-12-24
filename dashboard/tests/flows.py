@@ -824,6 +824,31 @@ with app.app_context():
     ok(ja.get("done") and _ap2.env("live").url == "https://nogit.org" and _ap2.env("live").deploy_path == "/home/nogit.org/public_html" and _ap2.tech_stack == ["HTML"],
        "the owner's pick from the list is saved")
     ok("can't be used" in c.post(f"/projects/{_ap2.id}/auto-setup", data={"server": str(s2.id), "domain": "nope.example"}).get_json()["error"], "a site that is not on the server is refused")
+    # RESET CONNECTION (owner 2026-12-24): a project wrongly connected to a site (server set to "Not set" by hand keeps the address + folder)
+    # must be able to let go of it, so the site can be given to its real project
+    _ap3 = Project(name="Third", slug="third-t", client_name="Not set yet", tech_stack=[], github_repo="ivronak/third", host_type="vps", is_active=True, needs_setup=True)
+    db.session.add(_ap3); db.session.commit()
+    _nset = {"name": "Second", "client": "", "repo": "ivronak/second", "live_url": "https://nogit.org", "server": "", "live_path": "/home/nogit.org/public_html",
+             "live_db": "", "db_engine": "mysql", "active": "1", "watch": "1", "mode": "auto"}
+    c.post(f"/projects/{_ap2.id}/project-settings", data=_nset); db.session.refresh(_ap2)
+    ok(_ap2.env("live").server_id is None and _ap2.env("live").url == "https://nogit.org",
+       "setting the server to 'Not set' by hand keeps the address and folder (why a reset is needed)")
+    ok("belongs to Second" in c.post(f"/projects/{_ap3.id}/auto-setup", data={"server": str(s2.id), "domain": "nogit.org"}).get_json().get("error", ""),
+       "the site stays taken by the project that was only set to 'Not set'")
+    _rs = f"/projects/{_ap2.id}/connection-reset"
+    ok(dv.post(_rs).status_code == 403, "a developer cannot reset a connection")
+    ok(c.post(_rs, follow_redirects=False).status_code == 302, "the owner can reset a connection")
+    db.session.refresh(_ap2); _l2 = _ap2.env("live")
+    ok(_l2.url == "" and _l2.server_id is None and _l2.server_host is None and _l2.deploy_path is None and _l2.db_name is None and _l2.git_origin is None
+       and _l2.fail_count == 0 and _l2.last_http_status is None and _ap2.needs_setup and _ap2.env("beta") is not None,
+       "reset forgets address, server, folder, database and monitor state, keeps the beta and marks the project as needing setup")
+    ja = c.post(f"/projects/{_ap3.id}/auto-setup", data={"server": str(s2.id), "domain": "nogit.org"}).get_json()
+    db.session.refresh(_ap3)
+    ok(ja.get("done") and _ap3.env("live").url == "https://nogit.org", "after the reset the site can be connected to its real project")
+    ok("Reset connection" not in c.get(f"/projects/{_ap2.id}").get_data(as_text=True), "nothing connected: no reset button")
+    ok("Reset connection" in c.get(f"/projects/{_ap3.id}").get_data(as_text=True), "a connected project shows the reset button")
+    c.post(_rs); ok(c.post(_rs, follow_redirects=True).status_code == 200, "resetting twice is harmless")
+
     _as_lines = "noise only\n"
     ok("No website folders" in c.post(f"/projects/{_ap2.id}/auto-setup", data={"server": str(s2.id)}).get_json()["error"], "an empty server is explained")
     def _as_down(server, script, timeout=900): raise remote_mod.RemoteError("Could not sign in to the server over SSH")

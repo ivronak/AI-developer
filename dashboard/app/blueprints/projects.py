@@ -858,6 +858,31 @@ def auto_setup(project_id):
     return jsonify(done=True, server=server.name, site=autosetup.summary(site), reason=site["why"] or "chosen by you")
 
 
+@bp.post("/projects/<int:project_id>/connection-reset")
+@login_required
+@owner_required
+def connection_reset(project_id):
+    """Owner (2026-12-24): a project was connected to the wrong site (e.g. a landing page on reportwala.in) and the site could not be
+    given to its real project because the address and folder stayed saved here. This forgets the live connection of THIS project only:
+    server, address, folder, database, git origin and the monitor's last result. Nothing on any server is touched, and the beta stays."""
+    p = project_or_404(project_id)
+    live = p.env("live")
+    if live is None or not (live.url or live.server_id or live.server_host or live.deploy_path or live.db_name):
+        flash("Nothing is connected, so there is nothing to reset.", "ok")
+        return redirect(url_for("projects.detail", project_id=p.id) + "#settings")
+    was = ", ".join(x for x in (live.url, live.server_host, live.deploy_path) if x) or "an empty connection"
+    live.url, live.server_id, live.server_host = "", None, None            # url is NOT NULL: "" = no address (the monitor skips it)
+    live.deploy_path = live.db_name = live.git_origin = live.current_commit = live.current_release = None
+    live.git_checked_at = live.drift = live.drift_at = None
+    live.last_check_at = live.last_http_status = live.last_response_ms = live.down_since = live.page_hash = live.watch_until = None
+    live.fail_count = live.page_change_count = 0
+    p.needs_setup = True
+    log("Project settings", project_id=p.id, details=f"Server connection reset (was {was})")
+    db.session.commit()
+    flash("Connection reset. Pick a server again to connect this project.", "ok")
+    return redirect(url_for("projects.detail", project_id=p.id) + "#settings")
+
+
 @bp.post("/projects/<int:project_id>/project-settings")
 @login_required
 @owner_required
