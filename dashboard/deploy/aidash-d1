@@ -117,7 +117,13 @@ def parse_spec(b64):
     servers = s.get("servers") or []
     if not isinstance(servers, list) or not all(isinstance(x, str) and IP_OR_HOST_RE.match(x) for x in servers):
         die("bad servers")
-    return {"pid": pid, "slug": s["slug"], "name": s["name"], "actor": s["actor"], "repo": repo, "live_path": live, "web_path": web, "preview_path": prev, "mysql": bool(s.get("mysql")),
+    folders, dbs = s.get("folders") or [], s.get("dbs") or []
+    if not (isinstance(folders, list) and len(folders) <= 6 and all(isinstance(x, str) and ".." not in x and re.fullmatch(r"/home/(u[0-9]+/domains/)?[a-z0-9][a-z0-9.-]{0,80}", x)
+                                                                    and not re.fullmatch(r"/home/u[0-9]+", x) for x in folders)):
+        die("bad folders")
+    if not (isinstance(dbs, list) and len(dbs) <= 6 and all(isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9_]{1,64}", x) for x in dbs)):
+        die("bad databases")
+    return {"folders": folders, "dbs": dbs, "pid": pid, "slug": s["slug"], "name": s["name"], "actor": s["actor"], "repo": repo, "live_path": live, "web_path": web, "preview_path": prev, "mysql": bool(s.get("mysql")),
             "ssh": ssh, "hosts": hosts, "crm": {"id": crm.get("id", ""), "dir": crm.get("dir", ""), "python": crm.get("python", "")}, "servers": servers}
 
 
@@ -544,7 +550,8 @@ def cmd_start(a):
         if st["units"]:
             hb += ["--units", ",".join(st["units"])]
         if S["crm"]["dir"]:
-            hb += ["--crm-id", S["crm"]["id"], "--crm-dir", S["crm"]["dir"], "--crm-python", S["crm"]["python"]]
+            hb += ["--crm-id", S["crm"]["id"], "--crm-dir", S["crm"]["dir"], "--crm-python", S["crm"]["python"],
+                   "--folders", ",".join(S.get("folders") or []), "--dbs", ",".join(S.get("dbs") or [])]
         run("systemd-run", f"--unit={unit('helper')}", "--collect", "--quiet", *hb, check=True)
         r = fw_port("add", addr, port)
         if r.returncode != 0:

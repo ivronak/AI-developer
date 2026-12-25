@@ -3702,6 +3702,40 @@ with app.app_context():
     ok("terminal_d1" not in _tsrc and "darja" not in _tsrc.lower() and "sandbox" not in _tsrc.lower() and "terminal_d1" not in _term_src and "own_session" not in _tsrc, "Root regression: app/terminal.py and the Root helper do not know the sandbox module")
     term_mod.run_helper, term_mod.unit_active, term_mod.LAST_TMPL, d1m.run_d1 = keep_d
     term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
+    # --- IV CRM backup entries made from the sandbox point only inside the project's own folders (owner 2026-12-25)
+    import subprocess as _sp8, sys as _sys8
+    _cd = os.path.join(TMP, "crmfake"); os.makedirs(os.path.join(_cd, "bk"), exist_ok=True)
+    open(os.path.join(_cd, "database.py"), "w").write("""import sqlite3, os
+def get_db():
+    c = sqlite3.connect(os.path.join(os.path.dirname(__file__), "crm.db"), isolation_level=None); c.row_factory = sqlite3.Row; return c
+""")
+    open(os.path.join(_cd, "project_detail.py"), "w").write("""import json
+def load_detail(r): return json.loads(r["detail_json"] or "{}")
+def merge_detail(a, b): return {**a, **b}
+def save_detail(db, pid, d): db.execute("UPDATE projects SET detail_json=? WHERE id=?", (json.dumps(d), pid))
+def append_activity(d, a): return d
+def empty_detail(): return {}
+""")
+    import sqlite3 as _sq8
+    if os.path.exists(os.path.join(_cd, "crm.db")): os.remove(os.path.join(_cd, "crm.db"))
+    _c8 = _sq8.connect(os.path.join(_cd, "crm.db")); _c8.execute("CREATE TABLE projects (id TEXT, code TEXT, name TEXT, status TEXT, detail_json TEXT, updated_at INTEGER)")
+    _c8.execute("INSERT INTO projects VALUES ('p_abcd12','C1','Mine','ON', ?, 0)", (json.dumps({"backups": [{"id": "old1", "host": "VPS_SSH", "connHost": "198.51.100.10", "label": "o"}]}),)); _c8.commit(); _c8.close()
+    def _crm(*args, folders="/home/mine.example.com,/home/u123456789/domains/hk.example.com", dbs="mine_db"):
+        return _sp8.run([_sys8.executable, os.path.join(_dep, "aidash-d1-share", "crm-helper.py"), "--crm-dir", _cd, "--crm-id", "p_abcd12", "--actor", "T (Darja 1)", "--servers", "198.51.100.10",
+                         "--backup-dir", os.path.join(_cd, "bk"), "--folders", folders, "--dbs", dbs, *args], capture_output=True, text=True).stdout
+    def _add(i, *extra, **kw): return _crm("backup-add", "--id", i, "--label", "x", "--server", "198.51.100.10", *extra, **kw)
+    ok('"ok": true' in _add("bk_f10", "--what", "FILES", "--source-path", "/home/mine.example.com/public_html").replace('"ok":true', '"ok": true'), "crm backup: a folder of this project is accepted")
+    ok("own folders" in _add("bk_f20", "--what", "FILES", "--source-path", "/home/other.example.com") and "own folders" in _add("bk_f30", "--what", "FILES", "--source-path", "/root")
+       and "own folders" in _add("bk_f40", "--what", "FILES", "--source-path", "/home/mine.example.com/../other.example.com") and "own folders" in _add("bk_f50", "--what", "FILES", "--source-path", "/home/mine.example.com-evil")
+       and "own folders" in _add("bk_f60", "--what", "FILES", "--source-path", "/home/u123456789"), "crm backup: another site, /root, a .. path, a look-alike name or a whole shared account is refused")
+    ok("own databases" in _add("bk_d10", "--what", "DATABASE", "--db-engine", "MYSQL", "--db-name", "other_db") and "own folders" in _add("bk_d20", "--what", "DATABASE", "--db-engine", "SQLITE", "--db-path", "/home/other/x.db"),
+       "crm backup: another project's database or database file is refused")
+    ok('"bk_d30"' in _add("bk_d30", "--what", "DATABASE", "--db-engine", "MYSQL", "--db-name", "mine_db"), "crm backup: this project's own database is accepted")
+    ok("own folders" in _crm("backup-update", "--id", "bk_f10", "--source-path", "/home/other.example.com") and "own databases" in _crm("backup-update", "--id", "bk_d30", "--db-name", "other_db")
+       and '"ok"' in _crm("backup-update", "--id", "bk_f10", "--label", "renamed"), "crm backup: changing an entry is held to the same folders; other changes work")
+    ok(d1m._own_folders(_hp) == ["/home/u890356114/domains/hk.example.com"] and "/home/two.example.com" in d1m._own_folders(_two) and d1m.build_spec(d1p, d1dev)["dbs"] == ["d1spec_db"],
+       "crm backup: the allowed folders and database names come from the project's own settings")
+
     # --- passkeys (Face ID / fingerprint): a software "phone" registers and signs in (owner 2026-12-25, the routes were never joined before)
     import base64 as _pb64, hashlib as _ph, cbor2 as _cbor
     from cryptography.hazmat.primitives.asymmetric import ec as _ec

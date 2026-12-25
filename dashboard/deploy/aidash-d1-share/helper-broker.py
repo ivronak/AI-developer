@@ -106,7 +106,7 @@ def plan_crm(argv, cfg):
             raise Refuse("this project is not linked to IV CRM yet")
         return ("run", [cfg["crm_python"], "run_backup_bg.py", cfg["crm_id"], rest[0]])
     pin = [cfg["crm_python"], cfg["crm_helper"], "--crm-dir", cfg["crm_dir"], "--crm-id", cfg["crm_id"], "--actor", cfg["actor"],
-           "--servers", cfg["servers"], "--backup-dir", cfg["backup_dir"]] + (["--link-file", cfg["link_file"]] if cfg.get("link_file") else []) + [sub, *rest]
+           "--servers", cfg["servers"], "--backup-dir", cfg["backup_dir"], "--folders", cfg.get("folders", ""), "--dbs", cfg.get("dbs", "")] + (["--link-file", cfg["link_file"]] if cfg.get("link_file") else []) + [sub, *rest]
     return ("helper", pin)
 
 
@@ -224,6 +224,8 @@ def main():
     ap.add_argument("--actor", required=True)
     ap.add_argument("--crm-id", default="")
     ap.add_argument("--servers", default="")
+    ap.add_argument("--folders", default="", help="the project's own site folders (for crm backup entries)")
+    ap.add_argument("--dbs", default="", help="the project's own database names")
     ap.add_argument("--term-bin", default="/usr/local/sbin/aidash-term")
     ap.add_argument("--crm-dir", default="")
     ap.add_argument("--crm-python", default="")

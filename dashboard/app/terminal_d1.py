@@ -91,6 +91,24 @@ def _site_homes(project, srv):
     return out[:2]
 
 
+CRM_FOLDER_RE = re.compile(r"^(/home/u[0-9]+/domains/[a-z0-9][a-z0-9.-]{0,80}|/home/(?!u[0-9]+/)[a-z0-9][a-z0-9.-]{0,80})(/|$)")
+
+
+def _own_folders(project):
+    """The project's own site folders, for the CRM backup entries the sandbox may add (owner 2026-12-25). On a shared host the site's own domain
+    folder, never the whole account."""
+    out = []
+    for env in project.environments:
+        m = CRM_FOLDER_RE.match((env.deploy_path or "").rstrip("/") + "/")
+        if m and ".." not in m[1] and m[1] not in out:
+            out.append(m[1])
+    return out[:6]
+
+
+def _own_dbs(project):
+    return sorted({e.db_name for e in project.environments if e.db_name and re.fullmatch(r"[A-Za-z0-9_]{1,64}", e.db_name)})[:6]
+
+
 def build_spec(project, user):
     """What the sandbox may reach, from the project's own data. Raises TerminalError when the project cannot be opened safely."""
     from app import betas, crm_backups, remote
@@ -140,7 +158,7 @@ def build_spec(project, user):
     preview = f"/home/{host}" if HOST_RE.match(host or "") and os.path.isdir(f"/home/{host}") else ""     # this project's own preview site, when it is on this server
     spec = {"pid": project.id, "slug": project.slug, "name": " ".join((project.name or project.slug).split())[:120], "actor": actor,
             "repo": project.github_repo if REPO_RE.match(project.github_repo or "") else "", "live_path": live_path, "web_path": web_root, "preview_path": preview, "mysql": mysql,
-            "ssh": ssh, "hosts": [host] if HOST_RE.match(host or "") else [], "servers": servers,
+            "ssh": ssh, "hosts": [host] if HOST_RE.match(host or "") else [], "servers": servers, "folders": _own_folders(project), "dbs": _own_dbs(project),
             "crm": {"id": crm_backups.crm_id_for(project.id) or "", "dir": CRM_DIR, "python": CRM_PYTHON}}
     return spec
 

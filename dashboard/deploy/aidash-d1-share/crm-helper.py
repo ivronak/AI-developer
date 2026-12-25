@@ -81,6 +81,8 @@ def main():
     ap.add_argument("--crm-id", default="")
     ap.add_argument("--actor", required=True)
     ap.add_argument("--servers", default="")
+    ap.add_argument("--folders", default="", help="the project's own site folders: a backup entry may only point inside them")
+    ap.add_argument("--dbs", default="", help="the project's own database names, when the dashboard knows them")
     ap.add_argument("--backup-dir", default="/root/db-backups")
     ap.add_argument("--link-file", default="", help="project-add writes {\"crm_id\": ...} here (the broker and the dashboard read it)")
     ap.add_argument("cmd")
@@ -103,6 +105,17 @@ def main():
         if not row:
             die("the linked IV CRM project was not found")
         return row
+
+    folders = [f.rstrip("/") for f in a.folders.split(",") if f.startswith("/home/")]
+    dbs = [d for d in a.dbs.split(",") if d]
+
+    def own_path(v, what):
+        if os.path.normpath(v) != v.rstrip("/") or not any(v == f or v.startswith(f + "/") for f in folders):
+            die(f"{what} must be inside this project's own folders: {', '.join(folders) or 'none recorded, ask the owner'}")
+
+    def own_db(v):
+        if dbs and v not in dbs:
+            die(f"--db-name must be one of this project's own databases: {', '.join(dbs)}")
 
     sub = argparse.ArgumentParser(prog=a.cmd)
     if a.cmd == "show":
@@ -134,6 +147,13 @@ def main():
             die("a files backup needs an absolute --source-path")
         if p.what == "DATABASE" and not (p.db_engine and (p.db_path or p.db_name)):
             die("a database backup needs --db-engine and --db-path (SQLite) or --db-name (MySQL)")
+        if p.what == "FILES":
+            own_path(p.source_path, "--source-path")
+        if p.what == "DATABASE":
+            if p.db_path:
+                own_path(p.db_path, "--db-path")
+            if p.db_name:
+                own_db(p.db_name)
         d = load_detail(r)
         ents = list(d.get("backups") or [])
         if any(e.get("id") == p.id for e in ents):
@@ -183,8 +203,12 @@ def main():
                 lim = EDITABLE.get(key)
                 if lim and len(str(v)) > lim:
                     die(f"{opt} is too long")
-                if key in ("sourcePath", "dbPath") and v and not v.startswith("/"):
-                    die(f"{opt} must be an absolute path")
+                if key in ("sourcePath", "dbPath") and v:
+                    if not v.startswith("/"):
+                        die(f"{opt} must be an absolute path")
+                    own_path(v, "--" + opt.replace("_", "-"))
+                if key == "dbName" and v:
+                    own_db(v)
                 changes[key] = v
             if not changes:
                 die("nothing to change")
