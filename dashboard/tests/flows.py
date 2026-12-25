@@ -3468,6 +3468,21 @@ with app.app_context():
         except _bm.Refuse: return True
     ok(_brefuse("/home/two.example.com", ["-s"], ["bash"]) and _brefuse("/home/../etc", [], ["id"]) and _brefuse("", [], ["id"]) and _brefuse("/etc", [], ["id"]),
        "ssh broker: another subsystem, a path with .., no site, or a site outside /home is refused")
+    # named jobs that need root on a shared server: one fixed script, the site and repo come from the project, never from the room
+    _j = _bm.root_job("/home/two.example.com", "acme/d1-two", ["ops", "restart", "my-app"])
+    ok(_j.startswith("bash -c ") and "/home/two.example.com" in _j and "my-app" in _j and "runuser" not in _j.split(" _ ")[1], "ssh broker: `ops restart <service>` becomes one fixed root script for the project's own site")
+    ok(_bm.root_job("/home/two.example.com", "acme/d1-two", ["ls", "-la"]) is None and _bm.root_job("/home/two.example.com", "acme/d1-two", ["opsx"]) is None, "ssh broker: a normal command is not a job (it still runs as the site user)")
+    def _jrefuse(cmd, site="/home/two.example.com", repo="acme/d1-two"):
+        try: _bm.root_job(site, repo, cmd); return False
+        except _bm.Refuse: return True
+    ok(_jrefuse(["ops", "restart", "a;id"]) and _jrefuse(["ops", "restart", "$(id)"]) and _jrefuse(["fix-owner", "x"]) and _jrefuse(["ops", "a", "b", "c", "d", "e"]) and _jrefuse(["ops"], site="/etc") and _jrefuse(["git-setup"], repo=""),
+       "ssh broker: a job with shell characters, extra words, a bad site or no repo is refused")
+    ok("acme/d1-two" in _bm.root_job("/home/two.example.com", "acme/d1-two", ["git-setup"]) and "acme/d1-two" not in _bm.root_job("/home/two.example.com", "acme/d1-two", ["git-key"]),
+       "ssh broker: git-setup uses the project's own repo (never one from the room)")
+    ok(all("getent passwd" in v and "-ge 1000" in v for v in _bm.SCRIPTS.values()) and "-R -h" in _bm.SCRIPTS["fix-owner"] and "runuser -l" in _bm.SCRIPTS["git-key"],
+       "ssh broker: every job checks that the folder is a real website account's own home, chown never follows links")
+    _sp3 = _ilu.spec_from_file_location("d1h", os.path.join(_dep, "aidash-d1")); _d1src = open(os.path.join(_dep, "aidash-d1")).read()
+    ok('--repo={S[' in _d1src and "ops units|status|hup|restart" in _d1src, "Darja 1 helper: the broker gets the project's repo and the sandbox's note names the server jobs")
     _pr, _tg = _bm.parse_request(["-o", "BatchMode=yes", "vps-2", "id"], {"vps-2": {"alias": "vps-2", "user": "root", "host": "198.51.100.20", "port": 22, "known_hosts": "/x"}}), None
     ok(_pr[0]["alias"] == "vps-2", "ssh broker: a target knows its own alias")
     from app import crm_backups as _crmb

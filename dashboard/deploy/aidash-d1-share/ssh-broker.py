@@ -12,7 +12,7 @@ Rules (anything else is refused, exit code 255 and a message on stderr):
   * ssh options are checked against a short allow-list: no -i -F -J -L -R -D -W -w -S -M -O -E -f -N -A -X -Y, no ProxyCommand, no host-key changes;
   * a command is required (no interactive shell in this prototype);
   * the peer must be the sandbox user (SO_PEERCRED); one log line per call.
-Usage: ssh-broker.py --sock PATH --uid UID --key KEYFILE --target alias=user@host:port:KNOWN_HOSTS [--target ...] [--site alias=/home/<domain> ...] [--log FILE]"""
+Usage: ssh-broker.py --sock PATH --uid UID --key KEYFILE --target alias=user@host:port:KNOWN_HOSTS [--target ...] [--site alias=/home/<domain> ...] [--repo owner/name] [--log FILE]"""
 import argparse
 import json
 import os
@@ -41,6 +41,82 @@ class Refuse(Exception):
 SITE_RE = re.compile(r"/home/[a-z0-9][a-z0-9.-]{0,80}")
 SFTP_SERVER = "/usr/libexec/openssh/sftp-server"
 NOT_A_SITE_USER = ("", "root", "cyberpanel", "docker", "vmail", "nobody")
+
+
+# Named jobs that need root on a shared server (owner 2026-12-25). The room types `ssh <server> ops restart <service>` and gets a FIXED root script, with the
+# site folder taken from the project's data: it can only touch this project's own services, files and repo, never another site's.
+ACTIONS = ("ops", "fix-owner", "git-key", "git-setup")
+ARG_RE = re.compile(r"[A-Za-z0-9_.@:/-]{1,200}")
+REPO_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+JOBS_HELP = ("jobs here: `ops units|status|hup|restart <service>` (this project's own services), `fix-owner` (give the site's files back to its website user), "
+             "`git-key` (make this site's GitHub deploy key and show the public part), `git-setup [folder]` (switch origin to that key once GitHub has it)")
+_PRE = r"""site=$1; shift
+u=$(stat -c %U "$site" 2>/dev/null)
+case "$u" in ""|root|cyberpanel|docker|vmail|nobody) echo "this project has no website user on this server" >&2; exit 2;; esac
+# a real website account: its home IS the site folder and it is an ordinary user (never a system or panel account)
+[ "$(getent passwd "$u" | cut -d: -f6)" = "$site" ] && [ "$(id -u "$u")" -ge 1000 ] || { echo "this site folder does not belong to its own website user" >&2; exit 2; }
+own() { s="$1"
+  [ "$(systemctl show -p User --value "$s" 2>/dev/null)" = "$u" ] && return 0
+  wd=$(systemctl show -p WorkingDirectory --value "$s" 2>/dev/null); case "$wd" in "$site"|"$site"/*) return 0;; esac
+  systemctl show -p ExecStart --value "$s" 2>/dev/null | grep -qF "path=$site/" && return 0
+  return 1; }
+"""
+_OPS = _PRE + r"""sub=${1:-}; [ $# -gt 0 ] && shift
+case "$sub" in
+  units) for f in /etc/systemd/system/*.service; do [ -f "$f" ] || continue; grep -qE "^User=$u\$|$site/" "$f" 2>/dev/null || continue; s=$(basename "$f"); own "$s" && echo "${s%.service}"; done; true ;;
+  status|hup|restart)
+    n=${1:-}; case "$n" in ""|*[!A-Za-z0-9_.@-]*) echo "ops: give one service name" >&2; exit 2;; esac
+    s=${n%.service}.service
+    own "$s" || { echo "ops: $n is not one of this project's own services (ops units lists them)" >&2; exit 3; }
+    case "$sub" in status) systemctl status --no-pager -n 20 "$s";; hup) systemctl reload-or-restart "$s";; restart) systemctl restart "$s";; esac ;;
+  *) echo "usage: ops units | ops status|hup|restart <service>" >&2; exit 2;;
+esac
+"""
+_FIX = _PRE + r"""chown -R -h "$u:$(id -gn "$u")" "$site" && echo "files of $site now belong to $u"
+"""
+_KEY = _PRE + r"""runuser -l "$u" -c 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && k=~/.ssh/aidash_deploy && { [ -f "$k" ] || ssh-keygen -q -t ed25519 -N "" -C "aidash-deploy $(hostname) $USER" -f "$k"; } && echo "Public key (GitHub: the repo > Settings > Deploy keys > Add deploy key, tick Allow write access):" && cat "$k.pub"'
+"""
+_SETUP = _PRE + r"""repo=$1; dir=${2:-$site/public_html}
+case "$dir" in "$site"|"$site"/*) ;; *) echo "git-setup: the folder must be inside $site" >&2; exit 2;; esac
+case "$dir" in *..*) echo "git-setup: no .." >&2; exit 2;; esac
+t=$(mktemp /tmp/aidash-gs.XXXXXX); chmod 644 "$t"
+cat > "$t" <<'EOS'
+set -e
+k=$HOME/.ssh/aidash_deploy
+[ -f "$k" ] || { echo "no key yet: run git-key, add it in GitHub, then run git-setup again" >&2; exit 4; }
+cfg=$HOME/.ssh/config
+grep -q "^Host github-aidash" "$cfg" 2>/dev/null || printf 'Host github-aidash\n  HostName github.com\n  User git\n  IdentityFile %s\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' "$k" >> "$cfg"
+chmod 600 "$cfg"
+cd "$DIR"; [ -d .git ] || { echo "$DIR is not a git folder" >&2; exit 5; }
+old=$(git remote get-url origin 2>/dev/null || echo none)
+if GIT_TERMINAL_PROMPT=0 timeout 40 git ls-remote "git@github-aidash:$REPO.git" HEAD >/dev/null 2>&1; then
+  git remote set-url origin "git@github-aidash:$REPO.git"; echo "origin is now git@github-aidash:$REPO.git (was $old)"
+else echo "GitHub does not accept the key for $REPO yet: add it as a deploy key with write access, then run git-setup again. origin NOT changed." >&2; exit 6; fi
+EOS
+runuser -l "$u" -c "REPO='$repo' DIR='$dir' bash '$t'"; rc=$?; rm -f "$t"; exit $rc
+"""
+SCRIPTS = {"ops": _OPS, "fix-owner": _FIX, "git-key": _KEY, "git-setup": _SETUP}
+
+
+def root_job(site, repo, cmd):
+    """The ONE remote command (a fixed root script) for a named job, or None when `cmd` is not a named job. Raises Refuse for a bad one."""
+    words = " ".join(cmd).split()
+    if not words or words[0] not in ACTIONS:
+        return None
+    if not SITE_RE.fullmatch(site or "") or ".." in site:
+        raise Refuse("this server has no website folder for this project")
+    args = words[1:]
+    if not all(ARG_RE.fullmatch(a) for a in args) or len(args) > 4:
+        raise Refuse("a job takes only plain names")
+    if words[0] == "git-setup":
+        if not REPO_RE.fullmatch(repo or ""):
+            raise Refuse("this project has no GitHub repo to set up")
+        if len(args) > 1:
+            raise Refuse("git-setup takes at most one folder")
+        args = [repo] + args
+    elif words[0] in ("fix-owner", "git-key") and args:
+        raise Refuse(f"{words[0]} takes no arguments")
+    return "bash -c " + shlex.quote(SCRIPTS[words[0]]) + " _ " + " ".join(shlex.quote(x) for x in [site] + args)
 
 
 def as_site_user(site, flags, cmd):
@@ -154,6 +230,7 @@ class Broker:
             if not m:
                 sys.exit("bad --target: " + t)
             self.targets[m[1]] = {"alias": m[1], "user": m[2], "host": m[3], "port": int(m[4]), "known_hosts": m[5]}
+        self.repo = a.repo or ""
         self.sites = {}
         for s in a.site or []:
             alias, _, path = s.partition("=")
@@ -208,7 +285,11 @@ class Broker:
             site = self.sites.get(want["alias"], "")
             if want["user"] == "root":                                  # a root login always runs as the site's owner; any other login already is the site's own user
                 try:
-                    extra, cmd = as_site_user(site, extra, cmd)
+                    job = root_job(site, self.repo, cmd) if "-s" not in extra else None
+                    if job is not None:
+                        cmd = [job]
+                    else:
+                        extra, cmd = as_site_user(site, extra, cmd)
                 except Refuse as e:
                     self.log(f"REFUSED {argv[:8]!r}: {e}")
                     os.write(fds[2], f"ssh (sandbox): {e}\n".encode())
@@ -259,6 +340,7 @@ def main():
     ap.add_argument("--key", required=True)
     ap.add_argument("--target", action="append", required=True)
     ap.add_argument("--site", action="append", default=[])
+    ap.add_argument("--repo", default="")
     ap.add_argument("--log", default="")
     Broker(ap.parse_args()).serve()
 

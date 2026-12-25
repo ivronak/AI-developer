@@ -311,7 +311,8 @@ def d1_note(S):
     return (f"You are Claude in a SANDBOX of the AI Project Dashboard, working on ONE project: '{S['name']}' (folder {T.WORK_ROOT}/{S['slug']}) for {S['actor']}. "
             "You can see only this project's workspace, its live folder and its preview site folder (when they are on this server), Node 24 (/opt/aidash-node) and your own home. A site on this server can be opened with `aidash-shot <url>` for a screenshot. Your live site's web root is writable too (build output goes there); `ops units|status|hup|restart <service>` reloads / restarts the project's own live service(s) (`ops units` lists them); file owners are fixed when the terminal closes. Other projects, the dashboard and other servers are not "
             "reachable on purpose: do not try to get around that. Use git normally (a push reaches this project's own GitHub repository only, no branch or tag deletes). "
-            f"For this project's other servers use ssh with these names only: {ssh}. Helper commands: `python3 /usr/local/sbin/aidash-term preview|preview-clear|app-change|"
+            f"For this project's other servers use ssh with these names only: {ssh}. On such a server you work as that site's own website user, never as root, so another site on it is out of reach; "
+            "server jobs that need root are named commands: `ssh <name> ops units|status|hup|restart <service>` (this project's own services), `ssh <name> fix-owner`, `ssh <name> git-key` then, once the person has added that key in GitHub as a deploy key with write access, `ssh <name> git-setup`. Helper commands: `python3 /usr/local/sbin/aidash-term preview|preview-clear|app-change|"
             "app-change-clear <project> ...`, `python3 /usr/local/sbin/aidash-term site-ensure <your preview address>`, and `crm show|backup-add|backup-update|backup-delete|"
             "backup-run|project-add` for this project's entries in IV CRM. A command that can destroy data (DROP, TRUNCATE, DELETE, migrate:fresh, a CRM delete) stops with an "
             "Allow card in the shared chat: wait for the answer, do not retry it in pieces. The person in this terminal decides what to do; ordinary care applies: back up a live "
@@ -533,6 +534,8 @@ def cmd_start(a):
         if S["ssh"]:
             targets = [f"--target={e['alias']}={e['user']}@{e['host']}:{e['port']}:{e['known_hosts']}" for e in S["ssh"]]
             targets += [f"--site={e['alias']}={e['site']}" for e in S["ssh"] if e.get("site")]
+            if S["repo"]:
+                targets.append(f"--repo={S['repo']}")
             run("systemd-run", f"--unit={unit('ssh')}", "--collect", "--quiet", sys.executable, os.path.join(SHARE, "ssh-broker.py"), "--sock", sock("ssh.sock"), "--uid", str(uid),
                 "--key", "/home/aided.ivinfotech.com/app/instance/ssh/dashboard_ed25519", *targets, "--log", os.path.join(sd, "ssh.log"), check=True)
         hb = [sys.executable, os.path.join(SHARE, "helper-broker.py"), "--sock", sock("helper.sock"), "--uid", str(uid), "--slug", S["slug"], "--hosts", ",".join(S["hosts"]),
