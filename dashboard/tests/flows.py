@@ -437,6 +437,9 @@ with app.app_context():
     run_git("commit", "-qm", "init")
     subprocess.run(["git", "clone", "-q", "--bare", seed_dir, bare], check=True, capture_output=True)
     app.config.update(GIT_REMOTE_TEMPLATE=remotes + "/{repo}.git", AGENT_SYNC=True)
+    # the test live folders pull from local bare repositories; the git guard (correctly) refuses local paths on real servers
+    from app import gitsafe as _gsx
+    _gsx.GUARD = _gsx.GUARD.replace("^(https://", "^(" + remotes + "/|https://")
     newp.default_branch = "main"
     newp.test_command = "python3 check.py"
     db.session.commit()
@@ -3597,6 +3600,29 @@ with app.app_context():
     os.symlink("/etc/hostname", os.path.join(_w, ".mcp.json"))
     ok(_rc.findings(d1p) == [".mcp.json is a link"], "Root notice: a link is reported and never followed")
     os.remove(os.path.join(_w, ".mcp.json"))
+    # --- git guard (owner 2026-12-25): before git runs as root in a live folder, a setting that would start a program stops it
+    from app import gitsafe as _gs, livesync as _ls
+    import subprocess as _sp9, shutil as _sh9, tempfile as _tf9
+    def _guarded(setup):
+        d = _tf9.mkdtemp(dir=TMP)
+        _sp9.run("git init -q . && git remote add origin https://github.com/acme/site.git && git config branch.main.remote origin && git config user.name x", shell=True, cwd=d, check=True)
+        _sp9.run(setup.replace("MARK", os.path.join(d, "ran")), shell=True, cwd=d, check=True)
+        r = _sp9.run(["bash", "-c", "set -euo pipefail\n" + _gs.GUARD.replace('"$(id -u)" = 0', "1 = 1") + "git status --porcelain >/dev/null; echo GIT-RAN"], cwd=d, capture_output=True, text=True)
+        out = (r.returncode, r.stdout, r.stderr, os.path.exists(os.path.join(d, "ran"))); _sh9.rmtree(d); return out
+    _c, _o, _e, _ran = _guarded("true")
+    ok(_c == 0 and "GIT-RAN" in _o and not _e, "git guard: an ordinary checkout (https remote, branch, user) runs as before")
+    for _what, _cmd in (("fsmonitor", "git config core.fsmonitor 'touch MARK'"), ("hooksPath", "git config core.hooksPath .h"), ("a filter", "git config filter.x.clean 'touch MARK'"),
+                        ("an include", "git config include.path ../x"), ("an ssh command", "git config core.sshCommand 'touch MARK'"), ("an alias", "git config alias.status '!touch MARK'"),
+                        ("an ext:: remote", "git config remote.origin.url 'ext::sh -c touch% MARK'"), ("a push address", "git config remote.origin.pushurl 'ext::sh -c x'"),
+                        ("a git hook", "printf '#!/bin/sh\\ntouch MARK\\n' > .git/hooks/post-index-change && chmod +x .git/hooks/post-index-change"),
+                        ("submodules", "mkdir .git/modules"), ("a .git file", "mv .git real && echo 'gitdir: real' > .git")):
+        _c, _o, _e, _ran = _guarded(_cmd)
+        ok(_c == 97 and "GIT-RAN" not in _o and not _ran and _gs.message(_e).startswith("git was not run as root"), f"git guard: {_what} stops git, nothing is started, and it says why")
+    for _u in ("git@github.com:acme/site.git", "git@github-site:acme/site", "https://x-access-token:abc@github.com/acme/site.git", "ssh://git@github.com/acme/site.git"):
+        ok(_guarded(f"git config remote.origin.url '{_u}'")[0] == 0, f"git guard: the normal remote address form {_u.split(':')[0]} is accepted")
+    ok(_gs.GUARD in _ls.state_script("/home/x/public_html", "main") and open(_ls.__file__).read().count("gitsafe.GUARD") == 2
+       and "gitsafe.GUARD" in open(os.path.join(os.path.dirname(_ls.__file__), "golive.py")).read(), "git guard: the live check, commit and push, and live update all carry it")
+    ok(_gs.message("x\nGITGUARD: git was not run as root here: a\ny") == "git was not run as root here: a" and _gs.message("plain error") == "", "git guard: its sentence is picked out of the output")
     # --- owner-only Claude accounts (owner 2026-12-25): a developer in the sandbox is never offered or given one; the owner keeps all
     from app import cc_logins as _cl
     from app.models import ClaudeAccount as _CA

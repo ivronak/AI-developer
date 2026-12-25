@@ -9,7 +9,7 @@ import re
 import shlex
 from datetime import timedelta
 
-from app import remote
+from app import gitsafe, remote
 from app import workspace as ws
 from app.auth import log
 from app.clock import now
@@ -26,7 +26,7 @@ SECRET_NAME = re.compile(r"(^|/)(\.env(\.(?!example|sample|dist)[^/]*)?|id_(rsa|
 def state_script(path, base):
     """Shell that prints HEAD= / AHEAD= / BEHIND= / FETCH= and then the changed files (git status; files in .gitignore are left out)."""
     b = shlex.quote(base)
-    return (f"cd {shlex.quote(path)}\n"
+    return (f"cd {shlex.quote(path)}\n" + gitsafe.GUARD +
             "echo \"HEAD=$(git rev-parse HEAD)\"\n"
             f"if git fetch --quiet origin {b} 2>/dev/null; then echo FETCH=ok; else echo FETCH=fail; fi\n"
             f"echo \"AHEAD=$(git rev-list --count origin/{base}..HEAD 2>/dev/null || echo 0)\"\n"
@@ -48,7 +48,7 @@ def parse_state(out):
 def read(project, live):
     code, out = remote.run(live.server, "set -uo pipefail\n" + state_script(live.deploy_path, project.default_branch or "main"), timeout=180)
     if code != 0:
-        raise remote.RemoteError("Could not read the live folder with git — is it a git checkout of this repo?")
+        raise remote.RemoteError(gitsafe.message(out) or "Could not read the live folder with git — is it a git checkout of this repo?")
     return parse_state(out)
 
 
@@ -72,8 +72,20 @@ def refresh_due(projects):
             continue
         try:
             refresh(p)
-        except remote.RemoteError:
+        except remote.RemoteError as e:
             db.session.rollback()
+            _tell_blocked(p, str(e))
+
+
+def _tell_blocked(project, why):
+    """The automatic check has no page to show an error on: when the git guard stopped it, say so once a day."""
+    if not why.startswith("git was not run as root"):
+        return
+    from app.alerts import raise_alert
+    from app.models import Alert
+    text = f"{project.name}: {why}"[:250]
+    if Alert.query.filter(Alert.project_id == project.id, Alert.message == text, Alert.created_at > now() - timedelta(days=1)).first() is None:
+        raise_alert("security", text, project)
 
 
 def secrets_in(files):
@@ -105,14 +117,14 @@ def run_commit_push(job):
     msg = shlex.quote(f"Live folder edits committed by the dashboard ({job.by_user.name if job.by_user else 'owner'})")
     target = f"refs/heads/{SIDE_BRANCH}" if side else f"refs/heads/{base}"
     note(job, "Committing the live folder's changes" if changed else "Pushing the live folder's commits")
-    code, out = remote.run(live.server, "set -eo pipefail\n" + f"cd {shlex.quote(live.deploy_path)}\n"
+    code, out = remote.run(live.server, "set -eo pipefail\n" + f"cd {shlex.quote(live.deploy_path)}\n" + gitsafe.GUARD +
                            "if [ -n \"$(git status --porcelain)\" ]; then git add -A\n"
                            f"  git {IDENT} commit --quiet -m {msg}; fi\n"
                            f"git push --quiet origin HEAD:{shlex.quote(target)}\n", timeout=600)
     if code != 0:
         note(job, "", out)
-        raise DeployError("Could not push from the live server to GitHub — see the output below. The live server needs write access to the repo. "
-                          "Nothing was changed on GitHub.")
+        raise DeployError(gitsafe.message(out) or "Could not push from the live server to GitHub — see the output below. The live server needs write access "
+                          "to the repo. Nothing was changed on GitHub.")
     if side:
         note(job, f"main moved on too — merging the live commits into {base}")
         try:

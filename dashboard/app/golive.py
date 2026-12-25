@@ -11,7 +11,7 @@ Squash merges (not merge commits) keep a rolled-back change shippable again late
 import shlex
 from datetime import timedelta
 
-from app import remote
+from app import gitsafe, remote
 from app import workspace as ws
 from app.alerts import raise_alert
 from app.auth import log
@@ -42,7 +42,7 @@ def _run(server, body, job, fail_msg, timeout=900):
     code, out = remote.run(server, "set -euo pipefail\n" + body, timeout=timeout)
     if code != 0:
         note(job, "", out)
-        raise DeployError(fail_msg)
+        raise DeployError(gitsafe.message(out) or fail_msg)
     return out
 
 
@@ -172,11 +172,11 @@ def build_release(project, ship, job):
 def _deploy_live(project, live, job):
     note(job, "Deploying on the live server")
     base = project.default_branch or "main"
-    body = f"cd {shlex.quote(live.deploy_path)}\n" + (project.deploy_script or template_for(project)).replace("{branch}", base)
+    body = f"cd {shlex.quote(live.deploy_path)}\n" + gitsafe.GUARD + (project.deploy_script or template_for(project)).replace("{branch}", base)
     code, out = remote.run(live.server, "set -euo pipefail\n" + body)
     note(job, "", out)
     if code != 0:
-        raise DeployError("The deploy steps failed on the live server — see the output below. "
+        raise DeployError(gitsafe.message(out) or "The deploy steps failed on the live server — see the output below. "
                           "Live may be half-updated: check the site, and use Rollback if it is broken.")
 
 
