@@ -107,6 +107,14 @@ def reveal(uid, kind):
     return resp
 
 
+def _close_terminals(u, project_ids=None):
+    from app import terminal, terminal_d1
+    try:
+        terminal_d1.close_for(current_user, u.id, project_ids)
+    except terminal.TerminalError as e:
+        flash(f"{u.name}'s open terminal could not be closed: {e} Close it from the project page.", "bad")
+
+
 def _set_projects(u, pids):
     keep = set(pids)
     for m in list(u.memberships):
@@ -197,6 +205,7 @@ def edit(uid):
     if err:
         flash(err, "bad")
         return redirect(url_for("users.index"))
+    was_root = u.claude_level == "root"
     err = _save_level(u)
     if err:
         db.session.rollback()
@@ -204,10 +213,15 @@ def edit(uid):
         return redirect(url_for("users.index"))
     u.name, u.email, u.mobile = name, email, mobile
     pids = _form_projects()
+    gone = {m.project_id for m in u.memberships} - set(pids)
     _set_projects(u, pids)
     _save_profile(u)
     log("User changed", details=f"{name} · {len(pids)} project(s)")
     db.session.commit()
+    if was_root and u.claude_level != "root":
+        _close_terminals(u)                       # level lowered: a Root terminal of theirs must not stay open
+    elif gone:
+        _close_terminals(u, gone)
     flash("Saved.", "ok")
     return redirect(url_for("users.index"))
 
@@ -225,6 +239,8 @@ def access(uid):
         clear_trusted_devices(u)
     log("Access on" if turn_on else "Access off", details=f"{u.name} — access turned {'on' if turn_on else 'off'}")
     db.session.commit()
+    if not turn_on:
+        _close_terminals(u)
     flash(f"{u.name}: access {'on' if turn_on else 'off'}.", "ok")
     return redirect(url_for("users.index"))
 

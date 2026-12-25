@@ -3600,6 +3600,39 @@ with app.app_context():
     os.symlink("/etc/hostname", os.path.join(_w, ".mcp.json"))
     ok(_rc.findings(d1p) == [".mcp.json is a link"], "Root notice: a link is reported and never followed")
     os.remove(os.path.join(_w, ".mcp.json"))
+    # --- an open terminal is closed when the person loses access, the project or the Root level (owner 2026-12-25)
+    term_mod.set_setting(term_mod.KEY, {}); db.session.commit(); d1_live.clear()
+    _keep_u = (d1dev.session_version, d1dev.claude_level, [m.project_id for m in d1dev.memberships], d1dev.mobile)
+    def _open_dev():
+        term_mod.set_setting(term_mod.KEY, {}); db.session.commit(); d1_live.clear()
+        dv.post(f"/projects/{d1p.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.50"})
+        d1_calls.clear(); root_calls.clear()
+        return term_mod.open_for(d1p.id) is not None
+    def _form(level, projects):
+        return {"name": d1dev.name, "email": d1dev.email, "mobile": "9999999999", "claude_level": level, "projects": [str(i) for i in projects]}
+    ok(_open_dev(), "terminal closing: the developer's terminal is open for the test")
+    c.post(f"/users/{d1dev.id}/edit", data=_form("darja1", _keep_u[2])); db.session.refresh(d1dev)
+    ok(term_mod.open_for(d1p.id) is not None and not root_calls, "terminal closing: saving a user without taking anything away leaves the terminal open")
+    c.post(f"/users/{d1dev.id}/edit", data=_form("darja1", [i for i in _keep_u[2] if i != d1p.id])); db.session.refresh(d1dev)
+    ok(term_mod.open_for(d1p.id) is None and root_calls and root_calls[0][0] == "stop", "terminal closing: taking the project away closes the open terminal")
+    c.post(f"/users/{d1dev.id}/edit", data=_form("darja1", _keep_u[2])); db.session.refresh(d1dev)
+    ok(_open_dev(), "terminal closing: opened again")
+    c.post(f"/users/{d1dev.id}/access", data={"on": "0"}); db.session.refresh(d1dev)
+    ok(term_mod.open_for(d1p.id) is None and root_calls and root_calls[0][0] == "stop", "terminal closing: access off closes the open terminal")
+    d1dev.is_active, d1dev.session_version = True, _keep_u[0]; d1dev.claude_level = "root"; db.session.commit()
+    ok(_open_dev(), "terminal closing: a Root level developer's terminal is open")
+    c.post(f"/users/{d1dev.id}/edit", data=_form("darja1", _keep_u[2])); db.session.refresh(d1dev)
+    ok(term_mod.open_for(d1p.id) is None and any(a_[0] == "unpin" for a_ in d1_calls), "terminal closing: lowering Root to Darja 1 closes it and takes the address rules out")
+    d1_calls.clear(); root_calls.clear()
+    c.post(f"/projects/{d1p.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.9"}); root_calls.clear()
+    c.post(f"/users/{d1dev.id}/access", data={"on": "0"}); db.session.refresh(d1dev)
+    ok(term_mod.open_for(d1p.id) is not None and not root_calls, "terminal closing: the owner's own terminal is never closed by a change to another user")
+    c.post(f"/projects/{d1p.id}/terminal/stop")
+    d1dev.is_active, d1dev.session_version, d1dev.claude_level, d1dev.mobile = True, _keep_u[0], _keep_u[1], _keep_u[3]; db.session.commit()
+    from app import golive as _gl9, beta_tools as _bt9
+    class _J: kind = "go_live"; context = None
+    ok(_bt9.tool_list(_J()) == [] and "Go Live has no tools" in open(_gl9.__file__).read(), "Go Live stops with a clear message while it has no tools (it could not change the live site)")
+    ok('cc_logins.accounts_for(current_user)]' in open(os.path.join(os.path.dirname(_gl9.__file__), "blueprints", "projects.py")).read(), "the chat's account list also leaves out owner-only accounts")
     # --- git guard (owner 2026-12-25): before git runs as root in a live folder, a setting that would start a program stops it
     from app import gitsafe as _gs, livesync as _ls
     import subprocess as _sp9, shutil as _sh9, tempfile as _tf9

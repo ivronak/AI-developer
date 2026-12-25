@@ -232,6 +232,9 @@ def run_go_live(job, change_ids, reason):
                                Change.status.in_(SHIP_FROM)).order_by(Change.id).all()
     if not ship:
         raise DeployError("Nothing to send live.")
+    from app import beta_tools
+    if not beta_tools.tool_list(job):          # Claude could not change the live site, and the old site would still answer "ok"
+        raise DeployError("Go Live has no tools to update the live site yet, so it was stopped. Nothing was changed.")
     previous = live.current_commit or ""
     try:
         previous = drift_check(project, live, job) or previous

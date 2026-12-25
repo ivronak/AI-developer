@@ -562,7 +562,7 @@ def _cc_picker():
     """The chat's Claude account list, each with its own models (the default account first and pre-selected)."""
     from app import cc_logins
     dflt = cc_logins.default_account()
-    rows = [{"a": a, "default": dflt is not None and a.id == dflt.id, "models": cc_logins.models_for(a)} for a in cc_logins.accounts()]
+    rows = [{"a": a, "default": dflt is not None and a.id == dflt.id, "models": cc_logins.models_for(a)} for a in cc_logins.accounts_for(current_user)]
     return {"cc_accts": rows, "cc_list": cc_logins.models_for(dflt)}
 
 

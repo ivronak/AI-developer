@@ -252,6 +252,13 @@ def pin(port, ips):
     return rc == 0
 
 
+def close_for(actor, user_id, project_ids=None):
+    """Close this person's open terminals (all, or only on these projects): access turned off, project taken away, or level lowered (owner 2026-12-25)."""
+    for s in terminal.sessions():
+        if int(s.get("user_id") or 0) == user_id and (project_ids is None or int(s["project_id"]) in project_ids):
+            stop(actor, int(s["project_id"]))
+
+
 def stop(user, project_id):
     """Close it (the Root `stop` is the right tool: the unit's own end-hook is the Darja 1 clean-up), say who did it, take over a new CRM link."""
     from app.auth import log
