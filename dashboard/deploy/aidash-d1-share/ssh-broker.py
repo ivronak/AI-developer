@@ -72,7 +72,7 @@ case "$sub" in
   *) echo "usage: ops units | ops status|hup|restart <service>" >&2; exit 2;;
 esac
 """
-_FIX = _PRE + r"""chown -R -h "$u:$(id -gn "$u")" "$site" && echo "files of $site now belong to $u"
+_FIX = _PRE + r"""chown -R -h "$u" "$site" && echo "files of $site now belong to $u"
 """
 _KEY = _PRE + r"""runuser -l "$u" -c 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && k=~/.ssh/aidash_deploy && { [ -f "$k" ] || ssh-keygen -q -t ed25519 -N "" -C "aidash-deploy $(hostname) $USER" -f "$k"; } && echo "Public key (GitHub: the repo > Settings > Deploy keys > Add deploy key, tick Allow write access):" && cat "$k.pub"'
 """

@@ -3481,6 +3481,8 @@ with app.app_context():
        "ssh broker: git-setup uses the project's own repo (never one from the room)")
     ok(all("getent passwd" in v and "-ge 1000" in v for v in _bm.SCRIPTS.values()) and "-R -h" in _bm.SCRIPTS["fix-owner"] and "runuser -l" in _bm.SCRIPTS["git-key"],
        "ssh broker: every job checks that the folder is a real website account's own home, chown never follows links")
+    ok('chown -R -h "$u" "$site"' in _bm.SCRIPTS["fix-owner"] and "id -gn" not in _bm.SCRIPTS["fix-owner"],
+       "ssh broker: fix-owner changes the owner only, never the group (public_html keeps the web server's group, or the site goes offline)")
     _sp3 = _ilu.spec_from_file_location("d1h", os.path.join(_dep, "aidash-d1")); _d1src = open(os.path.join(_dep, "aidash-d1")).read()
     ok('--repo={S[' in _d1src and "ops units|status|hup|restart" in _d1src, "Darja 1 helper: the broker gets the project's repo and the sandbox's note names the server jobs")
     _pr, _tg = _bm.parse_request(["-o", "BatchMode=yes", "vps-2", "id"], {"vps-2": {"alias": "vps-2", "user": "root", "host": "198.51.100.20", "port": 22, "known_hosts": "/x"}}), None
