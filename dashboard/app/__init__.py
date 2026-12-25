@@ -91,6 +91,8 @@ def create_app():
     app.register_blueprint(terminal_bp)
     app.register_blueprint(files_bp)
     app.register_blueprint(chat_bp)
+    from .blueprints.passkey import bp as passkey_bp            # Face ID / fingerprint: the pages and the code existed, the routes were never joined
+    app.register_blueprint(passkey_bp)
     csrf.exempt("app.blueprints.approve.answer")   # client link /a/<token>: the unguessable link is the key; no session/cookie (WhatsApp in-app browsers lose it -> 400)
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)

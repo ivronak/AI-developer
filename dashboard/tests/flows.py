@@ -3702,6 +3702,69 @@ with app.app_context():
     ok("terminal_d1" not in _tsrc and "darja" not in _tsrc.lower() and "sandbox" not in _tsrc.lower() and "terminal_d1" not in _term_src and "own_session" not in _tsrc, "Root regression: app/terminal.py and the Root helper do not know the sandbox module")
     term_mod.run_helper, term_mod.unit_active, term_mod.LAST_TMPL, d1m.run_d1 = keep_d
     term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
+    # --- passkeys (Face ID / fingerprint): a software "phone" registers and signs in (owner 2026-12-25, the routes were never joined before)
+    import base64 as _pb64, hashlib as _ph, cbor2 as _cbor
+    from cryptography.hazmat.primitives.asymmetric import ec as _ec
+    from cryptography.hazmat.primitives import hashes as _phash
+    from werkzeug.security import generate_password_hash as _gph
+    from app.models import User as _PU, WebAuthnCredential as _PC
+    from app.models.setting import set_setting as _pset
+    _b = lambda x: _pb64.urlsafe_b64encode(x).rstrip(b"=").decode()
+    _ORIGIN = "http://localhost"
+
+    class _Phone:
+        def __init__(self): self.key, self.cid, self.count = _ec.generate_private_key(_ec.SECP256R1()), os.urandom(16), 0
+        def _client(self, typ, challenge, origin): return json.dumps({"type": typ, "challenge": challenge, "origin": origin, "crossOrigin": False}).encode()
+        def register(self, opts, origin=_ORIGIN):
+            n = self.key.public_key().public_numbers()
+            cose = _cbor.dumps({1: 2, 3: -7, -1: 1, -2: n.x.to_bytes(32, "big"), -3: n.y.to_bytes(32, "big")})
+            auth = _ph.sha256(opts["rp"]["id"].encode()).digest() + bytes([0x45]) + bytes(4) + bytes(16) + len(self.cid).to_bytes(2, "big") + self.cid + cose
+            return {"id": _b(self.cid), "rawId": _b(self.cid), "type": "public-key",
+                    "response": {"clientDataJSON": _b(self._client("webauthn.create", opts["challenge"], origin)), "attestationObject": _b(_cbor.dumps({"fmt": "none", "attStmt": {}, "authData": auth}))}}
+        def login(self, opts, origin=_ORIGIN, key=None):
+            self.count += 1
+            auth = _ph.sha256(opts["rpId"].encode()).digest() + bytes([0x05]) + self.count.to_bytes(4, "big")
+            cd = self._client("webauthn.get", opts["challenge"], origin)
+            sig = (key or self.key).sign(auth + _ph.sha256(cd).digest(), _ec.ECDSA(_phash.SHA256()))
+            return {"id": _b(self.cid), "rawId": _b(self.cid), "type": "public-key", "response": {"clientDataJSON": _b(cd), "authenticatorData": _b(auth), "signature": _b(sig), "userHandle": None}}
+
+    _pu = _PU(name="Passkey Person", email="passkey@demo.test", mobile="9999999999", role="developer", is_active=True, claude_level="darja1",
+              password_hash=_gph("demo1234", method="pbkdf2:sha256"))
+    db.session.add(_pu); db.session.commit()
+    pk = app.test_client()
+    ok(pk.post("/passkey/register/options", json={"password": "demo1234"}).status_code in (302, 401), "passkey: nobody signed out can register a device")
+    with pk.session_transaction() as _s:
+        _s["_user_id"], _s["_fresh"], _s["_last_act"] = _pu.get_id(), True, time.time()
+    ok(pk.post("/passkey/register/options", json={"password": "wrong"}).status_code == 403, "passkey: registering needs the current password")
+    db.session.refresh(_pu); _pu.failed_logins = 0; db.session.commit()
+    _phone = _Phone()
+    _ro = pk.post("/passkey/register/options", json={"password": "demo1234"}).get_json()
+    _rv = pk.post("/passkey/register/verify", json={"token": _ro.get("token"), "credential": _phone.register(_ro["options"])}).get_json()
+    ok(_rv.get("ok") is True and _PC.query.filter_by(user_id=_pu.id).count() == 1, "passkey: a device is registered after password check")
+
+    def _sign_in(phone, **kw):
+        cl = app.test_client()
+        o = cl.post("/passkey/login/options").get_json()
+        body = {"token": o.get("token"), "credential": phone.login(o["options"], **kw)}
+        return cl, cl.post("/passkey/login/verify", json=body), body
+
+    _cl, _r, _body = _sign_in(_phone)
+    ok(_r.status_code == 200 and _r.get_json().get("ok") and _cl.get("/projects").status_code == 200, "passkey: the registered device signs in and reaches the projects page")
+    ok(app.test_client().post("/passkey/login/verify", json=_body).status_code != 200, "passkey: the same answer cannot be used twice")
+    ok(_sign_in(_phone, origin="https://evil.example")[1].status_code == 401, "passkey: an answer made for another website is refused")
+    ok(_sign_in(_phone, key=_ec.generate_private_key(_ec.SECP256R1()))[1].status_code == 401, "passkey: a signature from another key is refused")
+    ok(_sign_in(_Phone())[1].status_code == 401, "passkey: a device that was never registered is refused")
+    db.session.refresh(_pu); _pu.failed_logins, _pu.locked_until, _pu.is_active = 0, None, False; db.session.commit()
+    ok(_sign_in(_phone)[1].status_code == 403, "passkey: a person whose access is off cannot sign in with it")
+    _pu.is_active = True; _row = _PC.query.filter_by(user_id=_pu.id).one(); _row.is_active = False; db.session.commit()
+    ok(_sign_in(_phone)[1].status_code == 403, "passkey: a device that was turned off cannot sign in")
+    _row.is_active = True; db.session.commit()
+    _pset("passkeys_enabled", False); db.session.commit()
+    ok(app.test_client().post("/passkey/login/options").status_code == 403, "passkey: the owner's Off switch stops it")
+    _pset("passkeys_enabled", True); db.session.commit()
+    ok(app.test_client().get("/login").status_code == 200, "passkey: the password login page is as before")
+    db.session.delete(_row); db.session.delete(_pu); db.session.commit()
+
     # PWA: manifest, service worker and offline page are public; pages carry the install pieces; the worker never caches pages
     pc = app.test_client()
     r = pc.get("/manifest.webmanifest")
