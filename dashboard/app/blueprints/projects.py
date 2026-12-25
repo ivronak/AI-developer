@@ -106,7 +106,7 @@ def detail(project_id):
         ts = terminal.open_for(p.id)
         term = {"s": ts, "src": terminal.url(ts, request.host) if ts else "",
                 "cur": db.session.get(ClaudeAccount, ts["account_id"]) if ts and ts.get("account_id") else None,
-                "accounts": cc_logins.accounts(), "port": terminal.PORT}
+                "accounts": cc_logins.accounts_for(current_user), "port": terminal.PORT}
     return render_template("projects/detail.html", page="projects", crumb=p.name, title=p.name, p=p, r=r, term=term, recent_activity=recent_activity,
                            text_off=__import__("app.monitor", fromlist=["x"]).text_watch_off(p),
                            hide_old=old_flow_hidden(p),
@@ -546,7 +546,7 @@ def chat(project_id):
         if debug and not model_in:
             model_in, effort_in = "sonnet", effort_in or "high"
         from app import cc_logins
-        acc = cc_logins.pick(request.form.get("account", type=int))     # an unknown id falls back to the default account
+        acc = cc_logins.pick_for(current_user, request.form.get("account", type=int))     # an unknown id falls back to the default account
         c.agent_account_id = acc.id if acc else None
         c.agent_model, c.agent_effort = cc_models.resolve(model_in, effort_in, models=cc_logins.models_for(acc) if acc else None)
     c.status = "beta"
@@ -570,7 +570,7 @@ def _cc_picker():
 @owner_required
 def claude_usage():
     from app import cc_logins
-    acc = cc_logins.pick(request.args.get("account", type=int))
+    acc = cc_logins.pick_for(current_user, request.args.get("account", type=int))
     return jsonify(cc_logins.usage(acc) if acc and acc.ready else None)
 
 

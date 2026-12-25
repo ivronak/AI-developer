@@ -26,7 +26,7 @@ def page(project_id):
 @terminal_access_required
 def start(project_id):
     p = project_or_404(project_id)
-    acc = cc_logins.pick(request.form.get("account", type=int))
+    acc = cc_logins.pick_for(current_user, request.form.get("account", type=int))
     try:
         if current_user.is_owner:
             terminal.start(p, current_user, acc, request.remote_addr or "")
@@ -97,7 +97,7 @@ def upload(project_id):
 @terminal_access_required
 def switch(project_id):
     p = project_or_404(project_id)
-    acc = cc_logins.pick(request.form.get("account", type=int))
+    acc = cc_logins.pick_for(current_user, request.form.get("account", type=int))
     try:
         if current_user.is_owner:
             terminal.switch(p, current_user, acc, request.remote_addr or "")

@@ -154,6 +154,38 @@ def models_for(acc):
     return cat["models"] if cat["ok"] else []
 
 
+# ---------- accounts a developer may use (owner 2026-12-25) ----------
+OWNER_ONLY_SETTING = "cc_owner_only_accounts"      # list of claude_accounts ids that a Darja 1 developer is never offered or given
+
+
+def owner_only(acc):
+    from app.models.setting import get_setting
+    return acc is not None and acc.id in (get_setting(OWNER_ONLY_SETTING) or [])
+
+
+def _limited(user):
+    """True for a developer in the sandbox. The owner and a developer at level Root keep every account."""
+    from app import terminal_d1
+    return not user.is_owner and not terminal_d1.uses_root(user)
+
+
+def accounts_for(user):
+    rows = accounts()
+    return [a for a in rows if not owner_only(a)] if _limited(user) else rows
+
+
+def pick_for(user, account_id):
+    """pick(), but a developer who asks for (or would default to) an owner-only account gets an allowed one instead."""
+    acc = pick(account_id)
+    if not _limited(user) or not owner_only(acc):
+        return acc
+    allowed = accounts_for(user)
+    dflt = default_account()
+    if dflt in allowed:
+        return dflt
+    return next((a for a in allowed if a.status == "ok"), allowed[0] if allowed else acc)    # nothing allowed: the start refuses it
+
+
 # ---------- the web login ----------
 def _clean_url(line):
     for m in URL_RE.finditer(line or ""):

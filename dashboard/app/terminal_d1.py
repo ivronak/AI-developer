@@ -187,6 +187,9 @@ def start(project, user, account, ip):
         s = terminal.start(project, user, account, ip)
         pin(s["port"], [str(ip)])
         return s
+    from app import cc_logins
+    if cc_logins.owner_only(account):
+        raise TerminalError("That Claude account is not available to you. Pick another one.")
     if terminal.open_for(project.id) is not None:
         raise TerminalError("A Claude terminal is already open on this project.")
     busy = jobs.busy_reason(project.id)

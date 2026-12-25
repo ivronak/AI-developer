@@ -3514,6 +3514,32 @@ with app.app_context():
     json.dump({"cwd": str(ws_mod.root_for(d1p)), "sid": "99999999-2222-3333-4444-555555555555", "at": int(time.time()) + 5}, open(term_mod.LAST_TMPL.format(slug="d1-spec"), "w"))
     term_mod.finish({"project_id": d1p.id, "token": "t", "at": time.time() - 10, "sandbox": True}); db.session.refresh(d1p)
     ok(d1p.cc_session_id == "99999999-2222-3333-4444-555555555555", "ONE session per project: when a sandbox terminal ends, the project's session id moves on like it does after a Root one")
+    # --- owner-only Claude accounts (owner 2026-12-25): a developer in the sandbox is never offered or given one; the owner keeps all
+    from app import cc_logins as _cl
+    from app.models import ClaudeAccount as _CA
+    from app.models.setting import set_setting as _setk
+    _mine = _CA(name="Zz owner only account", slug="a91", status="ok"); _theirs = _CA(name="Zz shared account", slug="a92", status="ok")
+    db.session.add_all([_mine, _theirs]); db.session.commit()
+    _setk(_cl.OWNER_ONLY_SETTING, [_mine.id]); db.session.commit()
+    _owner_user = db.session.get(type(d1dev), 1)
+    ok(_mine in _cl.accounts_for(_owner_user) and _cl.pick_for(_owner_user, _mine.id) is _mine, "owner-only account: the owner still sees and picks it")
+    ok(_cl.pick_for(d1dev, _theirs.id) is _theirs and _cl.pick_for(d1dev, _mine.id) is not _mine, "owner-only account: a developer keeps a chosen allowed account and never gets the owner's one")
+    d1_calls.clear(); root_calls.clear(); term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
+    try:
+        d1m.start(d1p, d1dev, _mine, "203.0.113.50"); _refused = False
+    except term_mod.TerminalError as e:
+        _refused = "not available" in str(e)
+    ok(_refused and not d1_calls and term_mod.open_for(d1p.id) is None, "owner-only account: the sandbox start refuses it even when asked directly")
+    dv.post(f"/projects/{d1p.id}/terminal/start", data={"account": str(_mine.id)}, environ_overrides={"REMOTE_ADDR": "203.0.113.50"})
+    _r = term_mod.open_for(d1p.id)
+    ok(_r is not None and _r.get("account_id") != _mine.id, "owner-only account: a forged form value opens on an allowed account instead")
+    pg = dv.get(f"/projects/{d1p.id}").data      # the account switcher is on the page only while a terminal is open
+    ok(b"Zz owner only account" not in pg and b"Zz shared account" in pg, "owner-only account: a developer's page does not offer it, the other accounts stay")
+    dv.post(f"/projects/{d1p.id}/terminal/stop")
+    d1dev.claude_level = "root"; db.session.commit()
+    ok(_mine in _cl.accounts_for(d1dev), "owner-only account: a developer at level Root is not limited")
+    d1dev.claude_level = "darja1"
+    _setk(_cl.OWNER_ONLY_SETTING, []); db.session.delete(_mine); db.session.delete(_theirs); db.session.commit()
     # --- the owner's path is unchanged
     d1_calls.clear(); root_calls.clear(); term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
     c.post(f"/projects/{d1p.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.9"})
