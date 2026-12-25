@@ -77,6 +77,20 @@ def _alias(name):
     return a or "server"
 
 
+SITE_HOME_RE = re.compile(r"^(/home/[a-z0-9][a-z0-9.-]{0,80})(/|$)")
+
+
+def _site_homes(project, srv):
+    """The project's own website folders (/home/<domain>) on this remote server, live first. A command in the room then runs as that folder's owner,
+    never as root (owner 2026-12-25). Comes from the project's own environments, never from the room."""
+    out = []
+    for env in sorted((e for e in project.environments if e.server_id == srv.id), key=lambda e: e.kind != "live"):
+        m = SITE_HOME_RE.match((env.deploy_path or "").rstrip("/") + "/")
+        if m and ".." not in m[1] and m[1] not in out:
+            out.append(m[1])
+    return out[:2]
+
+
 def build_spec(project, user):
     """What the sandbox may reach, from the project's own data. Raises TerminalError when the project cannot be opened safely."""
     from app import betas, crm_backups, remote
@@ -105,7 +119,13 @@ def build_spec(project, user):
             continue                                                  # this server's own folders are in the room; this server is never an ssh target
         if not (USER_RE.match(srv.ssh_user or "") and ADDR_RE.match(srv.host or "") and srv.host_key):
             continue                                                  # a server whose key was never pinned (or an odd user name) is not offered
-        ssh.append({"alias": _alias(srv.name), "user": srv.ssh_user, "host": srv.host, "port": int(srv.port or 22), "known_hosts": str(remote._known_hosts(srv))})
+        sites = _site_homes(project, srv) if srv.ssh_user == "root" else []      # a shared-host login (Hostinger) already IS the site's own user
+        if srv.ssh_user == "root" and not sites:
+            continue                                                  # root on a shared server with no site of this project to run as: not offered (owner 2026-12-25)
+        known = str(remote._known_hosts(srv))
+        for k, site in enumerate(sites or [""]):
+            ssh.append({"alias": _alias(srv.name) + ("-preview" if k else ""), "user": srv.ssh_user, "host": srv.host, "port": int(srv.port or 22), "known_hosts": known,
+                        **({"site": site} if site else {})})
     aliases = [e["alias"] for e in ssh]
     for i, e in enumerate(ssh):                                       # two servers with the same name: number them
         if aliases.count(e["alias"]) > 1:

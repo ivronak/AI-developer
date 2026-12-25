@@ -7,14 +7,17 @@ So Claude types an ordinary `ssh vps2 'cmd'` (also scp / rsync -e ssh) and never
 Rules (anything else is refused, exit code 255 and a message on stderr):
   * only the targets given with --target (the project's OWN servers, never the dashboard server itself), by alias or by user@host;
   * the login user and the port are the ones of the server record, whatever the request says;
+  * (2026-12-25) a target that logs in as root MUST have a --site (the project's own /home/<domain> folder): every command, scp, rsync and
+    sftp then runs as that folder's website user (`runuser`), never as root, so a project can only change its own site on a shared server;
   * ssh options are checked against a short allow-list: no -i -F -J -L -R -D -W -w -S -M -O -E -f -N -A -X -Y, no ProxyCommand, no host-key changes;
   * a command is required (no interactive shell in this prototype);
   * the peer must be the sandbox user (SO_PEERCRED); one log line per call.
-Usage: ssh-broker.py --sock PATH --uid UID --key KEYFILE --target alias=user@host:port:KNOWN_HOSTS [--target ...] [--log FILE]"""
+Usage: ssh-broker.py --sock PATH --uid UID --key KEYFILE --target alias=user@host:port:KNOWN_HOSTS [--target ...] [--site alias=/home/<domain> ...] [--log FILE]"""
 import argparse
 import json
 import os
 import re
+import shlex
 import socket
 import struct
 import subprocess
@@ -33,6 +36,29 @@ FORBIDDEN_NOTE = "this option is not allowed in the sandbox"
 
 class Refuse(Exception):
     pass
+
+
+SITE_RE = re.compile(r"/home/[a-z0-9][a-z0-9.-]{0,80}")
+SFTP_SERVER = "/usr/libexec/openssh/sftp-server"
+NOT_A_SITE_USER = ("", "root", "cyberpanel", "docker", "vmail", "nobody")
+
+
+def as_site_user(site, flags, cmd):
+    """(flags, cmd) that ssh sends, changed so the command runs as the owner of `site` and never as root. `site` comes from the project's own data,
+    never from the room. The room's command is quoted into ONE word, so it cannot add anything to the part that picks the user."""
+    if not SITE_RE.fullmatch(site or "") or ".." in site:
+        raise Refuse("this server has no website folder for this project")
+    flags = list(flags)
+    if "-s" in flags:                                           # scp / sftp use the sftp subsystem, which the server would start as root
+        if cmd != ["sftp"]:
+            raise Refuse("only the sftp subsystem is available here")
+        flags.remove("-s")
+        run = f'exec runuser -u "$u" -- {SFTP_SERVER}'
+    else:
+        run = f'exec runuser -l "$u" -c {shlex.quote(" ".join(cmd))}'
+    pick = (f'u=$(stat -c %U {shlex.quote(site)} 2>/dev/null); case "$u" in {"|".join(repr(x) if x else chr(34) * 2 for x in NOT_A_SITE_USER)}) '
+            f'echo "ssh (sandbox): this project\'s site folder has no website user" >&2; exit 255;; esac; ')
+    return flags, [pick + run]
 
 
 def parse_request(argv, targets):
@@ -127,7 +153,16 @@ class Broker:
             m = re.fullmatch(r"([A-Za-z0-9_.-]+)=([A-Za-z0-9_.-]+)@([A-Za-z0-9_.:-]+?):(\d{1,5}):(/[^\s]+)", t)
             if not m:
                 sys.exit("bad --target: " + t)
-            self.targets[m[1]] = {"user": m[2], "host": m[3], "port": int(m[4]), "known_hosts": m[5]}
+            self.targets[m[1]] = {"alias": m[1], "user": m[2], "host": m[3], "port": int(m[4]), "known_hosts": m[5]}
+        self.sites = {}
+        for s in a.site or []:
+            alias, _, path = s.partition("=")
+            if alias not in self.targets or not SITE_RE.fullmatch(path) or ".." in path:
+                sys.exit("bad --site: " + s)
+            self.sites[alias] = path
+        for t in self.targets.values():                           # a root login without a website folder would be root on the whole server
+            if t["user"] == "root" and t["alias"] not in self.sites:
+                sys.exit(f"target {t['alias']} logs in as root but has no --site")
 
     def log(self, msg):
         line = time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n"
@@ -170,7 +205,15 @@ class Broker:
                 self.log(f"REFUSED {argv[:8]!r}: {e}")
                 os.write(fds[2], f"ssh (sandbox): {e}\n".encode())
                 return self.reply(c, 255, "")
-            self.log(f"RUN {want['user']}@{want['host']} {' '.join(cmd)[:200]!r}")
+            site = self.sites.get(want["alias"], "")
+            if want["user"] == "root":                                  # a root login always runs as the site's owner; any other login already is the site's own user
+                try:
+                    extra, cmd = as_site_user(site, extra, cmd)
+                except Refuse as e:
+                    self.log(f"REFUSED {argv[:8]!r}: {e}")
+                    os.write(fds[2], f"ssh (sandbox): {e}\n".encode())
+                    return self.reply(c, 255, "")
+            self.log(f"RUN {want['user']}@{want['host']}{' as the owner of ' + site if want['user'] == 'root' else ''} {' '.join(cmd)[:200]!r}")
             p = subprocess.Popen(build_ssh(want, self.key, extra, cmd), stdin=fds[0], stdout=fds[1], stderr=fds[2], close_fds=True)
             for fd in fds:
                 os.close(fd)
@@ -215,6 +258,7 @@ def main():
     ap.add_argument("--uid", type=int, required=True)
     ap.add_argument("--key", required=True)
     ap.add_argument("--target", action="append", required=True)
+    ap.add_argument("--site", action="append", default=[])
     ap.add_argument("--log", default="")
     Broker(ap.parse_args()).serve()
 

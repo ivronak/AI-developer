@@ -3290,7 +3290,7 @@ with app.app_context():
     ok("aidash-chat-hook" in _d1_src and "/root/.claude/" not in _d1_src.replace("never be read", ""), "the Darja 1 supervisor never lists the owner's transcript folder")
     def _spec(**kw):
         d = {"pid": 31, "slug": "pramanbhutkhabar", "name": "Pramanbhut Khabar", "actor": "Hardik Vaghela (Darja 1)", "repo": "ivronak/pramanbhutkhabar", "live_path": "/home/pramanbhutkhabar.com/public_html",
-             "mysql": False, "ssh": [{"alias": "vps2", "user": "root", "host": "187.127.130.116", "port": 22, "known_hosts": "/home/aided.ivinfotech.com/app/instance/ssh/known_hosts_2"}],
+             "mysql": False, "ssh": [{"alias": "vps2", "user": "root", "host": "187.127.130.116", "port": 22, "known_hosts": "/home/aided.ivinfotech.com/app/instance/ssh/known_hosts_2", "site": "/home/pramanbhutkhabar.com"}],
              "hosts": ["pramanbhutkhabar.beta2.ivinfotech.com"], "crm": {"id": "p_a404ef", "dir": "/home/crm.ivinfotech.ca/iv-crm/backend", "python": "/home/crm.ivinfotech.ca/iv-crm/backend/venv/bin/python"}, "servers": ["187.127.130.116"]}
         d.update(kw)
         return _b64.b64encode(json.dumps(d).encode()).decode()
@@ -3430,6 +3430,46 @@ with app.app_context():
     for e in _chk["ssh"]:
         e["known_hosts"] = "/home/aided.ivinfotech.com/app/instance/ssh/known_hosts_" + e["known_hosts"].rsplit("_", 1)[1]
     ok(D1.parse_spec(_b64.b64encode(json.dumps(_chk).encode()).decode())["slug"] == "d1-spec", "Darja 1 spec: the root helper's own validator accepts what the dashboard builds")
+    # --- a project on another server runs as its OWN website user there, never as root (owner 2026-12-25)
+    ok(sp["ssh"][0].get("site") == "/home/x", "Darja 1 spec: a root login on another server carries the project's own site folder")
+    _kh = "/home/aided.ivinfotech.com/app/instance/ssh/known_hosts_2"
+    def _spec_ok(e): return D1.parse_spec(_b64.b64encode(json.dumps({**_chk, "ssh": [{**e, "known_hosts": _kh}]}).encode()).decode())
+    def _spec_bad(e):
+        try: _spec_ok(e); return False
+        except SystemExit: return True
+    _e0 = {"alias": "vps-2", "user": "root", "host": "198.51.100.20", "port": 22}
+    ok(_spec_bad(_e0) and _spec_bad({**_e0, "site": "/home/../etc"}) and _spec_bad({**_e0, "site": "/etc/passwd"}) and _spec_bad({**_e0, "site": "/home/x y"}),
+       "Darja 1 helper: a root login with no site folder, or an odd one, is refused")
+    _hk = Server(name="Shared host", host="198.51.100.40", port=65002, ssh_user="u890356114", host_key="[198.51.100.40]:65002 ssh-ed25519 AAAA"); db.session.add(_hk); db.session.flush()
+    _hp = Project(name="D1 Hk", slug="d1-hk", client_name="T", tech_stack=[], host_type="vps", github_repo="acme/d1-hk"); db.session.add(_hp); db.session.flush()
+    db.session.add(_Env(project_id=_hp.id, kind="live", url="https://hk.example.com", branch="main", server_id=_hk.id, deploy_path="/home/u890356114/domains/hk.example.com/public_html")); db.session.commit()
+    ok(d1m.build_spec(_hp, d1dev)["ssh"][0].get("site") is None, "Darja 1 spec: a shared-host login (its own user) gets no site folder to run as")
+    ok(_spec_ok({**_e0, "site": "/home/x"})["ssh"][0]["site"] == "/home/x" and _spec_ok({**_e0, "user": "u890356114", "port": 65002})["ssh"][0]["user"] == "u890356114",
+       "Darja 1 helper: a root login with its site folder passes, and a shared-host user needs none")
+    _two = Project(name="D1 Two", slug="d1-two", client_name="T", tech_stack=[], host_type="vps", github_repo="acme/d1-two"); db.session.add(_two); db.session.flush()
+    db.session.add_all([_Env(project_id=_two.id, kind="live", url="https://two.example.com", branch="main", server_id=_vps2.id, deploy_path="/home/two.example.com/public_html"),
+                        _Env(project_id=_two.id, kind="beta", url="https://d1-two.beta2.ivinfotech.com", branch="beta", server_id=_vps2.id, deploy_path="/home/d1-two.beta2.ivinfotech.com/public_html")])
+    db.session.add(ProjectMember(user_id=d1dev.id, project_id=_two.id)); db.session.commit()
+    _sp2 = d1m.build_spec(_two, d1dev)
+    ok([(e["alias"], e["site"]) for e in _sp2["ssh"]] == [("vps-2", "/home/two.example.com"), ("vps-2-preview", "/home/d1-two.beta2.ivinfotech.com")],
+       "Darja 1 spec: live and preview site on one server are two targets, each as its own website user")
+    _nopath = Project(name="D1 NoPath", slug="d1-nopath", client_name="T", tech_stack=[], host_type="vps", github_repo="acme/d1-nopath"); db.session.add(_nopath); db.session.flush()
+    db.session.add(_Env(project_id=_nopath.id, kind="live", url="https://np.example.com", branch="main", server_id=_vps2.id, deploy_path=None)); db.session.commit()
+    ok(d1m.build_spec(_nopath, d1dev)["ssh"] == [], "Darja 1 spec: root on a server with no site folder of this project is not offered at all")
+    import importlib.util as _ilu
+    _bs = _ilu.spec_from_file_location("d1_ssh_broker", os.path.join(_dep, "aidash-d1-share", "ssh-broker.py")); _bm = _ilu.module_from_spec(_bs); _bs.loader.exec_module(_bm)
+    _f, _c = _bm.as_site_user("/home/two.example.com", ["-C"], ["ls", "-la", "x; id"])
+    ok(_f == ["-C"] and len(_c) == 1 and 'stat -c %U /home/two.example.com' in _c[0] and "exec runuser -l \"$u\" -c 'ls -la x; id'" in _c[0] and "root" in _c[0].split("esac")[0],
+       "ssh broker: a command is wrapped to run as the site folder's owner, root and system users are refused, the room's words are one quoted argument")
+    _f, _c = _bm.as_site_user("/home/two.example.com", ["-s", "-C"], ["sftp"])
+    ok("-s" not in _f and "sftp-server" in _c[0] and "runuser -u" in _c[0], "ssh broker: scp / sftp are served as the website user too")
+    def _brefuse(*a):
+        try: _bm.as_site_user(*a); return False
+        except _bm.Refuse: return True
+    ok(_brefuse("/home/two.example.com", ["-s"], ["bash"]) and _brefuse("/home/../etc", [], ["id"]) and _brefuse("", [], ["id"]) and _brefuse("/etc", [], ["id"]),
+       "ssh broker: another subsystem, a path with .., no site, or a site outside /home is refused")
+    _pr, _tg = _bm.parse_request(["-o", "BatchMode=yes", "vps-2", "id"], {"vps-2": {"alias": "vps-2", "user": "root", "host": "198.51.100.20", "port": 22, "known_hosts": "/x"}}), None
+    ok(_pr[0]["alias"] == "vps-2", "ssh broker: a target knows its own alias")
     from app import crm_backups as _crmb
     _crmb.set_link(d1p.id, "p_abc123")
     ok(d1m.build_spec(d1p, d1dev)["crm"]["id"] == "p_abc123", "Darja 1 spec: a linked CRM project is passed on")
