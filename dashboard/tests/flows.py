@@ -3488,6 +3488,9 @@ with app.app_context():
        "ssh broker: fix-owner changes the owner only, never the group (public_html keeps the web server's group, or the site goes offline)")
     _sp3 = _ilu.spec_from_file_location("d1h", os.path.join(_dep, "aidash-d1")); _d1src = open(os.path.join(_dep, "aidash-d1")).read()
     ok('--repo={S[' in _d1src and "ops units|status|hup|restart" in _d1src, "Darja 1 helper: the broker gets the project's repo and the sandbox's note names the server jobs")
+    _fc, _cc = _bm.as_site_user("/home/two.example.com", [], ["id"])
+    ok("getent passwd" in _cc[0] and "-ge 1000" in _cc[0] and "= /home/two.example.com ]" in _cc[0], "ssh broker: an ordinary command also needs a real website account whose home is that folder")
+    ok('runs as root, so it cannot be restarted from here' in _bm.SCRIPTS["ops"] and '"$sub" != status' in _bm.SCRIPTS["ops"], "ssh broker: ops never restarts a service that runs as root (status is still allowed)")
     _pr, _tg = _bm.parse_request(["-o", "BatchMode=yes", "vps-2", "id"], {"vps-2": {"alias": "vps-2", "user": "root", "host": "198.51.100.20", "port": 22, "known_hosts": "/x"}}), None
     ok(_pr[0]["alias"] == "vps-2", "ssh broker: a target knows its own alias")
     from app import crm_backups as _crmb

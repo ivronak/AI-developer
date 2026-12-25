@@ -68,6 +68,8 @@ case "$sub" in
     n=${1:-}; case "$n" in ""|*[!A-Za-z0-9_.@-]*) echo "ops: give one service name" >&2; exit 2;; esac
     s=${n%.service}.service
     own "$s" || { echo "ops: $n is not one of this project's own services (ops units lists them)" >&2; exit 3; }
+    su=$(systemctl show -p User --value "$s" 2>/dev/null)
+    if [ "$sub" != status ] && { [ -z "$su" ] || [ "$su" = root ]; }; then echo "ops: $n runs as root, so it cannot be restarted from here; ask the owner" >&2; exit 4; fi
     case "$sub" in status) systemctl status --no-pager -n 20 "$s";; hup) systemctl reload-or-restart "$s";; restart) systemctl restart "$s";; esac ;;
   *) echo "usage: ops units | ops status|hup|restart <service>" >&2; exit 2;;
 esac
@@ -133,7 +135,9 @@ def as_site_user(site, flags, cmd):
     else:
         run = f'exec runuser -l "$u" -c {shlex.quote(" ".join(cmd))}'
     pick = (f'u=$(stat -c %U {shlex.quote(site)} 2>/dev/null); case "$u" in {"|".join(repr(x) if x else chr(34) * 2 for x in NOT_A_SITE_USER)}) '
-            f'echo "ssh (sandbox): this project\'s site folder has no website user" >&2; exit 255;; esac; ')
+            f'echo "ssh (sandbox): this project\'s site folder has no website user" >&2; exit 255;; esac; '
+            f'[ "$(getent passwd "$u" | cut -d: -f6)" = {shlex.quote(site)} ] && [ "$(id -u "$u")" -ge 1000 ] || '
+            f'{{ echo "ssh (sandbox): this site folder does not belong to its own website user" >&2; exit 255; }}; ')
     return flags, [pick + run]
 
 
