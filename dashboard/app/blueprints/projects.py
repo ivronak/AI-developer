@@ -94,12 +94,13 @@ def detail(project_id):
         from app.models import ActivityLog
         recent_activity = (ActivityLog.query.filter_by(project_id=p.id)
                            .order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc()).limit(8).all())
-        from app import cc_logins, terminal
+        from app import cc_logins, root_check, terminal
         from app.models import ClaudeAccount
         ts = terminal.open_for(p.id)
         term = {"s": ts, "src": terminal.url(ts, request.host) if ts else "",
                 "cur": db.session.get(ClaudeAccount, ts["account_id"]) if ts and ts.get("account_id") else None,
-                "accounts": cc_logins.accounts(), "port": terminal.PORT}
+                "accounts": cc_logins.accounts(), "port": terminal.PORT,
+                "risks": root_check.findings(p)}
     elif __import__("app.terminal_d1", fromlist=["x"]).may_use(current_user, p):        # a Darja 1 developer on an assigned project: the same terminal panel
         from app import cc_logins, terminal
         from app.models import ClaudeAccount

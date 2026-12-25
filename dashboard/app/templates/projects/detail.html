@@ -144,7 +144,7 @@
   {# ---------- Claude (the owner's terminal; the dashboard chat is gone, owner 2026-12-12) ---------- #}
   <section class="tab-panel chat-panel" data-panel="chat"{% if term and not term.s %} data-idle="1"{% endif %}>
     {% if term %}
-      {% set s = term.s %}{% set src = term.src %}{% set cur = term.cur %}{% set accounts = term.accounts %}{% set port = term.port %}
+      {% set s = term.s %}{% set src = term.src %}{% set cur = term.cur %}{% set accounts = term.accounts %}{% set port = term.port %}{% set risks = term.risks %}
       {% include "projects/_terminal_panel.html" %}
     {% else %}
       <p class="hint" style="padding:16px">Claude works here through the owner's terminal. Ask the owner to make the change.</p>

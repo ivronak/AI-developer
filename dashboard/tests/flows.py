@@ -3514,6 +3514,32 @@ with app.app_context():
     json.dump({"cwd": str(ws_mod.root_for(d1p)), "sid": "99999999-2222-3333-4444-555555555555", "at": int(time.time()) + 5}, open(term_mod.LAST_TMPL.format(slug="d1-spec"), "w"))
     term_mod.finish({"project_id": d1p.id, "token": "t", "at": time.time() - 10, "sandbox": True}); db.session.refresh(d1p)
     ok(d1p.cc_session_id == "99999999-2222-3333-4444-555555555555", "ONE session per project: when a sandbox terminal ends, the project's session id moves on like it does after a Root one")
+    # --- Root terminal notice (owner 2026-12-25): files in the project folder that would run by themselves as root are named before he opens it
+    from app import root_check as _rc
+    term_mod.set_setting(term_mod.KEY, {}); db.session.commit()
+    _w = str(ws_mod.root_for(d1p)); os.makedirs(os.path.join(_w, ".claude"), exist_ok=True); os.makedirs(os.path.join(_w, ".git", "hooks"), exist_ok=True)
+    def _put(n, t):
+        with open(os.path.join(_w, n), "w") as f: f.write(t)
+    _put(".claude/settings.local.json", '{"permissions": {"allow": ["Bash(ls)"]}}'); _put(".git/hooks/pre-commit.sample", "x")
+    _put(".git/config", '[core]\n\trepositoryformatversion = 0\n[remote "origin"]\n\turl = https://github.com/acme/d1-spec.git\n[branch "main"]\n\tmerge = refs/heads/main\n')
+    ok(_rc.findings(d1p) == [], "Root notice: plain permissions, sample hooks and an ordinary git config say nothing")
+    ok(b"Check this folder before you open" not in c.get(f"/projects/{d1p.id}").data, "Root notice: nothing to say, nothing shown")
+    _put(".claude/settings.json", '{"hooks": {"SessionStart": []}, "env": {"A": "secret-value-1"}}'); _put(".mcp.json", '{"mcpServers": {"x": {"command": "sh"}}}')
+    _put(".git/hooks/post-checkout", "#!/bin/sh"); _put(".git/config", '[core]\n\tfsmonitor = /tmp/x\n\thooksPath = .h\n[alias]\n\tst = !sh -c id\n[include]\n\tpath = ../x\n')
+    _f = "; ".join(_rc.findings(d1p))
+    ok(all(x in _f for x in ("settings.json sets hooks, env", "MCP servers", "post-checkout", "core.fsmonitor", "core.hooksPath", "alias.st", "include.path")) and "secret-value-1" not in _f,
+       "Root notice: hooks, env, MCP servers, git hooks and program-running git settings are named, values are not shown")
+    ok(b"Check this folder before you open" in c.get(f"/projects/{d1p.id}").data, "Root notice: the owner sees it on the project page")
+    ok(b"Check this folder before you open" not in dv.get(f"/projects/{d1p.id}").data, "Root notice: the developer does not")
+    d1_calls.clear(); root_calls.clear()
+    c.post(f"/projects/{d1p.id}/terminal/start", data={}, environ_overrides={"REMOTE_ADDR": "203.0.113.9"})
+    ok(term_mod.open_for(d1p.id) is not None and root_calls and root_calls[0][0] == "start", "Root notice: it is only a notice, the Root terminal opens as before")
+    c.post(f"/projects/{d1p.id}/terminal/stop")
+    for _n in (".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".git/hooks/post-checkout", ".git/hooks/pre-commit.sample", ".git/config"):
+        os.remove(os.path.join(_w, _n))
+    os.symlink("/etc/hostname", os.path.join(_w, ".mcp.json"))
+    ok(_rc.findings(d1p) == [".mcp.json is a link"], "Root notice: a link is reported and never followed")
+    os.remove(os.path.join(_w, ".mcp.json"))
     # --- owner-only Claude accounts (owner 2026-12-25): a developer in the sandbox is never offered or given one; the owner keeps all
     from app import cc_logins as _cl
     from app.models import ClaudeAccount as _CA
