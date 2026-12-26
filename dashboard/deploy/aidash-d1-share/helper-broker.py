@@ -115,7 +115,8 @@ class Broker:
         if not SLUG_RE.match(a.slug) or not all(HOST_RE.match(h) for h in a.hosts.split(",") if h):
             sys.exit("bad --slug or --hosts")
         self.cfg = {"slug": a.slug, "hosts": [h for h in a.hosts.split(",") if h], "term_bin": a.term_bin, "crm_dir": a.crm_dir, "crm_id": a.crm_id,
-                    "crm_python": a.crm_python, "crm_helper": a.crm_helper, "units": [u for u in a.units.split(",") if re.fullmatch(r"[A-Za-z0-9@_.-]{1,80}", u)], "actor": a.actor, "servers": a.servers, "backup_dir": a.backup_dir, "link_file": a.link_file}
+                    "crm_python": a.crm_python, "crm_helper": a.crm_helper, "units": [u for u in a.units.split(",") if re.fullmatch(r"[A-Za-z0-9@_.-]{1,80}", u)], "actor": a.actor, "servers": a.servers, "backup_dir": a.backup_dir, "link_file": a.link_file,
+                    "folders": a.folders, "dbs": a.dbs}
         self.sock_path, self.uid, self.logfile = a.sock, a.uid, a.log
         self.env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root", "LANG": "C.UTF-8"}
         for kv in a.env:

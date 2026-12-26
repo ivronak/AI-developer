@@ -3733,6 +3733,14 @@ def empty_detail(): return {}
     ok('"bk_d30"' in _add("bk_d30", "--what", "DATABASE", "--db-engine", "MYSQL", "--db-name", "mine_db"), "crm backup: this project's own database is accepted")
     ok("own folders" in _crm("backup-update", "--id", "bk_f10", "--source-path", "/home/other.example.com") and "own databases" in _crm("backup-update", "--id", "bk_d30", "--db-name", "other_db")
        and '"ok"' in _crm("backup-update", "--id", "bk_f10", "--label", "renamed"), "crm backup: changing an entry is held to the same folders; other changes work")
+    # through the REAL broker: what the helper is started with must reach crm-helper (the first version dropped --folders, so every entry was refused)
+    import argparse as _ap8
+    _hbs = _ilu.spec_from_file_location("d1_helper_broker", os.path.join(_dep, "aidash-d1-share", "helper-broker.py")); _hb = _ilu.module_from_spec(_hbs); _hbs.loader.exec_module(_hb)
+    _br = _hb.Broker(_ap8.Namespace(sock="/x", uid=1, slug="mine", hosts="", actor="T (Darja 1)", crm_id="p_abcd12", servers="198.51.100.10", term_bin="/bin/true", crm_dir="/crm", crm_python="/py",
+                                    crm_helper="/helper.py", backup_dir="/bk", link_file="", units="", env=[], log="", folders="/home/mine.example.com", dbs="mine_db"))
+    _kind, _cmd = _hb.plan_crm(["backup-add", "--id", "bk_abc", "--what", "FILES"], _br.cfg)
+    ok(_cmd[_cmd.index("--folders") + 1] == "/home/mine.example.com" and _cmd[_cmd.index("--dbs") + 1] == "mine_db",
+       "helper broker: the project's own folders and databases reach the CRM helper")
     ok(d1m._own_folders(_hp) == ["/home/u890356114/domains/hk.example.com"] and "/home/two.example.com" in d1m._own_folders(_two) and d1m.build_spec(d1p, d1dev)["dbs"] == ["d1spec_db"],
        "crm backup: the allowed folders and database names come from the project's own settings")
 
