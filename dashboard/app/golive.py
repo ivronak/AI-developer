@@ -17,7 +17,7 @@ from app.alerts import raise_alert
 from app.auth import log
 from app.clock import now
 from app import deploy
-from app.deploy import DUMP, DeployError, template_for
+from app.deploy import DUMP, DeployError, live_script
 from app.extensions import db
 from app.jobs import note
 from app.models import Backup, Change, ChangeMessage, Deployment
@@ -172,7 +172,7 @@ def build_release(project, ship, job):
 def _deploy_live(project, live, job):
     note(job, "Deploying on the live server")
     base = project.default_branch or "main"
-    body = f"cd {shlex.quote(live.deploy_path)}\n" + gitsafe.GUARD + (project.deploy_script or template_for(project)).replace("{branch}", base)
+    body = f"cd {shlex.quote(live.deploy_path)}\n" + gitsafe.GUARD + live_script(project, base)
     code, out = remote.run(live.server, "set -euo pipefail\n" + body)
     note(job, "", out)
     if code != 0:

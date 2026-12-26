@@ -67,6 +67,35 @@ def template_for(project):
     return TEMPLATES["HTML"]
 
 
+ROOT_STEPS = ("git ", "chmod 700 .git", "sudo systemctl ")
+
+
+def live_script(project, branch):
+    """The steps run on the LIVE server. A project's own script runs as the owner wrote it. In the standard steps only git, .git and the
+    service restart stay with the server's login: the build steps run the repo's own code, so they run as the folder's user."""
+    if project.deploy_script:
+        return project.deploy_script.replace("{branch}", branch)
+    lines = [l for l in template_for(project).replace("{branch}", branch).splitlines() if l and not l.startswith("#")]
+    build = "\n".join(l for l in lines if not l.startswith(ROOT_STEPS))
+    if not build:
+        return "\n".join(lines) + "\n"
+    before = [l for l in lines if l.startswith(("git ", "chmod 700 .git"))]
+    after = [l for l in lines if l.startswith("sudo systemctl ")]
+    # the server's default `php` can be older than the site's own (8.0 vs 8.4 on two servers): use the one the website runs on
+    site_php = ('site=${PWD#/home/}; v=$(grep -ho "lsphp[0-9]*" "/usr/local/lsws/conf/vhosts/${site%%/*}/vhost.conf" 2>/dev/null | head -1 || true)\n'
+                'if [ -n "$v" ] && [ -x "/usr/local/lsws/$v/bin/php" ]; then export PATH="/usr/local/lsws/$v/bin:$PATH"; fi\n')
+    as_user = (site_php + 'owner=$(stat -c %U .)\n'
+               'if [ "$(id -u)" = 0 ] && [ "$owner" != root ] && [ "$owner" != UNKNOWN ]; then\n'
+               # only what root left behind (this git pull, earlier root builds); other owners and all groups stay
+               '  find . -path ./.git -prune -o -user root -exec chown -h "$owner" {} +\n'
+               '  buildhome=$(mktemp -d); trap \'rm -rf "$buildhome"\' EXIT; chown "$owner" "$buildhome"\n'
+               f'  runuser -u "$owner" -- env HOME="$buildhome" PATH="$PATH" bash -euo pipefail -c {shlex.quote(build)}\n'
+               'else\n'
+               f'{build}\n'
+               'fi')
+    return "\n".join(before + [as_user] + after) + "\n"
+
+
 def default_env_off(project):
     for tech in project.tech_stack or []:
         if tech in DEFAULT_ENV_OFF:

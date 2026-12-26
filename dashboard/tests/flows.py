@@ -3681,6 +3681,24 @@ with app.app_context():
     ok(_gs.GUARD in _ls.state_script("/home/x/public_html", "main") and open(_ls.__file__).read().count("gitsafe.GUARD") == 2
        and "gitsafe.GUARD" in open(os.path.join(os.path.dirname(_ls.__file__), "golive.py")).read(), "git guard: the live check, commit and push, and live update all carry it")
     ok(_gs.message("x\nGITGUARD: git was not run as root here: a\ny") == "git was not run as root here: a" and _gs.message("plain error") == "", "git guard: its sentence is picked out of the output")
+    # --- "Update live": the repo's own build steps do not run with the server's login (owner 2026-12-26)
+    from app.deploy import live_script as _lsc
+    class _P:
+        def __init__(s, tech, script=""): s.tech_stack, s.deploy_script = [tech], script
+    _lv = _lsc(_P("Laravel"), "main"); _root, _rest = _lv.split("runuser -u", 1)
+    ok(_lv.index("git checkout") < _lv.index("vhost.conf") < _lv.index("owner=$(stat") < _lv.index("runuser -u") and "composer install" not in _root and "composer install" in _rest and "php artisan migrate" in _rest,
+       "update live: git runs as before, composer and artisan run as the folder's user")
+    _fl = _lsc(_P("Flask"), "main")
+    ok(_fl.rstrip().endswith('sudo systemctl restart $(basename "$PWD")') and "flask db upgrade" in _fl.split("runuser -u", 1)[1], "update live: a Flask project's service restart stays with the server's login")
+    ok("runuser" not in _lsc(_P("HTML"), "main") and _lsc(_P("Laravel", "echo {branch}"), "main") == "echo main", "update live: a plain site has no build step, and a project's own script runs as written")
+    _d = _tf9.mkdtemp(dir=TMP); os.makedirs(os.path.join(_d, "bin"))
+    for _n in ("composer", "php"):
+        open(os.path.join(_d, "bin", _n), "w").write("#!/bin/sh\necho RAN $(basename $0)\n"); os.chmod(os.path.join(_d, "bin", _n), 0o755)
+    _body = "\n".join(l for l in _lv.splitlines() if not l.startswith(("git ", "chmod 700")))
+    _r8 = _sp9.run(["bash", "-c", "set -euo pipefail\ncd " + _d + "\n" + _body], capture_output=True, text=True, env=dict(os.environ, PATH=os.path.join(_d, "bin") + ":" + os.environ["PATH"]))
+    ok(_r8.returncode == 0 and "RAN composer" in _r8.stdout and _r8.stdout.count("RAN php") == 5, "update live: the steps are valid shell and all run (a root-owned folder stays with root)")
+    _sh9.rmtree(_d)
+    ok("gitsafe.GUARD + live_script(project, base)" in open(os.path.join(os.path.dirname(_ls.__file__), "golive.py")).read(), "update live and rollback use these steps")
     # --- owner-only Claude accounts (owner 2026-12-25): a developer in the sandbox is never offered or given one; the owner keeps all
     from app import cc_logins as _cl
     from app.models import ClaudeAccount as _CA
