@@ -14,6 +14,8 @@ SETTINGS_KEYS = ("hooks", "env", "apiKeyHelper", "statusLine", "awsAuthRefresh",
 # git config keys whose value git runs as a program (or that pull in another config file)
 GIT_KEYS = re.compile(r"^\s*(fsmonitor|hookspath|sshcommand|askpass|pager|editor|external|textconv|clean|smudge|process|helper|program|path)\s*=\s*(.*)$", re.I)
 LIMIT = 200_000
+# a command / skill / agent file that runs something without being asked: inline shell, or its own hooks
+RUNS = re.compile(r"(?m)(^|\s)!`[^`\n]+`|^\s*```!|\A---\n(?:(?!---\n).*\n)*?hooks\s*:")
 
 
 def _read(path):
@@ -61,6 +63,37 @@ def _git_config(text):
     return found
 
 
+def _claude_files(root):
+    found = []
+    for folder in (".claude/agents", ".claude/skills", ".claude/commands"):
+        top = os.path.join(root, folder)
+        if os.path.islink(top):
+            found.append(f"{folder} is a link")
+            continue
+        for d, _dirs, names in os.walk(top):
+            for n in sorted(names):
+                if n.endswith(".md") and RUNS.search(_read(os.path.join(d, n))[0]):
+                    found.append(os.path.relpath(os.path.join(d, n), root))
+    return found
+
+
+def _inner_repos(root):
+    """A git repo inside the project has its own settings, and git run in that folder follows them."""
+    found = []
+    for d, dirs, _names in os.walk(root):
+        depth = 0 if d == root else os.path.relpath(d, root).count(os.sep) + 1
+        if d != root and ".git" in dirs:
+            g = os.path.join(d, ".git")
+            try:
+                hooks = any(not n.endswith(".sample") for n in os.listdir(os.path.join(g, "hooks")))
+            except OSError:
+                hooks = False
+            if hooks or _git_config(_read(os.path.join(g, "config"))[0]):
+                found.append(os.path.relpath(g, root))
+        dirs[:] = [] if depth >= 3 else [x for x in dirs if x not in (".git", "node_modules", "vendor", "venv")]
+    return found
+
+
 def findings(project):
     """Short sentences, empty when there is nothing to say."""
     root = str(workspace.root_for(project))
@@ -95,4 +128,10 @@ def findings(project):
         out.append(f".git/config {problem}")
     elif keys:
         out.append(".git/config sets " + ", ".join(keys[:6]))
+    files = _claude_files(root)
+    if files:
+        out.append("these run commands by themselves: " + ", ".join(files[:4]) + (f" and {len(files) - 4} more" if len(files) > 4 else ""))
+    inner = _inner_repos(root)
+    if inner:
+        out.append("a git repo inside has programs in its settings: " + ", ".join(inner[:4]))
     return out

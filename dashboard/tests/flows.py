@@ -3603,6 +3603,16 @@ with app.app_context():
     os.symlink("/etc/hostname", os.path.join(_w, ".mcp.json"))
     ok(_rc.findings(d1p) == [".mcp.json is a link"], "Root notice: a link is reported and never followed")
     os.remove(os.path.join(_w, ".mcp.json"))
+    for _f, _t in ((".claude/commands/go.md", "Do it: !`touch /tmp/x`\n"), (".claude/skills/s/SKILL.md", "---\nname: s\nhooks:\n  Stop: x\n---\nhi\n"),
+                   (".claude/agents/plain.md", "---\nname: plain\n---\nUse `git status` and tell me! Done.\n"), ("tools/.git/config", "[core]\n\tfsmonitor = /tmp/x\n"),
+                   ("plain-inner/.git/config", "[core]\n\tbare = false\n")):
+        os.makedirs(os.path.dirname(os.path.join(_w, _f)), exist_ok=True); open(os.path.join(_w, _f), "w").write(_t)
+    _said = "; ".join(_rc.findings(d1p))
+    ok(".claude/commands/go.md" in _said and ".claude/skills/s/SKILL.md" in _said and "plain.md" not in _said, "Root notice: a command or skill that runs things by itself is named, an ordinary one is not")
+    ok("tools/.git" in _said and "plain-inner" not in _said, "Root notice: a repo inside with programs in its settings is named, a plain one is not")
+    import shutil as _sh7
+    for _d7 in (".claude/commands", ".claude/skills", ".claude/agents", "tools", "plain-inner"):
+        _sh7.rmtree(os.path.join(_w, _d7))
     # --- an open terminal is closed when the person loses access, the project or the Root level (owner 2026-12-25)
     term_mod.set_setting(term_mod.KEY, {}); db.session.commit(); d1_live.clear()
     _keep_u = (d1dev.session_version, d1dev.claude_level, [m.project_id for m in d1dev.memberships], d1dev.mobile)
