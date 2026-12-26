@@ -27,6 +27,7 @@ def page(project_id):
 def start(project_id):
     p = project_or_404(project_id)
     acc = cc_logins.pick_for(current_user, request.form.get("account", type=int))
+    _warn_live_ahead(p)                     # before the terminal opens: afterwards the sandbox could write that .git while root reads it
     try:
         if current_user.is_owner:
             terminal.start(p, current_user, acc, request.remote_addr or "")
@@ -35,7 +36,6 @@ def start(project_id):
     except terminal.TerminalError as e:
         flash(str(e), "bad")
         return _back(p)
-    _warn_live_ahead(p)
     return _back(p)
 
 
@@ -52,7 +52,7 @@ def _warn_live_ahead(p):
         return
     n, ahead = len(st.get("files", [])) + len(st.get("new", [])), st.get("ahead", 0)
     if n or ahead:
-        flash("Terminal opened. Live has " + (f"{n} file{'s' if n != 1 else ''} not on GitHub" if n else "") + (" and " if n and ahead else "") + (f"{ahead} commit{'s' if ahead != 1 else ''} not pushed" if ahead else "")
+        flash("Live has " +(f"{n} file{'s' if n != 1 else ''} not on GitHub" if n else "") + (" and " if n and ahead else "") + (f"{ahead} commit{'s' if ahead != 1 else ''} not pushed" if ahead else "")
               + ". Push them first (Code on live card), or Claude starts from older code.", "warn")
 
 

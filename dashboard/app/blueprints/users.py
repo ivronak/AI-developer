@@ -256,6 +256,7 @@ def reset_2fa(uid):
     u.session_version += 1
     log("Authenticator reset", details=f"{u.name} — sets it up again at next sign-in")
     db.session.commit()
+    _close_terminals(u)
     flash(f"{u.name}: authenticator reset. They set it up again at their next sign-in.", "ok")
     return redirect(url_for("users.index"))
 
@@ -273,6 +274,7 @@ def setup_link(uid):
     token = new_setup_link(u)
     log("Setup link", details=f"{u.name} — new set-password link, old password stopped")
     db.session.commit()
+    _close_terminals(u)
     session["new_link"] = {"name": u.name, "url": url_for("auth.setup_password", token=token, _external=True)}
     return redirect(url_for("users.index"))
 

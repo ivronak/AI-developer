@@ -46,6 +46,10 @@ def parse_state(out):
 
 
 def read(project, live):
+    from app import terminal
+    s = terminal.open_for(project.id)
+    if s is not None and s.get("sandbox"):          # the sandbox can write this .git, also between the guard's look and git itself
+        raise remote.RemoteError("The live folder is not checked while a developer's terminal is open on this project. Close the terminal, then try again.")
     code, out = remote.run(live.server, "set -uo pipefail\n" + state_script(live.deploy_path, project.default_branch or "main"), timeout=180)
     if code != 0:
         raise remote.RemoteError(gitsafe.message(out) or "Could not read the live folder with git — is it a git checkout of this repo?")
@@ -118,8 +122,8 @@ def run_commit_push(job):
     target = f"refs/heads/{SIDE_BRANCH}" if side else f"refs/heads/{base}"
     note(job, "Committing the live folder's changes" if changed else "Pushing the live folder's commits")
     code, out = remote.run(live.server, "set -eo pipefail\n" + f"cd {shlex.quote(live.deploy_path)}\n" + gitsafe.GUARD +
-                           "if [ -n \"$(git status --porcelain)\" ]; then git add -A\n"
-                           f"  git {IDENT} commit --quiet -m {msg}; fi\n"
+                           gitsafe.ADD_ALL +
+                           f"if ! git diff --cached --quiet; then git {IDENT} commit --quiet -m {msg}; fi\n"
                            f"git push --quiet origin HEAD:{shlex.quote(target)}\n", timeout=600)
     if code != 0:
         note(job, "", out)

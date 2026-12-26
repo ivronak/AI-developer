@@ -110,12 +110,14 @@ def main():
     dbs = [d for d in a.dbs.split(",") if d]
 
     def own_path(v, what):
-        if os.path.normpath(v) != v.rstrip("/") or not any(v == f or v.startswith(f + "/") for f in folders):
+        inside = lambda p, roots: any(p == r or p.startswith(r + "/") for r in roots)
+        # realpath: a link inside the project must not lead the backup somewhere else
+        if os.path.normpath(v) != v.rstrip("/") or not inside(v, folders) or not inside(os.path.realpath(v), [os.path.realpath(f) for f in folders]):
             die(f"{what} must be inside this project's own folders: {', '.join(folders) or 'none recorded, ask the owner'}")
 
     def own_db(v):
-        if dbs and v not in dbs:
-            die(f"--db-name must be one of this project's own databases: {', '.join(dbs)}")
+        if v not in dbs:
+            die(f"--db-name must be one of this project's own databases: {', '.join(dbs) or 'none recorded, ask the owner'}")
 
     sub = argparse.ArgumentParser(prog=a.cmd)
     if a.cmd == "show":

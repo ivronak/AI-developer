@@ -10,10 +10,14 @@ GUARD = r'''if [ "$(id -u)" = 0 ] && [ -e .git ]; then
     for o in modules config.worktree commondir; do if [ -e ".git/$o" ]; then gg="$gg .git/$o"; fi; done
     if [ -L .git/config ] || [ ! -f .git/config ]; then gg="$gg .git/config-is-not-a-normal-file"; else
       if ! keys=$(git config --file .git/config --no-includes --name-only --list); then gg="$gg .git/config-cannot-be-read"; keys=''; fi
-      odd=$(printf '%s\n' "$keys" | grep -viE '^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|sharedrepository)|remote\..+\.(url|fetch)|branch\..+\.(remote|merge)|user\.(name|email)|pull\.(rebase|ff))$' | grep . | sort -u | tr '\n' ' ' || true)
+      odd=$(printf '%s\n' "$keys" | grep -viE '^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|sharedrepository|symlinks)|remote\..+\.(url|fetch)|branch\..+\.(remote|merge|vscode-merge-base)|user\.(name|email)|pull\.(rebase|ff))$' | grep . | sort -u | tr '\n' ' ' || true)
       if [ -n "$odd" ]; then gg="$gg settings: $odd"; fi
       urls=$(git config --file .git/config --no-includes --get-regexp '^remote\..*url$' | cut -d' ' -f2- || true)
       if printf '%s\n' "$urls" | grep . | grep -qvE '^(https://([^/@ ]+@)?github\.com/|git@[A-Za-z0-9.-]+:|ssh://git@github\.com/)[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?$'; then gg="$gg an-unusual-remote-address"; fi
+    fi
+    if [ -z "$gg" ]; then    # git also works inside a committed repo-in-repo, with that repo's settings. Untracked ones (a BetaVersion/ folder) are not entered.
+      if ! idx=$(git -c core.fsmonitor=false ls-files -s); then gg="$gg the-git-index-cannot-be-read"
+      elif [ "$(printf '%s\n' "$idx" | grep -c '^160000 ')" != 0 ]; then gg="$gg a-git-repo-inside-this-one"; fi    # -c reads it all: safe under pipefail
     fi
     hooks=$(ls -A .git/hooks 2>/dev/null | grep -v '\.sample$' | tr '\n' ' ' || true)
     if [ -n "$hooks" ]; then gg="$gg git-hooks: $hooks"; fi
@@ -30,3 +34,9 @@ def message(out):
         if line.startswith("GITGUARD: "):
             return line[len("GITGUARD: "):].strip()[:400]
     return ""
+
+# `git add -A` would record an untracked repo-in-repo as a submodule (and the guard would refuse the folder from then on): leave those out
+ADD_ALL = r'''inner=()
+while IFS= read -r p; do case "$p" in */) inner+=(":(exclude,literal)${p%/}");; esac; done < <(git ls-files --others --exclude-standard)
+git add -A -- . ${inner[@]+"${inner[@]}"}
+'''

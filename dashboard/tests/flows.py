@@ -3614,6 +3614,17 @@ with app.app_context():
     def _form(level, projects):
         return {"name": d1dev.name, "email": d1dev.email, "mobile": "9999999999", "claude_level": level, "projects": [str(i) for i in projects]}
     ok(_open_dev(), "terminal closing: the developer's terminal is open for the test")
+    from app import livesync as _lso, remote as _rmo
+    try: _lso.read(d1p, None); _said = ""
+    except _rmo.RemoteError as e: _said = str(e)
+    ok("terminal is open" in _said, "live check: not run as root while a developer's terminal is open (the sandbox can write that .git)")
+    for _act, _name in (("reset-2fa", "resetting the authenticator"), ("setup-link", "a new set-password link")):
+        _pw, _totp = d1dev.password_hash, (d1dev.totp_secret_enc, d1dev.totp_enabled)
+        ok(_open_dev(), f"terminal closing: open before {_name}")
+        c.post(f"/users/{d1dev.id}/{_act}"); db.session.refresh(d1dev)
+        ok(term_mod.open_for(d1p.id) is None and root_calls and root_calls[0][0] == "stop", f"terminal closing: {_name} closes the open terminal")
+        d1dev.password_hash, d1dev.session_version = _pw, _keep_u[0]; d1dev.totp_secret_enc, d1dev.totp_enabled = _totp; db.session.commit()
+    ok(_open_dev(), "terminal closing: open again")
     c.post(f"/users/{d1dev.id}/edit", data=_form("darja1", _keep_u[2])); db.session.refresh(d1dev)
     ok(term_mod.open_for(d1p.id) is not None and not root_calls, "terminal closing: saving a user without taking anything away leaves the terminal open")
     c.post(f"/users/{d1dev.id}/edit", data=_form("darja1", [i for i in _keep_u[2] if i != d1p.id])); db.session.refresh(d1dev)
@@ -3651,11 +3662,22 @@ with app.app_context():
                         ("an include", "git config include.path ../x"), ("an ssh command", "git config core.sshCommand 'touch MARK'"), ("an alias", "git config alias.status '!touch MARK'"),
                         ("an ext:: remote", "git config remote.origin.url 'ext::sh -c touch% MARK'"), ("a push address", "git config remote.origin.pushurl 'ext::sh -c x'"),
                         ("a git hook", "printf '#!/bin/sh\\ntouch MARK\\n' > .git/hooks/post-index-change && chmod +x .git/hooks/post-index-change"),
-                        ("submodules", "mkdir .git/modules"), ("a .git file", "mv .git real && echo 'gitdir: real' > .git")):
+                        ("submodules", "mkdir .git/modules"), ("a .git file", "mv .git real && echo 'gitdir: real' > .git"),
+                        ("a committed git repo inside it", "git init -q sub && git -C sub -c user.name=x -c user.email=x@x commit -q --allow-empty -m n && git update-index --add --cacheinfo 160000,$(git -C sub rev-parse HEAD),sub")):
         _c, _o, _e, _ran = _guarded(_cmd)
         ok(_c == 97 and "GIT-RAN" not in _o and not _ran and _gs.message(_e).startswith("git was not run as root"), f"git guard: {_what} stops git, nothing is started, and it says why")
     for _u in ("git@github.com:acme/site.git", "git@github-site:acme/site", "https://x-access-token:abc@github.com/acme/site.git", "ssh://git@github.com/acme/site.git"):
         ok(_guarded(f"git config remote.origin.url '{_u}'")[0] == 0, f"git guard: the normal remote address form {_u.split(':')[0]} is accepted")
+    _inner = "git init -q sub && git -C sub -c user.name=x -c user.email=x@x commit -q --allow-empty -m n && git -C sub config filter.x.clean 'touch MARK' && git -C sub config core.fsmonitor 'touch MARK' && echo '* filter=x' > sub/.gitattributes && echo f > sub/f"
+    _c, _o, _e, _ran = _guarded(_inner)
+    ok(_c == 0 and not _ran, "git guard: an untracked repo inside (a BetaVersion folder) is allowed, and git starts nothing in it")
+    _c, _o, _e, _ran = _guarded("git config core.symlinks false && git config branch.main.vscode-merge-base origin/main")
+    ok(_c == 0, "git guard: the settings VS Code and a Windows checkout add are ordinary")
+    _d = _tf9.mkdtemp(dir=TMP)
+    _sp9.run("git init -q . && echo a > a && " + _inner.replace("MARK", _d + ".ran") + " && mkdir n && echo n > n/new", shell=True, cwd=_d, check=True)
+    _r9 = _sp9.run(["bash", "-c", "set -eo pipefail\n" + _gs.ADD_ALL + "git diff --cached --name-only"], cwd=_d, capture_output=True, text=True)
+    ok(_r9.returncode == 0 and _r9.stdout.split() == ["a", "n/new"] and not os.path.exists(_d + ".ran"), "commit and push: files are added, the repo inside is left out")
+    _sh9.rmtree(_d)
     ok(_gs.GUARD in _ls.state_script("/home/x/public_html", "main") and open(_ls.__file__).read().count("gitsafe.GUARD") == 2
        and "gitsafe.GUARD" in open(os.path.join(os.path.dirname(_ls.__file__), "golive.py")).read(), "git guard: the live check, commit and push, and live update all carry it")
     ok(_gs.message("x\nGITGUARD: git was not run as root here: a\ny") == "git was not run as root here: a" and _gs.message("plain error") == "", "git guard: its sentence is picked out of the output")
@@ -3733,6 +3755,7 @@ def empty_detail(): return {}
     ok('"bk_d30"' in _add("bk_d30", "--what", "DATABASE", "--db-engine", "MYSQL", "--db-name", "mine_db"), "crm backup: this project's own database is accepted")
     ok("own folders" in _crm("backup-update", "--id", "bk_f10", "--source-path", "/home/other.example.com") and "own databases" in _crm("backup-update", "--id", "bk_d30", "--db-name", "other_db")
        and '"ok"' in _crm("backup-update", "--id", "bk_f10", "--label", "renamed"), "crm backup: changing an entry is held to the same folders; other changes work")
+    ok("none recorded" in _add("bk_d40", "--what", "DATABASE", "--db-engine", "MYSQL", "--db-name", "any_db", dbs=""), "crm backup: with no database recorded, no database name is accepted")
     # through the REAL broker: what the helper is started with must reach crm-helper (the first version dropped --folders, so every entry was refused)
     import argparse as _ap8
     _hbs = _ilu.spec_from_file_location("d1_helper_broker", os.path.join(_dep, "aidash-d1-share", "helper-broker.py")); _hb = _ilu.module_from_spec(_hbs); _hbs.loader.exec_module(_hb)
